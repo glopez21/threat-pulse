@@ -1,0 +1,475 @@
+
+networks:
+  threat-pulse-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  timescaledb-data:
+  grafana-data:
+  prometheus-data:
+  alertmanager-data:
+  n8n-data:
+  letsencrypt:
+
+services:
+  # ============================================
+  # INFRASTRUCTURE SERVICES
+  # ============================================
+  
+  # API Gateway - Traefik
+  traefik:
+    image: traefik:latest
+    environment:
+      - DOCKER_API_VERSION=1.40
+      - CF_API_EMAIL=${CF_API_EMAIL:-}
+      - CF_API_TOKEN=${CLOUDFLARE_API_TOKEN:-}
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--metrics.prometheus=true"
+      - "--metrics.prometheus.addentrypointslabels=true"
+      - "--metrics.prometheus.addserviceslabels=true"
+      - "--certificatesresolvers.letsencrypt.acme.email=${CF_API_EMAIL:-}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+      - "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,1.0.0.1:53"
+      - "--log.level=INFO"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik.rule=PathPrefix(`/api/traefik`)"
+      - "traefik.http.routers.traefik.service=api@internal"
+      - "traefik.http.middlewares.traefik-stripprefix.stripprefix.prefixes=/api/traefik"
+      - "traefik.http.routers.traefik.middlewares=traefik-stripprefix"
+
+  # PostgreSQL - Main Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: threatpulse
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-threatpulse123}
+      POSTGRES_DB: threatpulse
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threatpulse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # TimescaleDB - Time-series Database for SIEM
+  timescaledb:
+    image: timescale/timescaledb:latest-pg15
+    environment:
+      POSTGRES_USER: siem
+      POSTGRES_PASSWORD: ${SIEM_DB_PASSWORD:-siem123}
+      POSTGRES_DB: siem_logs
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U siem"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis - Cache & Message Broker
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # MONITORING STACK
+  # ============================================
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.prometheus.rule=PathPrefix(`/api/prometheus`)"
+      - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
+      - "traefik.http.middlewares.prometheus-stripprefix.stripprefix.prefixes=/api/prometheus"
+      - "traefik.http.routers.prometheus.middlewares=prometheus-stripprefix"
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: grafana-clock-panel,grafana-piechart-panel
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - threat-pulse-net
+    depends_on:
+      - prometheus
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=PathPrefix(`/api/grafana`)"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+      - "traefik.http.middlewares.grafana-stripprefix.stripprefix.prefixes=/api/grafana"
+      - "traefik.http.routers.grafana.middlewares=grafana-stripprefix"
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+    ports:
+      - "9093:9093"
+    networks:
+      - threat-pulse-net
+
+  node_exporter:
+    image: prom/node-exporter:latest
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    networks:
+      - threat-pulse-net
+
+  # ============================================
+  # AUTH SERVICE
+  # ============================================
+
+  auth-service:
+    build:
+      context: ./backend/auth-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      JWT_EXPIRATION: 3600
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`)"
+      - "traefik.http.services.auth.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.auth-stripprefix.stripprefix.prefixes=/api/auth"
+      - "traefik.http.routers.auth.middlewares=auth-stripprefix"
+
+  # ============================================
+  # BACKEND SERVICES
+  # ============================================
+
+  incident-response:
+    build:
+      context: ./backend/incident-response
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.incident.rule=PathPrefix(`/api/incident`)"
+      - "traefik.http.services.incident.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.incident-stripprefix.stripprefix.prefixes=/api/incident"
+      - "traefik.http.routers.incident.middlewares=incident-stripprefix"
+
+  network-monitor:
+    build:
+      context: ./backend/network-monitor
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.network.rule=PathPrefix(`/api/network`)"
+      - "traefik.http.services.network.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.network-stripprefix.stripprefix.prefixes=/api/network"
+      - "traefik.http.routers.network.middlewares=network-stripprefix"
+    volumes:
+      - ./data/pcaps:/app/pcaps
+
+  siem-app:
+    build:
+      context: ./backend/siem-app
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://siem:${SIEM_DB_PASSWORD:-siem123}@timescaledb:5432/siem_logs
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.siem.rule=PathPrefix(`/api/siem`)"
+      - "traefik.http.services.siem.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.siem-stripprefix.stripprefix.prefixes=/api/siem"
+      - "traefik.http.routers.siem.middlewares=siem-stripprefix"
+
+  vuln-scanner:
+    build:
+      context: ./backend/vuln-scanner
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.vuln.rule=PathPrefix(`/api/vuln`)"
+      - "traefik.http.services.vuln.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.vuln-stripprefix.stripprefix.prefixes=/api/vuln"
+      - "traefik.http.routers.vuln.middlewares=vuln-stripprefix"
+
+  security-orchestrator:
+    build:
+      context: ./backend/security-orchestrator
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://localhost:11434}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.orchestrator.rule=PathPrefix(`/api/orchestrator`)"
+      - "traefik.http.services.orchestrator.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.orchestrator-stripprefix.stripprefix.prefixes=/api/orchestrator"
+      - "traefik.http.routers.orchestrator.middlewares=orchestrator-stripprefix"
+
+  # ============================================
+  # THREAT INTELLIGENCE SERVICE
+  # ============================================
+
+  threat-intel:
+    build:
+      context: ./threat-intel
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      MISP_URL: ${MISP_URL:-}
+      MISP_KEY: ${MISP_KEY:-}
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      THREATFOX_API: ${THREATFOX_API:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.threatintel.rule=PathPrefix(`/api/threatintel`)"
+      - "traefik.http.services.threatintel.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.threatintel-stripprefix.stripprefix.prefixes=/api/threatintel"
+      - "traefik.http.routers.threatintel.middlewares=threatintel-stripprefix"
+
+  # ============================================
+  # AUTOMATION WORKFLOWS
+  # ============================================
+
+  n8n:
+    image: n8nio/n8n:latest
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: threatpulse
+      DB_POSTGRESDB_USER: threatpulse
+      DB_POSTGRESDB_PASSWORD: ${DB_PASSWORD:-threatpulse123}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-n8nencryptionkey123}
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    ports:
+      - "5678:5678"
+    networks:
+      - threat-pulse-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.n8n.rule=PathPrefix(`/api/n8n`)"
+      - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+      - "traefik.http.middlewares.n8n-stripprefix.stripprefix.prefixes=/api/n8n"
+      - "traefik.http.routers.n8n.middlewares=n8n-stripprefix"
+
+  # ============================================
+  # CONTAINER MONITOR
+  # ============================================
+
+  container-monitor:
+    build:
+      context: ./backend/container-monitor
+      dockerfile: Dockerfile
+    container_name: threatpulse-container-monitor
+    ports:
+      - "8008:8008"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - threat-pulse-net
+    environment:
+      - DOCKER_HOST=unix:///var/run/docker.sock
+    depends_on:
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.container-monitor.rule=PathPrefix(`/api/container`)"
+      - "traefik.http.services.container-monitor.loadbalancer.server.port=8008"
+      - "traefik.http.middlewares.container-monitor-stripprefix.stripprefix.prefixes=/api/container"
+      - "traefik.http.routers.container-monitor.middlewares=container-monitor-stripprefix"
+
+  # ============================================
+  # FRONTEND
+  # ============================================
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      VITE_API_URL: ""
+      VITE_AUTH_URL: "/api/auth"
+      VITE_SIEM_URL: "/api/siem"
+      VITE_NETWORK_URL: "/api/network"
+      VITE_INCIDENT_URL: "/api/incident"
+      VITE_VULN_URL: "/api/vuln"
+      VITE_ORCHESTRATOR_URL: "/api/orchestrator"
+      VITE_THREATINTEL_URL: "/api/threatintel"
+      VITE_GRAFANA_URL: "/api/grafana"
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.frontend.priority=1"
+      - "traefik.http.services.frontend.loadbalancer.server.port=80"
+      # HTTPS Router for dev.4rk3.io
+      - "traefik.http.routers.frontend-secure.rule=Host(`dev.4rk3.io`)"
+      - "traefik.http.routers.frontend-secure.tls=true"
+      - "traefik.http.routers.frontend-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.frontend-secure.entrypoints=websecure"
+      # HTTP to HTTPS redirect for dev.4rk3.io
+      - "traefik.http.routers.frontend-redirect.rule=Host(`dev.4rk3.io`)"
+      - "traefik.http.routers.frontend-redirect.entrypoints=web"
+      - "traefik.http.routers.frontend-redirect.middlewares=redirect-https"
+      - "traefik.http.middlewares.redirect-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.redirect-https.redirectscheme.permanent=true"
+
+  # ============================================
+  # DATA SIMULATOR (Optional -for practice)
+  # ============================================
+
+  simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    environment:
+      API_URL: http://traefik
+      SIMULATION_RATE: "1.0"
+      ENABLE_ATTACKS: "true"
+      ATTACK_FREQUENCY: "medium"
+    networks:
+      - threat-pulse-net
+    depends_on:
+      - traefik
+      - auth-service
+      - incident-response
+      - siem-app
+      - network-monitor
+      - vuln-scanner
+    profiles:
+      - simulator

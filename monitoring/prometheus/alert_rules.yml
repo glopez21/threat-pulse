@@ -1,0 +1,112 @@
+groups:
+  - name: cybersecops_alerts
+    rules:
+      # High severity incidents
+      - alert: HighSeverityIncident
+        expr: incident_high_severity_count > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High severity incidents detected"
+          description: "{{ $value }} high severity incidents in the last 5 minutes"
+
+      # Network anomaly detection
+      - alert: NetworkAnomalyDetected
+        expr: network_anomaly_score > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Network anomaly detected"
+          description: "Network anomaly score: {{ $value }}"
+
+      # Brute force attack
+      - alert: BruteForceAttack
+        expr: auth_failed_attempts{source_ip!=""} > 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Potential brute force attack"
+          description: "{{ $labels.source_ip }} has {{ $value }} failed auth attempts"
+
+      # Port scan detected
+      - alert: PortScanDetected
+        expr: port_scan_count > 20
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "Port scan activity detected"
+          description: "{{ $labels.source_ip }} scanned {{ $value }} ports"
+
+      # SIEM alert surge
+      - alert: SIEMAlertSurge
+        expr: rate(siem_alerts_total[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SIEM alert surge"
+          description: "Alert rate: {{ $value }} per second"
+
+      # Vulnerability found
+      - alert: CriticalVulnerability
+        expr: vuln_critical_count > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical vulnerabilities found"
+          description: "{{ $value }} critical vulnerabilities detected"
+
+      # Service down
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.instance }} has been down for more than 1 minute"
+
+      # High CPU usage
+      - alert: HighCPUUsage
+        expr: 100 - avg by(instance)(irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage"
+          description: "CPU usage is {{ $value }}%"
+
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is {{ $value }}%"
+
+      # Suspicious external connection
+      - alert: SuspiciousExternalConnection
+        expr: susConnectionCount{destination!~"^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)"} > 5
+        for: 2m
+        labels:
+          severity: high
+        annotations:
+          summary: "Suspicious external connections"
+          description: "{{ $value }} connections to suspicious destinations"
+
+      # Threat intelligence match
+      - alert: ThreatIntelMatch
+        expr: threat_intel_match_count > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Threat intelligence match found"
+          description: "{{ $value }} matches in threat intelligence feeds"

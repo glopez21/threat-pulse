@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+pydantic
+pydantic-settings
+python-multipart
+python-nmap
+requests
+openpyxl
+pytest
+httpx
+passlib[bcrypt]
+python-jose[cryptography]

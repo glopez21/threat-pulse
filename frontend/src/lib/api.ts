@@ -1,0 +1,139 @@
+/**
+ * API Client Configuration
+ * 
+ * This module sets up Axios (HTTP client) with:
+ * 1. Base URL configuration from environment variables
+ * 2. Request interceptor for authentication
+ * 3. Response interceptor for error handling
+ * 
+ * Axios is used instead of fetch because:
+ * - Automatic JSON parsing
+ * - Request/response interceptors
+ * - Better error handling
+ * - Request cancellation
+ * - Timeout support
+ */
+
+import axios from 'axios'
+
+/**
+ * Base URL for API requests
+ * 
+ * Uses Vite environment variable (VITE_API_URL) or defaults to empty string
+ * (which uses the same origin as the frontend)
+ * 
+ * Environment variables are prefixed with VITE_ in Vite projects
+ * and accessed via import.meta.env
+ */
+const API_BASE = import.meta.env.VITE_API_URL || ''
+
+/**
+ * Create Axios instance with default configuration
+ * 
+ * This instance is used throughout the application for all API calls.
+ * Benefits of creating an instance:
+ * - Consistent configuration across all requests
+ * - Centralized interceptors
+ * - Easy to modify base URL for different environments
+ */
+export const api = axios.create({
+  baseURL: API_BASE, // All requests will be relative to this URL
+  headers: {
+    'Content-Type': 'application/json', // Send JSON data by default
+  },
+})
+
+/**
+ * Request Interceptor - Add Authentication Token
+ * 
+ * This interceptor runs before every request is sent.
+ * It automatically adds the JWT authentication token from localStorage
+ * to the Authorization header.
+ * 
+ * How it works:
+ * 1. Retrieves the token from localStorage (stored on login)
+ * 2. If token exists, adds it as a Bearer token in the header
+ * 3. Returns the modified config to continue the request
+ * 
+ * Bearer Token Format:
+ * Authorization: Bearer <jwt_token>
+ * 
+ * The server validates this token on protected routes.
+ */
+api.interceptors.request.use((config) => {
+  // Try to get the auth token from localStorage
+  const token = localStorage.getItem('token')
+  
+  // If token exists, add it to the Authorization header
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  
+  // Return the modified config (must return for request to continue)
+  return config
+})
+
+/**
+ * Response Interceptor - Handle Errors Globally
+ * 
+ * This interceptor runs after each response is received.
+ * It handles errors globally, particularly authentication errors.
+ * 
+ * Two parameters:
+ * - onSuccess: Called for successful responses (status 2xx)
+ * - onError: Called for failed responses (status 4xx, 5xx)
+ * 
+ * Current behavior:
+ * - 401 (Unauthorized): Token expired or invalid
+ *   - Remove token from localStorage
+ *   - Redirect to login page
+ * - Other errors: Pass through to component error handlers
+ * 
+ * This centralized handling means:
+ * - User doesn't need to manually check auth on every request
+ * - Consistent error handling across the app
+ * - Automatic redirect when session expires
+ */
+api.interceptors.response.use(
+  // Success handler - pass through unchanged
+  (response) => response,
+  
+  // Error handler
+  (error) => {
+    // Check if error is authentication related
+    if (error.response?.status === 401) {
+      // Token is invalid or expired
+      // Clear stored token
+      localStorage.removeItem('token')
+      
+      // Redirect to login page
+      // Using window.location for hard navigation (clears all state)
+      window.location.href = '/login'
+    }
+    
+    // Reject the promise so component can handle other errors
+    return Promise.reject(error)
+  }
+)
+
+/**
+ * Export the configured API instance
+ * 
+ * Usage in components:
+ * ```tsx
+ * import api from '@/lib/api'
+ * 
+ * // GET request
+ * const response = await api.get('/api/incidents')
+ * 
+ * // POST request
+ * const response = await api.post('/api/incidents', { title: 'New Incident' })
+ * 
+ * // With React Query
+ * const { data } = useQuery({
+ *   queryKey: ['incidents'],
+ *   queryFn: () => api.get('/api/incidents').then(r => r.data)
+ * })
+ * ```
+ */
+export default api

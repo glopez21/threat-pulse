@@ -1,0 +1,438 @@
+/**
+ * API Type Definitions
+ * 
+ * This module defines TypeScript interfaces and types for all API responses.
+ * TypeScript interfaces provide:
+ * - Compile-time type checking
+ * - IDE autocomplete support
+ * - Self-documenting code
+ * - Refactoring safety
+ * 
+ * These types match the backend API response structures,
+ * ensuring the frontend and backend stay in sync.
+ */
+
+import { AxiosError } from 'axios'
+import toast from 'react-hot-toast'
+
+/**
+ * Generic API Response Wrapper
+ * 
+ * All successful API responses follow this structure.
+ * 
+ * @template T - The type of data being returned
+ * 
+ * Example:
+ * ```ts
+ * interface User {
+ *   id: string
+ *   name: string
+ * }
+ * 
+ * const response: ApiResponse<User> = await api.get('/api/user/1')
+ * // response.data.name is typed as string
+ * ```
+ */
+export interface ApiResponse<T> {
+  data: T                    // The actual response data
+  message: string            // Human-readable message
+  status: 'success' | 'error' // Response status
+}
+
+/**
+ * Paginated Response for List Endpoints
+ * 
+ * Used for endpoints that return lists with pagination.
+ * Common pattern for tables, lists, and feeds.
+ * 
+ * @template T - The type of items in the data array
+ * 
+ * Pagination Logic:
+ * - total: Total number of items across all pages
+ * - page: Current page number (1-indexed)
+ * - per_page: Items per page
+ * - total_pages: Total number of pages
+ * 
+ * Example:
+ * ```ts
+ * const response: PaginatedResponse<Incident> = await api.get('/api/incidents?page=1')
+ * const hasNextPage = response.page < response.total_pages
+ * ```
+ */
+export interface PaginatedResponse<T> {
+  data: T[]                 // Array of items for current page
+  total: number             // Total items across all pages
+  page: number              // Current page (1-indexed)
+  per_page: number          // Items per page
+  total_pages: number       // Total number of pages
+}
+
+/**
+ * Security Incident
+ * 
+ * Represents a security incident in the system.
+ * Incidents are the primary objects for SOC workflow.
+ * 
+ * Workflow:
+ * 1. New incident created (status: 'new')
+ * 2. Analyst investigates (status: 'investigating')
+ * 3. Issue resolved (status: 'resolved')
+ * 4. Incident closed (status: 'closed')
+ * 
+ * Severity levels determine response priority:
+ * - low: Minor issues, low risk
+ * - medium: Notable issues, moderate risk
+ * - high: Significant issues, high risk
+ * - critical: Urgent issues, immediate attention required
+ */
+export interface Incident {
+  id: string                               // Unique identifier (UUID)
+  title: string                            // Brief description of the incident
+  description: string                      // Detailed description
+  severity: 'low' | 'medium' | 'high' | 'critical'  // Impact level
+  status: 'new' | 'investigating' | 'resolved' | 'closed'  // Workflow state
+  assigned_to?: string                     // Assigned analyst (optional)
+  created_at: string                       // ISO timestamp of creation
+  updated_at: string                       // ISO timestamp of last update
+  evidence_count: number                   // Number of evidence items
+  timeline_count: number                   // Number of timeline entries
+  priority: 'low' | 'medium' | 'high' | 'urgent'  // Response priority
+  sla_due_at?: string                      // SLA deadline timestamp
+  sla_status?: 'on_track' | 'at_risk' | 'breached'  // SLA tracking status
+  category?: string                        // Incident category (malware, phishing, etc.)
+}
+
+/**
+ * Log Entry
+ * 
+ * Represents a single log entry from SIEM.
+ * Logs are the raw data source for security analysis.
+ * 
+ * Sources can include:
+ * - firewall: Network firewall logs
+ * - ids: Intrusion detection system alerts
+ * - webserver: Web server access/error logs
+ * - auth: Authentication system logs
+ * - dns: DNS query logs
+ * 
+ * Severity levels:
+ * - debug: Development/debugging info
+ * - info: Normal operational messages
+ * - warning: Potential issues
+ * - error: Errors requiring attention
+ * - critical: Critical failures/security events
+ */
+export interface LogEntry {
+  id: string                                          // Unique identifier
+  timestamp: string                                    // When the event occurred
+  source: string                                       // Where the log came from
+  level: 'debug' | 'info' | 'warning' | 'error' | 'critical'  // Severity
+  message: string                                      // Log message content
+  category: string                                     // Log category (network, auth, etc.)
+  source_ip?: string                                   // Source IP address (if applicable)
+  user?: string                                        // Associated username (if applicable)
+  raw_log?: string                                     // Original raw log (for forensics)
+}
+
+/**
+ * Security Alert
+ * 
+ * Generated by detection ruleswhen suspicious activity is found.
+ * Alerts are created from SIEM logs that match detection rules.
+ * 
+ * Workflow:
+ * 1. Alert generated (status: 'new')
+ * 2. Analyst acknowledges (status: 'acknowledged')
+ * 3. Issue resolved (status: 'resolved')
+ * 
+ * Alerts can be promoted to Incidents for more formal tracking.
+ */
+export interface Alert {
+  id: string                               // Unique identifier
+  title: string                            // Alert title/name
+  description: string                      // Detailed description
+  severity: 'low' | 'medium' | 'high' | 'critical'  // Priority level
+  status: 'new' | 'acknowledged' | 'resolved'       // Workflow state
+  source: string                           // Alert source/rule
+  created_at: string                       // When alert was generated
+  rule_id?: string                         // Detection rule ID (optional)
+}
+
+/**
+ * Network Flow
+ * 
+ * Represents a network connection/session.
+ * Used for traffic analysis and anomaly detection.
+ * 
+ * Captures the "five-tuple":
+ * - Source IP and port
+ * - Destination IP and port
+ * - Protocol
+ * 
+ * Plus metadata:
+ * - Bytes transferred
+ * - Packet count
+ * - Duration
+ * - TCP flags
+ */
+export interface NetworkFlow {
+  id: string                    // Unique identifier
+  timestamp: string             // When the flow occurred
+  source_ip: string             // Source IP address
+  source_port: number           // Source port number
+  destination_ip: string        // Destination IP address
+  destination_port: number      // Destination port number
+  protocol: string              // Protocol (TCP, UDP, ICMP, etc.)
+  bytes: number                // Total bytes transferred
+  packets: number              // Total packets in flow
+  duration: number             // Duration in seconds
+  flags?: string[]             // TCP flags (SYN, ACK, FIN, etc.)
+}
+
+/**
+ * Vulnerability Finding
+ * 
+ * Results from vulnerability scans.
+ * Linked to CVEs and includes severity scoring.
+ * 
+ * CVSS Score Range:
+ * - 0.0-3.9: Low
+ * - 4.0-6.9: Medium
+ * - 7.0-8.9: High
+ * - 9.0-10.0: Critical
+ */
+export interface Vulnerability {
+  id: string                                        // Unique identifier
+  name: string                                      // Vulnerability name
+  description: string                               // Detailed description
+  severity: 'info' | 'low' | 'medium' | 'high' | 'critical'  // Severity level
+  cve?: string                                      // CVE identifier (e.g., CVE-2024-1234)
+  cvss_score?: number                               // CVSS score (0-10)
+  host: string                                      // Affected host
+  port?: number                                     // Affected port (optional)
+  service?: string                                  // Affected service (optional)
+  status: 'open' | 'fixed' | 'ignored'             // Remediation status
+  discovered_at: string                            // When it was found
+}
+
+/**
+ * Threat Intelligence Entry
+ * 
+ * An Indicator of Compromise (IOC) from threat feeds.
+ * Used to correlate with internal events for detection.
+ * 
+ * Types of IOCs:
+ * - ip: Malicious IP addresses
+ * - domain: Malicious domains
+ * - hash: File hashes (MD5, SHA1, SHA256)
+ * - url: Malicious URLs
+ * - email: Sender email addresses
+ */
+export interface ThreatIntelEntry {
+  id: string                                  // Unique identifier
+  type: 'ip' | 'domain' | 'hash' | 'url' | 'email'  // IOC type
+  value: string                               // The IOC value (IP, domain, etc.)
+  threat_type: string                         // Type of threat (malware, phishing, etc.)
+  confidence: number                          // Confidence score (0-100)
+  source: string                              // Threat feed source
+  first_seen: string                          // First appearance date
+  last_seen: string                           // Last appearance date
+  tags: string[]                              // Associated tags
+  details?: Record<string, unknown>           // Additional metadata (optional)
+}
+
+/**
+ * Incident Response Playbook
+ * 
+ * A predefined set of steps for responding to incidents.
+ * Playbooks standardize incident response procedures.
+ * 
+ * Trigger Types:
+ * - manual: Started by analyst
+ * - alert: Started automatically when alert fires
+ * - schedule: Started on a schedule (e.g., daily scan)
+ */
+export interface Playbook {
+  id: string                                   // Unique identifier
+  name: string                                // Playbook name
+  description: string                          // What it does
+  trigger_type: 'manual' | 'alert' | 'schedule'  // How it's triggered
+  trigger_condition?: string                   // Condition for auto-trigger
+  steps: PlaybookStep[]                        // Steps to execute
+  created_at: string                           // Creation timestamp
+  updated_at: string                           // Last update timestamp
+}
+
+/**
+ * Playbook Step
+ * 
+ * Individual step within a playbook.
+ * Steps are executed in order (defined by 'order' field).
+ */
+export interface PlaybookStep {
+  id: string                             // Unique identifier
+  name: string                           // Step name
+  description: string                    // What this step does
+  action: string                         // Action type (notify, scan, block, etc.)
+  parameters: Record<string, unknown>    // Action-specific parameters
+  order: number                          // Execution order
+}
+
+/**
+ * Dashboard Statistics
+ * 
+ * Aggregated metrics for the main dashboard.
+ * Provides high-level overview of security posture.
+ */
+export interface DashboardStats {
+  total_incidents: number        // Total incidents in system
+  open_incidents: number          // Incidents not yet resolved
+  critical_alerts: number        // High-priority alerts
+  vulnerabilities_found: number  // Total vulnerabilities
+  network_events_today: number  // Network events in last 24h
+  threat_intel_matches: number  // Matches against threat feeds
+  avg_response_time: number     // Average incident response time (hours)
+  resolved_this_week: number    // Incidents resolved this week
+}
+
+/**
+ * Chart Data Format
+ * 
+ * Generic format for chart data (used with Recharts).
+ * Supports multiple datasets for comparison charts.
+ */
+export interface ChartData {
+  labels: string[]              // X-axis labels
+  datasets: {
+    label: string               // Dataset name
+    data: number[]             // Y-axis values
+    borderColor?: string       // Line color (for line charts)
+    backgroundColor?: string  // Fill color (for bar/area charts)
+  }[]
+}
+
+/**
+ * API Error Handler
+ * 
+ * Utility function to handle API errors consistently.
+ * Extracts error message and displays toast notification.
+ * 
+ * @param error - The error object (unknown type)
+ * @returns The error message string
+ * 
+ * Error handling priority:
+ * 1. Axios error with response data message
+ * 2. Axios error with response data detail
+ * 3. Error object message
+ * 4. Generic error message
+ * 
+ * Usage:
+ * ```ts
+ * try {
+ *   await api.get('/api/incidents')
+ * } catch (error) {
+ *   const message = handleApiError(error)
+ *   // Toast notification already shown
+ *   // message contains the error string
+ * }
+ * ```
+ */
+export function handleApiError(error: unknown): string {
+  // Check if it's an Axios error (HTTP request failed)
+  if (error instanceof AxiosError) {
+    // Try to get error message from response
+    // Priority: message > detail > generic axios message
+    const message = 
+      error.response?.data?.message ||      // API custom message
+      error.response?.data?.detail ||       // FastAPI validation error
+      error.message                          // Axios default message
+    
+    // Show error toast to user
+    toast.error(message)
+    return message
+  }
+  
+  // Handle non-Axios errors (JavaScript errors, etc.)
+  const message = error instanceof Error 
+    ? error.message                          // Use error message
+    : 'An unexpected error occurred'         // Fallback message
+  
+  // Show error toast
+  toast.error(message)
+  return message
+}
+
+/**
+ * Type Guard Examples
+
+ * Functions to narrow types at runtime:
+ * ```ts
+ * function isIncident(obj: unknown): obj is Incident {
+ *   return typeof obj === 'object' && 
+ *          obj !== null && 
+ *          'id' in obj && 
+ *          'title' in obj
+ * }
+ * 
+ * // Usage
+ * if (isIncident(data)) {
+ *   // data is typed as Incident
+ * }
+ * ```
+ */
+
+/**
+ * Container from Container Monitor API
+ */
+export interface Container {
+  id: string
+  name: string
+  image: string
+  status: 'running' | 'stopped' | 'paused' | 'restarting'
+  state: string
+  ports: string
+  created: string
+  cpu: string
+  memory: string
+  network: string
+  custom: boolean
+  container_type: string
+}
+
+/**
+ * Container List Response
+ */
+export interface ContainerListResponse {
+  containers: Container[]
+  total: number
+  running: number
+  stopped: number
+  paused: number
+}
+
+/**
+ * Container Stats
+ */
+export interface ContainerStats {
+  container_id: string
+  cpu_percent: number
+  memory_usage: number
+  memory_limit: number
+  memory_percent: number
+  network_rx: number
+  network_tx: number
+  block_read: number
+  block_write: number
+  timestamp: string
+}
+
+/**
+ * Container Create Request
+ */
+export interface ContainerCreate {
+  name: string
+  image: string
+  container_type: string
+  ports?: string
+  environment?: Record<string, string>
+}

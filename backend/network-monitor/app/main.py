@@ -1,0 +1,42 @@
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.database import Base, engine
+from app.api.v1 import traffic, detection, dashboard
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="Network Security Monitor",
+    description="Network security monitoring and intrusion detection",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(traffic.router, prefix="/api/v1/traffic", tags=["traffic"])
+app.include_router(detection.router, prefix="/api/v1/detection", tags=["detection"])
+app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["dashboard"])
+
+
+@app.get("/")
+async def root():
+    return {"message": "Network Security Monitor API", "docs": "/docs"}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy", "service": "network-monitor"}

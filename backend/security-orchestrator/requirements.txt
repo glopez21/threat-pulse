@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+numpy
+pandas
+scikit-learn
+joblib
+requests
+rich
+python-dotenv
+redis
