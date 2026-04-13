@@ -36,7 +36,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# secrets
+# Dev secrets
 letsencrypt/acme.json
 notes.md
 CHANGELOG.md
