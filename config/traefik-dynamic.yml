@@ -1,0 +1,21 @@
+http:
+  routers:
+    network:
+      rule: "PathPrefix(`/api/network`)"
+      service: network
+      entryPoints:
+        - web
+      middlewares:
+        - network-stripprefix
+
+  services:
+    network:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:8000"
+
+  middlewares:
+    network-stripprefix:
+      stripPrefix:
+        prefixes:
+          - "/api/network"

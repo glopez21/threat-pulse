@@ -29,6 +29,7 @@ services:
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.filename=/etc/traefik/traefik-dynamic.yml"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
       - "--metrics.prometheus=true"
@@ -47,6 +48,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./letsencrypt:/letsencrypt
+      - ./config/traefik-dynamic.yml:/etc/traefik/traefik-dynamic.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - threat-pulse-net
     labels:
@@ -195,7 +199,7 @@ services:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-      JWT_EXPIRATION: 3600
+      JWT_EXPIRATION_HOURS: 24
     depends_on:
       postgres:
         condition: service_healthy
@@ -207,8 +211,6 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`)"
       - "traefik.http.services.auth.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.auth-stripprefix.stripprefix.prefixes=/api/auth"
-      - "traefik.http.routers.auth.middlewares=auth-stripprefix"
 
   # ============================================
   # BACKEND SERVICES
@@ -236,25 +238,18 @@ services:
       - "traefik.http.middlewares.incident-stripprefix.stripprefix.prefixes=/api/incident"
       - "traefik.http.routers.incident.middlewares=incident-stripprefix"
 
+  # Network Monitor - uses host networking for scanning external networks
+  # (port scanners, vuln scanners, WiFi scanning can reach LAN/external hosts)
   network-monitor:
     build:
       context: ./backend/network-monitor
       dockerfile: Dockerfile
+    network_mode: host
     environment:
-      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@127.0.0.1:5432/threatpulse
+      REDIS_URL: redis://127.0.0.1:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - threat-pulse-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.network.rule=PathPrefix(`/api/network`)"
-      - "traefik.http.services.network.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.network-stripprefix.stripprefix.prefixes=/api/network"
-      - "traefik.http.routers.network.middlewares=network-stripprefix"
+      SCAN_TIMEOUT: ${SCAN_TIMEOUT:-3.0}
     volumes:
       - ./data/pcaps:/app/pcaps
 
@@ -339,6 +334,10 @@ services:
       MISP_KEY: ${MISP_KEY:-}
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
       THREATFOX_API: ${THREATFOX_API:-}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      OTX_API_KEY: ${OTX_API_KEY:-}
+      SHODAN_API_KEY: ${SHODAN_API_KEY:-}
+      HYBRID_ANALYSIS_API_KEY: ${HYBRID_ANALYSIS_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

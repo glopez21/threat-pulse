@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Outlet, NavLink } from 'react-router-dom'
+import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { 
   FiShield, FiAlertTriangle, FiActivity, FiGlobe, 
   FiSearch, FiDatabase, FiBook, FiFileText, FiSettings,
@@ -7,29 +7,34 @@ import {
 } from 'react-icons/fi'
 import { useAuthStore } from '../stores/auth'
 
-const navItems = [
-  { to: '/', label: 'Dashboard', icon: FiActivity },
-  { to: '/system-status', label: 'System Status', icon: FiGrid },
-  { to: '/containers', label: 'Containers', icon: FiBox },
-  { to: '/activity-log', label: 'Activity Log', icon: FiClipboard },
-  { to: '/users', label: 'Users', icon: FiUsers },
-  { to: '/incidents', label: 'Incidents', icon: FiAlertTriangle },
-  { to: '/siem', label: 'SIEM Logs', icon: FiDatabase },
-  { to: '/network', label: 'Network', icon: FiGlobe },
-  { to: '/vulnerabilities', label: 'Vulnerabilities', icon: FiSearch },
-  { to: '/threat-intel', label: 'Threat Intel', icon: FiShield },
-  { to: '/playbooks', label: 'Playbooks', icon: FiBook },
-  { to: '/reports', label: 'Reports', icon: FiFileText },
-  { to: '/settings', label: 'Settings', icon: FiSettings },
-]
-
 export default function Layout() {
   const { user, logout } = useAuthStore()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const navigate = useNavigate()
+
+  const navItems = [
+    { to: '/dashboard', label: 'Dashboard', icon: FiActivity },
+    { to: '/system-status', label: 'System Status', icon: FiGrid },
+    { to: '/containers', label: 'Containers', icon: FiBox },
+    { to: '/activity-log', label: 'Activity Log', icon: FiClipboard },
+    ...(user?.role === 'admin' ? [{ to: '/users', label: 'Users', icon: FiUsers }] : []),
+    { to: '/incidents', label: 'Incidents', icon: FiAlertTriangle },
+    { to: '/siem', label: 'SIEM Logs', icon: FiDatabase },
+    { to: '/network', label: 'Network', icon: FiGlobe },
+    { to: '/vulnerabilities', label: 'Vulnerabilities', icon: FiSearch },
+    { to: '/threat-intel', label: 'Threat Intel', icon: FiShield },
+    { to: '/playbooks', label: 'Playbooks', icon: FiBook },
+    { to: '/reports', label: 'Reports', icon: FiFileText },
+    { to: '/settings', label: 'Settings', icon: FiSettings },
+  ]
+
+  const handleLogout = () => {
+    logout()
+    navigate('/')
+  }
 
   return (
     <div className="flex h-screen bg-cyber-dark">
-      {/* Sidebar */}
       <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-cyber-darker border-r border-cyber-primary/20 transition-all duration-300`}>
         <div className="flex items-center justify-between p-4 border-b border-cyber-primary/20">
           {sidebarOpen && (
@@ -59,7 +64,7 @@ export default function Layout() {
             <NavLink
               key={to}
               to={to}
-              end={to === '/'}
+              end={to === '/dashboard'}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-lg mb-1 transition-all ${
                   isActive
@@ -75,22 +80,17 @@ export default function Layout() {
         </nav>
       </aside>
 
-      {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
         <header className="h-16 bg-cyber-darker border-b border-cyber-primary/20 flex items-center justify-between px-6">
           <div className="flex items-center gap-6">
-            {/* Page title will be rendered here by child components */}
           </div>
           <div className="flex items-center gap-4">
-            {/* Notifications */}
             <button className="relative text-gray-400 hover:text-cyber-primary transition-colors p-2">
               <FiBell className="text-xl" />
               <span className="absolute top-0 right-0 w-4 h-4 bg-cyber-danger rounded-full text-xs flex items-center justify-center text-white">
                 3
               </span>
             </button>
-            {/* System Status */}
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <FiZap className="text-cyber-primary" />
               <span>System Healthy</span>
@@ -100,9 +100,15 @@ export default function Layout() {
                 <FiUser className="text-cyber-primary" />
               </div>
               <span className="text-gray-300">{user?.username || 'Analyst'}</span>
+              <span className={`px-2 py-0.5 rounded text-[10px] capitalize ${
+                user?.role === 'admin' ? 'bg-red-500/20 text-red-400' :
+                user?.role === 'analyst' ? 'bg-yellow-500/20 text-yellow-400' :
+                'bg-cyan-500/20 text-cyan-400'
+              }`}>{user?.role || ''}</span>
               <button 
-                onClick={logout}
-                className="text-gray-400 hover:text-cyber-danger transition-colors"
+                onClick={handleLogout}
+                className="text-gray-400 hover:text-cyber-danger transition-colors ml-2"
+                title="Sign out"
               >
                 <FiLogOut />
               </button>
@@ -110,7 +116,6 @@ export default function Layout() {
           </div>
         </header>
 
-        {/* Page Content */}
         <main className="flex-1 overflow-auto p-6">
           <Outlet />
         </main>

@@ -1,306 +1,282 @@
 import { useState } from 'react'
-import { FiUser, FiUserPlus, FiShield, FiTrash2, FiEdit2, FiCheck } from 'react-icons/fi'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { FiUser, FiUserPlus, FiShield, FiTrash2, FiEdit2, FiCheck, FiRefreshCw } from 'react-icons/fi'
+import api from '../lib/api'
+import toast from 'react-hot-toast'
+import { useAuthStore } from '../stores/auth'
 
 interface User {
-  id: string
+  id: number
   username: string
   email: string
-  role: 'admin' | 'analyst' | 'viewer'
-  status: 'active' | 'inactive' | 'pending'
-  lastLogin: string
-  createdAt: string
+  role: string
+  is_active: boolean
+  created_at?: string
+  last_login?: string
 }
 
-const mockUsers: User[] = [
-  { id: '1', username: 'admin', email: 'admin@threatpulse.io', role: 'admin', status: 'active', lastLogin: '2024-01-15 14:30', createdAt: '2024-01-01' },
-  { id: '2', username: 'analyst1', email: 'analyst1@threatpulse.io', role: 'analyst', status: 'active', lastLogin: '2024-01-15 10:15', createdAt: '2024-01-05' },
-  { id: '3', username: 'analyst2', email: 'analyst2@threatpulse.io', role: 'analyst', status: 'active', lastLogin: '2024-01-14 16:45', createdAt: '2024-01-08' },
-  { id: '4', username: 'viewer1', email: 'viewer@threatpulse.io', role: 'viewer', status: 'inactive', lastLogin: '2024-01-10 09:00', createdAt: '2024-01-10' },
-  { id: '5', username: 'newuser', email: 'new@threatpulse.io', role: 'viewer', status: 'pending', lastLogin: '-', createdAt: '2024-01-14' },
-]
-
-const roleColors = {
-  admin: 'bg-cyber-danger/10 text-cyber-danger border-cyber-danger/20',
-  analyst: 'bg-cyber-warning/10 text-cyber-warning border-cyber-warning/20',
-  viewer: 'bg-cyber-secondary/10 text-cyber-secondary border-cyber-secondary/20',
-}
-
-const rolePermissions = {
-  admin: ['View Dashboard', 'Manage Incidents', 'View SIEM', 'View Network', 'View Vulnerabilities', 'View Threat Intel', 'Manage Playbooks', 'View Reports', 'Manage Users', 'Manage Settings'],
-  analyst: ['View Dashboard', 'Manage Incidents', 'View SIEM', 'View Network', 'View Vulnerabilities', 'View Threat Intel', 'Execute Playbooks', 'View Reports'],
-  viewer: ['View Dashboard', 'View Incidents', 'View SIEM', 'View Network', 'View Vulnerabilities', 'View Threat Intel'],
-}
-
-const statusColors = {
-  active: 'bg-cyber-primary/10 text-cyber-primary',
-  inactive: 'bg-gray-500/10 text-gray-400',
-  pending: 'bg-cyber-warning/10 text-cyber-warning',
+const roleColors: Record<string, string> = {
+  admin: 'bg-red-500/10 text-red-400 border-red-500/20',
+  analyst: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
+  viewer: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
 }
 
 export default function UserManagement() {
-  const [users] = useState<User[]>(mockUsers)
-  const [_selectedUser, setSelectedUser] = useState<User | null>(null)
+  const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.user)
   const [showAddModal, setShowAddModal] = useState(false)
-  const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users')
+  const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [newUsername, setNewUsername] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [newRole, setNewRole] = useState('analyst')
+  const [editEmail, setEditEmail] = useState('')
+  const [editRole, setEditRole] = useState('')
+  const [editActive, setEditActive] = useState(true)
+  const [editPassword, setEditPassword] = useState('')
+
+  const { data: users = [], isLoading } = useQuery<User[]>({
+    queryKey: ['users'],
+    queryFn: async () => {
+      const res = await api.get('/api/auth/users')
+      return res.data
+    },
+  })
+
+  const addUser = useMutation({
+    mutationFn: async (data: { username: string; email: string; password: string; role: string }) => {
+      const res = await api.post('/api/auth/register', data)
+      return res.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      toast.success('User created')
+      setShowAddModal(false)
+      setNewUsername('')
+      setNewEmail('')
+      setNewPassword('')
+      setNewRole('analyst')
+    },
+    onError: () => toast.error('Failed to create user'),
+  })
+
+  const updateUser = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: Record<string, any> }) => {
+      const res = await api.patch(`/api/auth/users/${id}`, data)
+      return res.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      toast.success('User updated')
+      setEditingUser(null)
+    },
+    onError: () => toast.error('Failed to update user'),
+  })
+
+  const deleteUser = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/api/auth/users/${id}`)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      toast.success('User deleted')
+    },
+    onError: () => toast.error('Failed to delete user'),
+  })
+
+  const openEdit = (user: User) => {
+    setEditingUser(user)
+    setEditEmail(user.email)
+    setEditRole(user.role)
+    setEditActive(user.is_active)
+    setEditPassword('')
+  }
 
   const stats = {
     total: users.length,
-    active: users.filter(u => u.status === 'active').length,
-    admin: users.filter(u => u.role === 'admin').length,
-    analyst: users.filter(u => u.role === 'analyst').length,
-    viewer: users.filter(u => u.role === 'viewer').length,
+    active: users.filter((u) => u.is_active).length,
+    admins: users.filter((u) => u.role === 'admin').length,
+    analysts: users.filter((u) => u.role === 'analyst').length,
+    viewers: users.filter((u) => u.role === 'viewer').length,
+  }
+
+  if (isLoading) {
+    return <div className="text-gray-500 text-center py-8">Loading users...</div>
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-100">User Management</h1>
           <p className="text-gray-400 text-sm mt-1">Manage users, roles and permissions</p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:bg-cyber-primary/80"
-        >
-          <FiUserPlus />
-          <span>Add User</span>
-        </button>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center">
-              <FiUser className="text-cyber-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-100">{stats.total}</p>
-              <p className="text-gray-400 text-sm">Total Users</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center">
-              <FiCheck className="text-cyber-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-cyber-primary">{stats.active}</p>
-              <p className="text-gray-400 text-sm">Active</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-danger/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-danger/20 flex items-center justify-center">
-              <FiShield className="text-cyber-danger" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-cyber-danger">{stats.admin}</p>
-              <p className="text-gray-400 text-sm">Admins</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-warning/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-warning/20 flex items-center justify-center">
-              <FiShield className="text-cyber-warning" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-cyber-warning">{stats.analyst}</p>
-              <p className="text-gray-400 text-sm">Analysts</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-secondary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-secondary/20 flex items-center justify-center">
-              <FiShield className="text-cyber-secondary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-cyber-secondary">{stats.viewer}</p>
-              <p className="text-gray-400 text-sm">Viewers</p>
-            </div>
-          </div>
+        <div className="flex gap-2">
+          <button onClick={() => queryClient.invalidateQueries({ queryKey: ['users'] })} className="flex items-center gap-2 px-3 py-2 text-gray-400 hover:text-gray-200 border border-gray-700 rounded-lg">
+            <FiRefreshCw className="text-sm" />
+          </button>
+          <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-[#00ff88] text-[#0a0a0f] rounded-lg font-medium hover:bg-[#00ff88]/80">
+            <FiUserPlus />
+            Add User
+          </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2 bg-cyber-darker p-1 rounded-lg border border-cyber-primary/10 w-fit">
-        <button
-          onClick={() => setActiveTab('users')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'users' 
-              ? 'bg-cyber-primary text-cyber-dark' 
-              : 'text-gray-400 hover:text-gray-200'
-          }`}
-        >
-          <FiUser className="inline mr-2" />
-          Users
-        </button>
-        <button
-          onClick={() => setActiveTab('roles')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'roles' 
-              ? 'bg-cyber-primary text-cyber-dark' 
-              : 'text-gray-400 hover:text-gray-200'
-          }`}
-        >
-          <FiShield className="inline mr-2" />
-          Roles & Permissions
-        </button>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        {[
+          { label: 'Total', value: stats.total, icon: FiUser, color: 'text-[#00ff88]' },
+          { label: 'Active', value: stats.active, icon: FiCheck, color: 'text-green-400' },
+          { label: 'Admins', value: stats.admins, icon: FiShield, color: 'text-red-400' },
+          { label: 'Analysts', value: stats.analysts, icon: FiShield, color: 'text-yellow-400' },
+          { label: 'Viewers', value: stats.viewers, icon: FiShield, color: 'text-cyan-400' },
+        ].map((s) => (
+          <div key={s.label} className="bg-[#050508] border border-gray-800 rounded-lg p-4">
+            <div className="flex items-center gap-3">
+              <s.icon className={`text-xl ${s.color}`} />
+              <div>
+                <p className={`text-xl font-bold ${s.color}`}>{s.value}</p>
+                <p className="text-gray-500 text-sm">{s.label}</p>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
-      {activeTab === 'users' ? (
-        /* Users Tab */
-        <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-cyber-primary/5 border-b border-cyber-primary/10">
-              <tr>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">User</th>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">Role</th>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">Status</th>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">Last Login</th>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">Created</th>
-                <th className="text-left p-4 text-gray-400 font-medium text-sm">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-cyber-primary/10">
-              {users.map((user) => (
-                <tr key={user.id} className="hover:bg-cyber-primary/5">
-                  <td className="p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-cyber-primary/20 flex items-center justify-center">
-                        <FiUser className="text-cyber-primary text-sm" />
-                      </div>
-                      <div>
-                        <p className="text-gray-200 font-medium">{user.username}</p>
-                        <p className="text-gray-500 text-sm">{user.email}</p>
-                      </div>
+      <div className="bg-[#050508] border border-gray-800 rounded-lg overflow-hidden">
+        <table className="w-full">
+          <thead className="bg-[#00ff88]/5 border-b border-gray-800">
+            <tr>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">User</th>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">Role</th>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">Status</th>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">Last Login</th>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">Created</th>
+              <th className="text-left p-4 text-gray-400 font-medium text-sm">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-800/50">
+            {users.map((user) => (
+              <tr key={user.id} className="hover:bg-[#00ff88]/5">
+                <td className="p-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-[#00ff88]/10 flex items-center justify-center">
+                      <FiUser className="text-[#00ff88] text-sm" />
                     </div>
-                  </td>
-                  <td className="p-4">
-                    <span className={`px-3 py-1 rounded-full text-xs border capitalize ${roleColors[user.role]}`}>
-                      {user.role}
-                    </span>
-                  </td>
-                  <td className="p-4">
-                    <span className={`px-3 py-1 rounded-full text-xs capitalize ${statusColors[user.status]}`}>
-                      {user.status}
-                    </span>
-                  </td>
-                  <td className="p-4 text-gray-400 text-sm">{user.lastLogin}</td>
-                  <td className="p-4 text-gray-400 text-sm">{user.createdAt}</td>
-                  <td className="p-4">
-                    <div className="flex gap-2">
-                      <button 
-                        onClick={() => setSelectedUser(user)}
-                        className="p-2 text-gray-400 hover:text-cyber-primary hover:bg-cyber-primary/10 rounded"
-                        title="Edit"
-                      >
-                        <FiEdit2 />
-                      </button>
-                      <button 
-                        className="p-2 text-gray-400 hover:text-cyber-danger hover:bg-cyber-danger/10 rounded"
-                        title="Delete"
-                      >
+                    <div>
+                      <p className="text-gray-200 font-medium">{user.username}</p>
+                      <p className="text-gray-500 text-sm">{user.email}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="p-4">
+                  <span className={`px-3 py-1 rounded-full text-xs border capitalize ${roleColors[user.role] || 'bg-gray-500/10 text-gray-400 border-gray-500/20'}`}>
+                    {user.role}
+                  </span>
+                </td>
+                <td className="p-4">
+                  <span className={`px-3 py-1 rounded-full text-xs capitalize ${user.is_active ? 'bg-green-500/10 text-green-400' : 'bg-gray-500/10 text-gray-500'}`}>
+                    {user.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </td>
+                <td className="p-4 text-gray-400 text-sm">{user.last_login ? new Date(user.last_login).toLocaleDateString() : '—'}</td>
+                <td className="p-4 text-gray-400 text-sm">{user.created_at ? new Date(user.created_at).toLocaleDateString() : '—'}</td>
+                <td className="p-4">
+                  <div className="flex gap-2">
+                    <button onClick={() => openEdit(user)} className="p-2 text-gray-400 hover:text-[#00ff88] hover:bg-[#00ff88]/10 rounded" title="Edit">
+                      <FiEdit2 />
+                    </button>
+                    {currentUser?.id !== user.id && (
+                      <button onClick={() => { if (confirm(`Delete ${user.username}?`)) deleteUser.mutate(user.id) }} className="p-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded" title="Delete">
                         <FiTrash2 />
                       </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        /* Roles & Permissions Tab */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {(['admin', 'analyst', 'viewer'] as const).map((role) => (
-            <div key={role} className="bg-cyber-darker rounded-lg border border-cyber-primary/10 p-4">
-              <div className="flex items-center gap-3 mb-4">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                  role === 'admin' ? 'bg-cyber-danger/20' :
-                  role === 'analyst' ? 'bg-cyber-warning/20' :
-                  'bg-cyber-secondary/20'
-                }`}>
-                  <FiShield className={`${
-                    role === 'admin' ? 'text-cyber-danger' :
-                    role === 'analyst' ? 'text-cyber-warning' :
-                    'text-cyber-secondary'
-                  }`} />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-200 capitalize">{role}</h3>
-                  <p className="text-gray-500 text-sm">{users.filter(u => u.role === role).length} users</p>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium text-gray-400">Permissions:</h4>
-                {rolePermissions[role].map((perm, idx) => (
-                  <div key={idx} className="flex items-center gap-2 text-sm">
-                    <FiCheck className="text-cyber-primary" />
-                    <span className="text-gray-300">{perm}</span>
+                    )}
                   </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {/* Add User Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowAddModal(false)}>
-          <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="p-6 border-b border-cyber-primary/10">
+          <div className="bg-[#050508] border border-[#00ff88]/10 rounded-lg w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6 border-b border-gray-800">
               <h2 className="text-xl font-bold text-gray-100">Add New User</h2>
             </div>
-            
-            <form className="p-6 space-y-4">
+            <form onSubmit={(e) => { e.preventDefault(); addUser.mutate({ username: newUsername, email: newEmail, password: newPassword, role: newRole }) }} className="p-6 space-y-4">
               <div>
-                <label className="block text-gray-400 text-sm mb-2">Username</label>
-                <input
-                  type="text"
-                  placeholder="johndoe"
-                  className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 placeholder-gray-500 focus:outline-none focus:border-cyber-primary"
-                />
+                <label className="block text-gray-400 text-sm mb-1.5">Username</label>
+                <input type="text" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50" placeholder="johndoe" />
               </div>
               <div>
-                <label className="block text-gray-400 text-sm mb-2">Email</label>
-                <input
-                  type="email"
-                  placeholder="john@company.com"
-                  className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 placeholder-gray-500 focus:outline-none focus:border-cyber-primary"
-                />
+                <label className="block text-gray-400 text-sm mb-1.5">Email</label>
+                <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50" placeholder="john@company.com" />
               </div>
               <div>
-                <label className="block text-gray-400 text-sm mb-2">Role</label>
-                <select className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-cyber-primary">
+                <label className="block text-gray-400 text-sm mb-1.5">Password</label>
+                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50" placeholder="Initial password" />
+              </div>
+              <div>
+                <label className="block text-gray-400 text-sm mb-1.5">Role</label>
+                <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50">
+                  <option value="viewer">Viewer</option>
+                  <option value="analyst">Analyst</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-gray-400 hover:text-gray-200">Cancel</button>
+                <button type="submit" disabled={addUser.isPending} className="px-4 py-2 bg-[#00ff88] text-[#0a0a0f] rounded-lg font-medium disabled:opacity-50 hover:bg-[#00ff88]/80">
+                  {addUser.isPending ? 'Creating...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEditingUser(null)}>
+          <div className="bg-[#050508] border border-[#00ff88]/10 rounded-lg w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6 border-b border-gray-800">
+              <h2 className="text-xl font-bold text-gray-100">Edit User: {editingUser.username}</h2>
+            </div>
+            <form onSubmit={(e) => {
+              e.preventDefault()
+              const data: Record<string, any> = { email: editEmail, role: editRole, is_active: editActive }
+              if (editPassword) data.password = editPassword
+              updateUser.mutate({ id: editingUser.id, data })
+            }} className="p-6 space-y-4">
+              <div>
+                <label className="block text-gray-400 text-sm mb-1.5">Email</label>
+                <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} required className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50" />
+              </div>
+              <div>
+                <label className="block text-gray-400 text-sm mb-1.5">Role</label>
+                <select value={editRole} onChange={(e) => setEditRole(e.target.value)} className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50">
                   <option value="viewer">Viewer</option>
                   <option value="analyst">Analyst</option>
                   <option value="admin">Admin</option>
                 </select>
               </div>
               <div>
-                <label className="block text-gray-400 text-sm mb-2">Send Invite</label>
-                <div className="flex items-center gap-2">
-                  <input type="checkbox" className="w-4 h-4" defaultChecked />
-                  <span className="text-gray-300 text-sm">Send invitation email</span>
-                </div>
+                <label className="block text-gray-400 text-sm mb-1.5">New Password <span className="text-gray-600">(leave blank to keep current)</span></label>
+                <input type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} className="w-full bg-[#0a0a0f] border border-gray-700 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-[#00ff88]/50" placeholder="New password" />
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="checkbox" id="active" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="w-4 h-4 rounded border-gray-700 bg-[#0a0a0f]" />
+                <label htmlFor="active" className="text-gray-300 text-sm">Active</label>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 text-gray-400 hover:text-gray-200">Cancel</button>
+                <button type="submit" disabled={updateUser.isPending} className="px-4 py-2 bg-[#00ff88] text-[#0a0a0f] rounded-lg font-medium disabled:opacity-50 hover:bg-[#00ff88]/80">
+                  {updateUser.isPending ? 'Saving...' : 'Save Changes'}
+                </button>
               </div>
             </form>
-
-            <div className="p-4 border-t border-cyber-primary/10 flex justify-end gap-3">
-              <button onClick={() => setShowAddModal(false)} className="px-4 py-2 text-gray-400 hover:text-gray-200">
-                Cancel
-              </button>
-              <button onClick={() => setShowAddModal(false)} className="px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:bg-cyber-primary/80">
-                Add User
-              </button>
-            </div>
           </div>
         </div>
       )}

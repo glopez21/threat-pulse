@@ -10,6 +10,10 @@ import time
 
 from api.graphql import RateLimiter, WebhookManager, create_rate_limiter, create_webhook_manager
 from api.webhook_client import WebhookSender, WebhookEvent
+from feeds.aggregator import ThreatIntelAggregator, create_aggregator
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
+aggregator = create_aggregator(REDIS_URL if REDIS_URL else None)
 
 rate_limiter = create_rate_limiter(
     requests_per_minute=int(os.getenv("RATE_LIMIT", "60")),
@@ -132,11 +136,45 @@ async def list_entries(
 
 
 @app.get("/api/threatintel/lookup/{ioc}", response_model=ThreatIntelEntry)
-async def lookup_ioc(ioc: str):
+async def lookup_ioc(ioc: str, use_feeds: bool = True):
+    if use_feeds:
+        try:
+            result = await aggregator.query(ioc)
+            if result and result.sources_matched > 0:
+                first = result.results[0] if result.results else None
+                return ThreatIntelEntry(
+                    id=f"feed-{ioc[:16]}",
+                    type=ThreatType(result.ioc_type.value),
+                    value=result.value,
+                    threat_type=result.results[0].threat_type if first else "Unknown",
+                    confidence=result.overall_confidence,
+                    source=", ".join(r.source for r in result.results),
+                    first_seen=result.results[0].first_seen
+                    if first and result.results[0].first_seen
+                    else datetime.now(),
+                    last_seen=result.results[0].last_seen
+                    if first and result.results[0].last_seen
+                    else datetime.now(),
+                    tags=list(set(tag for r in result.results for tag in r.tags)),
+                    details=result.to_dict(),
+                )
+        except Exception:
+            pass
+
     for entry in fake_threat_db:
         if entry["value"] == ioc:
             return ThreatIntelEntry(**entry)
-    raise HTTPException(status_code=404, detail="IOC not found")
+    raise HTTPException(status_code=404, detail="IOC not found in local DB or threat feeds")
+
+
+@app.get("/api/threatintel/enrich/{ioc}")
+async def enrich_ioc(ioc: str):
+    result = await aggregator.query(ioc)
+    return (
+        result.to_dict()
+        if result
+        else {"value": ioc, "results": [], "sources_queried": 0, "sources_matched": 0}
+    )
 
 
 @app.post("/api/threatintel/notify")

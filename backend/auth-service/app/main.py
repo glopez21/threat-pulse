@@ -1,97 +1,18 @@
-"""
-Authentication Service
-======================
-
-This FastAPI service handles all authentication and authorization for the ThreatPulse platform.
-
-Key Features:
-- JWT-based authentication
-- Password hashing with bcrypt
-- OAuth2 password flow for standard auth
-- Role-based access control (admin, analyst, viewer)
-- User registration endpoint
-- Prometheus metrics for monitoring
-
-Authentication Flow:
-1. User submits credentials to /api/auth/login
-2. Server validates credentials and issues JWT token
-3. Client includes token in Authorization header for subsequent requests
-4. Protected endpoints validate token using get_current_user dependency
-
-Security Considerations:
-- Passwords are hashed with bcrypt (computationally expensive, prevents brute force)
-- JWT tokens have expiration (configurable, default 24 hours)
-- Secret key should be set via environment variable in production
-- CORS is configured for development (should be restricted in production)
-
-Environment Variables:
-- JWT_SECRET: Secret key for JWT signing (default: insecure development key)
-- JWT_EXPIRATION: Token lifetime in hours (default: 24)
-
-Dependencies:
-- FastAPI: Web framework
-- passlib: Password hashing
-- python-jose: JWT handling
-- prometheus_client: Metrics export
-"""
-
-# FastAPI Framework Imports
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, status, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-
-# Data Validation
+from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr
-
-# Security
-from passlib.context import CryptContext  # Password hashing
-from jose import JWTError, jwt  # JWT handling
-
-# Utilities
+from passlib.context import CryptContext
+from jose import JWTError, jwt
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, func
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, Session
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Optional, List
 import os
 
-# ================================================================================
-# APPLICATION SETUP
-# ================================================================================
+app = FastAPI(title="Auth Service", version="2.0.0")
 
-"""
-Create FastAPI Application Instance
-
-The FastAPI app serves as the main entry point for our authentication service.
-
-Parameters:
-- title: API name (shown in auto-generated docs)
-- description: API purpose (shown in auto-generated docs)
-- version: API version (for tracking)
-
-FastAPI automatically generates:
-- OpenAPI schema at /openapi.json
-- Swagger UI docs at /docs
-- ReDoc documentation at /redoc
-"""
-app = FastAPI(
-    title="Auth Service",
-    description="Authentication and authorization service for ThreatPulse platform",
-    version="1.0.0",
-)
-
-"""
-CORS Middleware Configuration
-
-Cross-Origin Resource Sharing (CORS) controls which domains can access this API.
-
-Current Configuration (Development):
-- allow_origins=["*"]: Accept requests from any domain
-- allow_credentials=True: Include cookies/authorization headers
-- allow_methods=["*"]: Allow all HTTP methods (GET, POST, etc.)
-- allow_headers=["*"]: Allow all headers
-
-⚠️ SECURITY WARNING:
-For production, restrict allowed origins to your actual frontend domain:
-    allow_origins=["https://your-domain.com"]
-"""
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -100,574 +21,302 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ================================================================================
-# SECURITY CONFIGURATION
-# ================================================================================
+# --- Database ---
 
-"""
-Password Context for Hashing
+DATABASE_URL = os.getenv(
+    "DATABASE_URL", "postgresql://threatpulse:threatpulse123@localhost:5432/threatpulse"
+)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
 
-PassLib's CryptContext handles password hashing with bcrypt algorithm.
-- bcrypt is secure against brute force attacks (computationally expensive)
-- Automatically handles salt generation
-- "deprecated='auto'" allows future algorithm migration
 
-Why bcrypt?
-- Adaptive cost factor (can increase as hardware improves)
-- Built-in salt (prevents rainbow table attacks)
-- Resistant to GPU/ASIC attacks
-"""
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+class UserModel(Base):
+    __tablename__ = "users"
 
-"""
-OAuth2 Password Bearer Token Scheme
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(100), unique=True, nullable=False, index=True)
+    email = Column(String(255), unique=True, nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    role = Column(String(20), default="analyst")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_login = Column(DateTime(timezone=True), nullable=True)
 
-This tells FastAPI to look for a Bearer token in the Authorization header.
-- tokenUrl: Where clients get tokens (used by Swagger UI)
-- Automatically validates token presence
-- Integration with Depends() for protected routes
 
-How it works:
-1. Client calls /api/auth/login with credentials
-2. Server returns {"access_token": "...", "token_type": "bearer"}
-3. Client includes: Authorization: Bearer <token>
-4. oauth2_scheme extracts token for validation
-"""
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+Base.metadata.create_all(bind=engine)
 
-"""
-JWT Configuration
 
-JSON Web Tokens (JWT) are used for stateless authentication.
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
-Configuration:
-- SECRET_KEY: Signs tokens (prevents tampering)
-- ALGORITHM: HS256 (HMAC with SHA-256)
-- ACCESS_TOKEN_EXPIRE_HOURS: Token validity duration
 
-In production, SECRET_KEY must be:
-- Kept secret (environment variable)
-- Long and random (minimum 32 characters)
-- Different per environment
-"""
-SECRET_KEY = os.getenv("JWT_SECRET", "supersecretjwtkey123")  # TODO: Change in production!
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRATION", "24"))
-
-# ================================================================================
-# DATA MODELS (PYDANTIC SCHEMAS)
-# ================================================================================
+# --- Schemas ---
 
 
 class User(BaseModel):
-    """
-    User Model - Represents an authenticated user
-
-    Attributes:
-        id: Unique identifier (UUID in production)
-        username: Display name for login
-        email: User's email address (validated by EmailStr)
-        role: Permission level
-        is_active: Account status flag
-
-    Roles:
-        - admin: Full access to all features
-        - analyst: Can manage incidents, view all data
-        - viewer: Read-only access
-    """
-
-    id: str
+    id: int
     username: str
-    email: EmailStr
+    email: str
     role: str
     is_active: bool = True
+    created_at: Optional[datetime] = None
+    last_login: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
 
 
 class UserCreate(BaseModel):
-    """
-    User Registration Model
-
-    Used for creating new user accounts.
-    Includes password which is hashed before storage.
-
-    Default role is 'analyst' (least privilege principle).
-    """
-
     username: str
     email: EmailStr
     password: str
-    role: str = "analyst"  # Default to analyst role
+    role: str = "analyst"
 
 
-class UserLogin(BaseModel):
-    """
-    User Login Model
+class UserUpdate(BaseModel):
+    email: Optional[EmailStr] = None
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = None
 
-    Simple credentials model for authentication.
-    username acts as the primary identifier.
-    """
 
+class LoginRequest(BaseModel):
     username: str
     password: str
 
 
 class Token(BaseModel):
-    """
-    JWT Token Response Model
-
-    Returned after successful authentication.
-
-    Attributes:
-        access_token: The JWT token string
-        token_type: Always "bearer"
-        user: User object for client state (frontend convenience)
-    """
-
     access_token: str
     token_type: str
     user: User
 
 
-class TokenData(BaseModel):
-    """
-    JWT Token Payload Model
-
-    Contains data extracted from the JWT token.
-    Currently only includes username (subject claim).
-
-    The 'sub' (subject) claim in JWT identifies the user.
-    """
-
-    username: Optional[str] = None
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
 
 
-# ================================================================================
-# MOCK DATABASE (Replace with real database in production)
-# ================================================================================
+# --- Security ---
 
-"""
-Demo Users Database
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
-This is an in-memory mock database for demonstration purposes.
-In production, replace with a real database (PostgreSQL, MySQL, etc.).
-
-Default Users:
-- admin/admin: Administrator role (full access)
-- analyst/analyst: Analyst role (read/write)
-
-Password Hashing:
-- Passwords are hashed using bcrypt
-- The hash stores: algorithm, cost factor, salt, and hash
-"""
-fake_users_db = {
-    "admin": {
-        "id": "1",
-        "username": "admin",
-        "email": "admin@cybersecops.local",
-        "hashed_password": pwd_context.hash("admin"),  # bcrypt hash
-        "role": "admin",
-        "is_active": True,
-    },
-    "analyst": {
-        "id": "2",
-        "username": "analyst",
-        "email": "analyst@cybersecops.local",
-        "hashed_password": pwd_context.hash("analyst"),
-        "role": "analyst",
-        "is_active": True,
-    },
-}
-
-# ================================================================================
-# AUTHENTICATION HELPER FUNCTIONS
-# ================================================================================
+SECRET_KEY = os.getenv("JWT_SECRET", "supersecretjwtkey123")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", "24"))
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """
-    Verify a password against its hash.
-
-    Uses bcrypt which:
-    - Extracts the salt from the hash
-    - Hashes the plain password with same salt
-    - Compares with stored hash
-
-    Args:
-        plain_password: User-provided password
-        hashed_password: Stored bcrypt hash
-
-    Returns:
-        True if password matches, False otherwise
-
-    Time Complexity: Intentionally slow (~100ms) to prevent brute force
-    """
+def verify_password(plain_password, hashed_password):
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def get_password_hash(password: str) -> str:
-    """
-    Hash a password for storage.
-
-    Uses bcrypt which:
-    - Generates a random salt
-    - Applies cost factor (work factor)
-    - Produces hash in format: $2b$rounds$salt_hash
-
-    Args:
-        password: Plain text password
-
-    Returns:
-        Bcrypt hash string
-
-    Security:
-    - Salt is unique per password
-    - Cost factor makes brute force attacks expensive
-    - Store the entire hash (salt is embedded)
-    """
+def get_password_hash(password):
     return pwd_context.hash(password)
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """
-    Create a JWT access token.
-
-    JWT Structure:
-    - Header: Algorithm and token type (automatically added)
-    - Payload: Claims (user data, expiration)
-    - Signature: Verification (added by jose library)
-
-    Args:
-        data: Dictionary to encode (typically {"sub": username})
-        expires_delta: Optional custom expiration time
-
-    Returns:
-        Encoded JWT string
-
-    Example Token Payload:
-    {
-        "sub": "admin",           # Subject (username)
-        "exp": 1704067200,        # Expiration timestamp
-        "iat": 1703980800         # Issued at timestamp (auto-added)
-    }
-    """
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
-
-    # Set expiration time
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        # Default expiration from config
-        expire = datetime.utcnow() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
-
-    # Add expiration to payload
+    expire = datetime.utcnow() + (expires_delta or timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS))
     to_encode.update({"exp": expire})
-
-    # Encode and sign the token
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
-    """
-    FastAPI Dependency: Validate token and return user.
-
-    This function is used as a dependency in protected routes:
-        @app.get("/protected")
-        async def protected_route(user: User = Depends(get_current_user)):
-
-    How it works:
-    1. oauth2_scheme extracts token from Authorization header
-    2. Function decodes and validates token
-    3. Retrieves user from database
-    4. Returns User object if valid
-
-    Args:
-        token: Automatically extracted by oauth2_scheme
-
-    Returns:
-        User object for authenticated user
-
-    Raises:
-        HTTPException(401): If token is invalid or user not found
-    """
+async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
     try:
-        # Decode the JWT token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-
-        # Extract username from 'sub' claim
-        username: str = payload.get("sub")
+        username = payload.get("sub")
         if username is None:
             raise credentials_exception
-
-        token_data = TokenData(username=username)
-
-    except JWTError as e:
-        # Token is invalid (tampered, expired, wrong signature)
+    except JWTError:
         raise credentials_exception
-
-    # Look up user in database
-    user = fake_users_db.get(token_data.username)
+    user = db.query(UserModel).filter(UserModel.username == username).first()
     if user is None:
         raise credentials_exception
-
-    # Return User model
-    return User(
-        id=user["id"],
-        username=user["username"],
-        email=user["email"],
-        role=user["role"],
-        is_active=user["is_active"],
-    )
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return User.from_orm(user)
 
 
-# ================================================================================
-# API ENDPOINTS
-# ================================================================================
+async def require_admin(current_user: User = Depends(get_current_user)):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
+
+
+# --- Seed ---
+
+
+def seed_admin():
+    db = SessionLocal()
+    try:
+        if not db.query(UserModel).filter(UserModel.username == "admin").first():
+            admin = UserModel(
+                username="admin",
+                email="admin@threatpulse.io",
+                hashed_password=get_password_hash("admin"),
+                role="admin",
+                is_active=True,
+            )
+            db.add(admin)
+            db.commit()
+            print("Seeded admin user (admin/admin)")
+        if not db.query(UserModel).filter(UserModel.username == "analyst").first():
+            analyst = UserModel(
+                username="analyst",
+                email="analyst@threatpulse.io",
+                hashed_password=get_password_hash("analyst"),
+                role="analyst",
+                is_active=True,
+            )
+            db.add(analyst)
+            db.commit()
+            print("Seeded analyst user (analyst/analyst)")
+    finally:
+        db.close()
+
+
+seed_admin()
+
+
+# --- Endpoints ---
 
 
 @app.get("/health")
 async def health():
-    """
-    Health Check Endpoint
-
-    Used by monitoring systems (Prometheus, Kubernetes, load balancers)
-    to verify the service is running.
-
-    Returns:
-        {"status": "healthy", "service": "auth"}
-
-    Should return quickly (< 10ms ideally).
-    Consider adding database connectivity check in production.
-    """
     return {"status": "healthy", "service": "auth"}
 
 
 @app.post("/api/auth/login", response_model=Token)
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    """
-    User Login Endpoint
-
-    Authenticates user credentials and returns JWT token.
-
-    Uses OAuth2PasswordRequestForm:
-    - Standard OAuth2 form (username/password)
-    - Required by FastAPI for Swagger UI "Authorize" button
-    - Content-Type: application/x-www-form-urlencoded
-
-    Flow:
-    1. Client POSTs username/password
-    2. Server verifies credentials
-    3. Server creates JWT token
-    4. Returns token + user info
-
-    Args:
-        form_data: Username and password from form
-
-    Returns:
-        Token with access_token, token_type, and user info
-
-    Raises:
-        HTTPException(401): Invalid credentials
-
-    Example Request:
-        POST /api/auth/login
-        Content-Type: application/x-www-form-urlencoded
-        username=admin&password=admin
-
-    Example Response:
-        {
-            "access_token": "eyJhbGciOiJIUzI1NiIs...",
-            "token_type": "bearer",
-            "user": {
-                "id": "1",
-                "username": "admin",
-                "email": "admin@cybersecops.local",
-                "role": "admin"
-            }
-        }
-    """
-    # Look up user in database
-    user_dict = fake_users_db.get(form_data.username)
-    if not user_dict:
+async def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(UserModel).filter(UserModel.username == request.username).first()
+    if not user or not verify_password(request.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
         )
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
 
-    # Verify password (bcrypt comparison)
-    if not verify_password(form_data.password, user_dict["hashed_password"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    user.last_login = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
 
-    # Create JWT token
-    access_token = create_access_token(data={"sub": user_dict["username"]})
-
-    # Return token + user info
+    access_token = create_access_token(data={"sub": user.username})
     return Token(
         access_token=access_token,
         token_type="bearer",
-        user=User(
-            id=user_dict["id"],
-            username=user_dict["username"],
-            email=user_dict["email"],
-            role=user_dict["role"],
-            is_active=user_dict["is_active"],
-        ),
+        user=User.from_orm(user),
     )
 
 
 @app.post("/api/auth/register", response_model=User)
-async def register(user: UserCreate):
-    """
-    User Registration Endpoint
-
-    Creates a new user account.
-
-    Security Considerations:
-    - Password is hashed before storage
-    - Default role is 'analyst' (principle of least privilege)
-    - Check for existing username
-
-    In Production, Add:
-    - Email verification
-    - Password strength validation
-    - Rate limiting
-    - CAPTCHA
-
-    Args:
-        user: User registration data
-
-    Returns:
-        Created user object (without password)
-
-    Raises:
-        HTTPException(400): Username already exists
-    """
-    # Check if username already exists
-    if user.username in fake_users_db:
+async def register(
+    user: UserCreate, current_user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    if db.query(UserModel).filter(UserModel.username == user.username).first():
         raise HTTPException(status_code=400, detail="Username already registered")
+    if db.query(UserModel).filter(UserModel.email == user.email).first():
+        raise HTTPException(status_code=400, detail="Email already registered")
 
-    # Hash password
-    hashed_password = get_password_hash(user.password)
-
-    # Create user record
-    fake_users_db[user.username] = {
-        "id": str(len(fake_users_db) + 1),
-        "username": user.username,
-        "email": user.email,
-        "hashed_password": hashed_password,
-        "role": user.role,
-        "is_active": True,
-    }
-
-    # Return created user
-    return User(
-        id=fake_users_db[user.username]["id"],
+    db_user = UserModel(
         username=user.username,
         email=user.email,
+        hashed_password=get_password_hash(user.password),
         role=user.role,
-        is_active=True,
     )
+    db.add(db_user)
+    db.commit()
+    db.refresh(db_user)
+    return User.from_orm(db_user)
 
 
 @app.get("/api/auth/me", response_model=User)
 async def read_users_me(current_user: User = Depends(get_current_user)):
-    """
-    Get Current User Endpoint
-
-    Returns the authenticated user's information.
-    This is useful for:
-    - Checking login status
-    - Getting user details for UI
-    - Verifying token validity
-
-    Uses get_current_user dependency which:
-    - Extracts token from Authorization header
-    - Validates token
-    - Retrieves user from database
-
-    Args:
-        current_user: Automatically injected by dependency
-
-    Returns:
-        Current authenticated user
-
-    Example Request:
-        GET /api/auth/me
-        Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
-
-    Example Response:
-        {
-            "id": "1",
-            "username": "admin",
-            "email": "admin@cybersecops.local",
-            "role": "admin",
-            "is_active": true
-        }
-    """
     return current_user
+
+
+@app.get("/api/auth/users", response_model=List[User])
+async def list_users(
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    skip: int = 0,
+    limit: int = 50,
+):
+    users = db.query(UserModel).offset(skip).limit(limit).all()
+    return [User.from_orm(u) for u in users]
+
+
+@app.patch("/api/auth/users/{user_id}", response_model=User)
+async def update_user(
+    user_id: int,
+    update: UserUpdate,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    user = db.query(UserModel).filter(UserModel.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if update.email is not None:
+        user.email = update.email
+    if update.role is not None:
+        user.role = update.role
+    if update.is_active is not None:
+        user.is_active = update.is_active
+    if update.password is not None:
+        user.hashed_password = get_password_hash(update.password)
+    db.commit()
+    db.refresh(user)
+    return User.from_orm(user)
+
+
+@app.delete("/api/auth/users/{user_id}")
+async def delete_user(
+    user_id: int,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if current_user.id == user_id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    user = db.query(UserModel).filter(UserModel.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    db.delete(user)
+    db.commit()
+    return {"status": "deleted"}
+
+
+@app.post("/api/auth/change-password")
+async def change_password(
+    request: PasswordChange,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = db.query(UserModel).filter(UserModel.id == current_user.id).first()
+    if not verify_password(request.current_password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    user.hashed_password = get_password_hash(request.new_password)
+    db.commit()
+    return {"status": "password_changed"}
 
 
 @app.get("/metrics")
 async def metrics():
-    """
-    Prometheus Metrics Endpoint
-
-    Exposes metrics for monitoring in Prometheus format.
-    This allows monitoring of:
-    - Request counts
-    - Response times
-    - Error rates
-    - Active connections
-
-    Metrics are automatically collected by prometheus_client.
-
-    Returns:
-        Prometheus-formatted metrics text
-
-    Prometheus Scrapes This Endpoint:
-        scrape_interval: 15s ( configurable)
-        metrics_path: /metrics
-
-    Useful Metrics:
-        http_requests_total{method, path, status} - Request counter
-        http_request_duration_seconds{method, path} - Latency histogram
-    """
     from prometheus_client import generate_latest
 
     return generate_latest()
 
 
-# ================================================================================
-# MAIN ENTRY POINT
-# ================================================================================
-
 if __name__ == "__main__":
-    """
-    Development Server Entry Point
-    
-    Run directly with: python main.py
-    
-    For Production, use:
-        uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
-    
-    Uvicorn is an ASGI server that:
-    - Handles HTTP requests
-    - Manages WebSocket connections
-    - Supports asyncio/async-await
-    """
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
-
-# Note: In production, use a process manager like Gunicorn + Uvicorn workers

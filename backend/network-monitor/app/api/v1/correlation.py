@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
-import random
+import asyncio
 
 
 router = APIRouter()
@@ -83,8 +83,6 @@ async def correlate_indicator(request: CorrelateRequest):
     if not request.indicator:
         raise HTTPException(status_code=400, detail="Indicator is required")
 
-    import asyncio
-
     matches = await get_siem_correlation(request.indicator)
 
     results = [CorrelationResult(**m) for m in matches]
@@ -121,6 +119,3 @@ async def get_correlation_types():
             {"id": "user", "name": "Username", "description": "Correlate by username"},
         ]
     }
-
-
-import asyncio

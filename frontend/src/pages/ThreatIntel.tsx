@@ -72,14 +72,49 @@ export default function ThreatIntel() {
     },
   })
 
+  const { data: feeds } = useQuery<{ feeds: Array<{ name: string; configured: boolean; env_var?: string; status: string }> }>({
+    queryKey: ['threat-intel-feeds'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/threatintel/feeds/status')
+        return res.data
+      } catch {
+        return null
+      }
+    },
+    refetchInterval: 60000,
+  })
+
+  const feedStatuses: FeedStatus[] = feeds?.feeds
+    ? feeds.feeds.map((f) => ({
+        name: f.name,
+        status: f.configured ? 'connected' as const : 'not_configured' as const,
+      }))
+    : defaultFeeds
+
   const handleLookup = async () => {
     if (!lookupValue.trim()) return
     setLookupLoading(true)
     setPanelOpen(true)
     try {
-      const res = await api.get(`/api/threatintel/lookup/${lookupValue.trim()}`)
-      setLookupResult(res.data)
-    } catch (err) {
+      const res = await api.get(`/api/threatintel/enrich/${encodeURIComponent(lookupValue.trim())}`)
+      const data = res.data
+      setLookupResult({
+        value: data.value || lookupValue,
+        type: data.ioc_type || data.type || 'unknown',
+        threat_level: data.overall_threat_level || 'unknown',
+        confidence: data.overall_confidence ?? 0,
+        sources_queried: data.sources_queried ?? 0,
+        sources_matched: data.sources_matched ?? 0,
+        results: (data.results || []).map((r: any) => ({
+          source: r.source || 'Unknown',
+          confidence: r.confidence ?? 0,
+          threat_type: r.threat_type || '',
+          threat_level: r.threat_level || 'unknown',
+        })),
+        recommendations: data.recommendations || [],
+      })
+    } catch {
       setLookupResult({
         value: lookupValue,
         type: 'unknown',
@@ -216,7 +251,7 @@ export default function ThreatIntel() {
               </div>
               
               <div className="space-y-2">
-                {defaultFeeds.map((feed) => (
+                {feedStatuses.map((feed) => (
                   <div key={feed.name} className="flex items-center justify-between p-2 bg-cyber-dark rounded">
                     <span className="text-gray-300 text-sm">{feed.name}</span>
                     <div className="flex items-center gap-1">

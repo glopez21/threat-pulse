@@ -262,13 +262,92 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 - Network Monitor UI: Tabbed interface with 6 tabs:
   - Overview, Port Scan, Vuln Scan, Threats, WiFi, SIEM
 
+### Threat Intel Feed Wiring (April 14, 2026)
+- Added API key env vars to `.env`, `.env.example`, and `docker-compose.yml`:
+  - `ABUSEIPDB_API_KEY`, `OTX_API_KEY`, `SHODAN_API_KEY`, `HYBRID_ANALYSIS_API_KEY`
+- Wired `ThreatIntelAggregator` into `threat-intel/app/main.py`:
+  - `/api/threatintel/lookup/{ioc}` now queries real feeds (falls back to local DB)
+  - New `/api/threatintel/enrich/{ioc}` endpoint returns full aggregated results
+- Bug fixes in feed modules:
+  - `hybrid_analysis.py`: `query()` now returns results from `_query_by_hash`/`_query_by_url` (was discarding them); fixed `_map_verdict(threat_level)` → `_map_verdict(verdict)`; fixed escaped dict keys
+  - `abuseipdb.py`: Fixed broken dict key `"public\_proxy\_ VPS"` → `"public_proxy_or_vps"`
+- Frontend ThreatIntel page now fetches live feed status from `/api/threatintel/feeds/status`
+- IOC lookup uses `/api/threatintel/enrich/` for aggregated multi-source results
+
+### Auth System & Landing Page (April 14, 2026)
+- Auth service rewritten with PostgreSQL persistence:
+  - SQLAlchemy `users` table replaces in-memory `fake_users_db`
+  - Auto-seeds `admin/admin` and `analyst/analyst` on startup
+  - Login endpoint now accepts JSON (`{username, password}`) instead of form-encoded
+  - `JWT_EXPIRATION` env var renamed to `JWT_EXPIRATION_HOURS` (fixes bug where `3600` was 3600 hours)
+  - New admin-only endpoints: `GET /users`, `PATCH /users/{id}`, `DELETE /users/{id}`
+  - `POST /register` now requires admin auth
+  - `POST /change-password` endpoint added
+  - `last_login` tracked in DB
+- Frontend landing page (`/`): Hero section, features grid, stats, CTA, with login modal
+- Auth guard component: unauthenticated users redirected to landing page
+- Routing changed: `/` = Landing, `/dashboard` = app root (was `/`)
+- Layout updated: logout navigates to landing, role badge shown in header, Users nav item admin-only
+- Login modal component: modal dialog for sign-in (replaces separate Login page)
+- UserManagement page: fully wired to real API (CRUD via `/api/auth/users`)
+- Old `Login.tsx` page removed from routing
+
+### Network Monitor Host Networking (April 14, 2026)
+- `network-monitor` service switched to `network_mode: host` in docker-compose
+  - Allows port scanning, vuln scanning, and WiFi scanning to reach external/LAN hosts
+  - DB/Redis URLs changed from Docker service names to `127.0.0.1:5432` / `127.0.0.1:6379`
+- Traefik file provider added (`config/traefik-dynamic.yml`) for routing `/api/network` to host-networked service via `host.docker.internal:8000`
+- Traefik config updated: `--providers.file` added, `extra_hosts` for host gateway resolution
+- WiFi scanner rewritten: attempts real `iwlist` → `nmcli` scans, falls back to mock data
+- Port/vuln scanner APIs: added DNS resolution checks with helpful error messages for Docker networking
+- Fixed `vuln.py`: `critical` count was doubled (was `critical + critical`, now just `critical`)
+- Fixed `correlation.py`: moved `import asyncio` from bottom-of-file to imports
+
+### Network Monitor Frontend Rewrite (April 14, 2026)
+- All 6 tabs now fully functional with real API calls:
+  - **Overview**: Dynamic flow data + alerts from live APIs
+  - **Port Scan**: Input + scan button calls `/api/network/api/v1/scanner/scan`
+  - **Vuln Scan**: Input + scan button calls `/api/network/api/v1/vuln/scan`
+  - **Threats**: Log/flow analysis via `/api/network/api/v1/detect/analyze/log|flow`, quick-select patterns, alert history
+  - **WiFi**: Scan button calls `/api/network/api/v1/wifi/scan`, shows real results with trusted/rogue status
+  - **SIEM**: Correlate indicator via `/api/network/api/v1/siem/correlate`
+- Fixed all API paths from `/api/v1/...` to `/api/network/api/v1/...` (Traefik strip prefix)
+- Added error banner for failed requests with dismiss button
+- Severity color coding across all tabs
+
+### Network Monitor Live Data (April 14, 2026)
+- Overview tab rewired to pull real data from backend APIs:
+  - Stats cards from `/api/v1/dashboard/summary` (flows, alerts, critical, port scans)
+  - Top Attack Sources from dashboard API
+  - Protocol Distribution bar chart from `/api/v1/traffic/stats`
+  - Traffic section with stats bar, top talkers (up/down), protocol chart
+  - All overview data auto-refreshes every 15 seconds
+- Threats tab merges alerts from both `/api/v1/detection/alerts` (DB-backed) and `/api/v1/detect/alerts` (in-memory)
+- Alert count badge shown on Threats tab
+- SIEM tab pulls events from `/api/v1/siem/events` API instead of hardcoded array
+- Removed all hardcoded traffic data from the component
+- Flows table shows helpful message when no data ("ingest traffic via POST /api/v1/traffic/ingest")
+
+### Auth & Routing Fixes (April 14, 2026)
+- Fixed Traefik config: `--providers.file=` → `--providers.file.filename=` (was crashing Traefik)
+- Removed auth service strip-prefix middleware (backend expects full `/api/auth/` paths)
+- Fixed `auth-service/app/main.py`: moved Pydantic schemas before `get_current_user`/`require_admin` (NameError on startup)
+- Fixed `frontend/src/lib/api.ts`: 401 interceptor only redirects on auth endpoint failures, not all 401s
+- Fixed `frontend/src/stores/auth.ts`: removed stale `_hasHydrated`, simplified persist config
+- Fixed `frontend/src/components/AuthGuard.tsx`: checks both `isAuthenticated` and `token` for hydration edge case
+- Fixed `frontend/src/pages/Landing.tsx`: auto-redirects to `/dashboard` if already authenticated
+- Fixed `frontend/src/App.tsx`: routes at root level (`/incidents`, `/siem`) instead of nested under `/dashboard`
+- Fixed `frontend/src/pages/Login.tsx`: deleted (replaced by LoginModal)
+- Fixed `frontend/src/pages/index.ts`: replaced `Login` export with `Landing`
+- TypeScript fixes: added `React` imports where `React.FormEvent`/`React.ReactNode` used, removed unused imports (`FiX`, `FiShield`, `FiZap`, `FiAlertCircle`, `LineChart`, `Line`)
+
 ---
 
 ## Known Issues / Technical Debt
 
 ### To Assess Later
-- **API Keys not configured**: Threat feeds require API keys (AbuseIPDB, OTX, Shodan, Hybrid Analysis)
-- **Frontend container not rebuilt**: Changes made today need rebuild to reflect
+- ~~**API Keys not configured**: Threat feeds require API keys (AbuseIPDB, OTX, Shodan, Hybrid Analysis)~~ — env vars wired, keys need to be filled in by user
+- ~~**Frontend container not rebuilt**: Changes made today need rebuild to reflect~~ — rebuilt multiple times, all latest
 - **GraphQL mutations**: Currently read-only, mutations not implemented
 - **No rate limiting active**: Middleware exists but not enforced
 
@@ -299,6 +378,20 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 | 2026-04-14 | Dashboard UI refresh | ✅ | New logo, single search, clickable cards |
 | 2026-04-14 | Network Monitor scanners | ✅ | Port, Vuln, Threat, WiFi, SIEM |
 | 2026-04-14 | Network Monitor UI tabs | ✅ | 6 new tabs with scanner functionality |
+| 2026-04-14 | Threat intel API keys wired | ✅ | 4 new env vars + docker-compose + aggregator integration |
+| 2026-04-14 | Feed bugs fixed | ✅ | hybrid_analysis return values, abuseipdb dict key, aggregator lookup |
+| 2026-04-14 | Network Monitor host networking | ✅ | `network_mode: host` + Traefik file provider |
+| 2026-04-14 | Network Monitor frontend rewrite | ✅ | All 6 tabs functional, correct API paths, error handling |
+| 2026-04-14 | WiFi scanner real scanning | ✅ | iwlist → nmcli → mock fallback |
+| 2026-04-14 | Auth service PostgreSQL | ✅ | SQLAlchemy users table, admin CRUD endpoints |
+| 2026-04-14 | Landing page + login modal | ✅ | Hero, features, CTA; modal replaces separate page |
+| 2026-04-14 | Auth guard + routing | ✅ | `/` = Landing, `/dashboard` = protected app |
+| 2026-04-14 | UserManagement wired to API | ✅ | Real CRUD via /api/auth/users, admin-only nav |
+| 2026-04-14 | Network Monitor live data | ✅ | Overview, stats, traffic, top talkers from real APIs |
+| 2026-04-14 | Network Monitor alerts merged | ✅ | Detection alerts (DB) + detect alerts (in-memory) |
+| 2026-04-14 | SIEM events from API | ✅ | Replaced hardcoded array with /siem/events endpoint |
+| 2026-04-14 | Auth & routing fixes | ✅ | Traefik config, Pydantic ordering, 401 interceptor, auth guard hydration |
+| 2026-04-14 | TypeScript build fixes | ✅ | React imports, unused imports, barrel file |
 
 ---
 
@@ -307,25 +400,61 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 **Completed:**
 - Development Plan with 3-phase roadmap
 - Threat Intelligence: 5 new feeds (AbuseIPDB, OTX, URLhaus, Hybrid Analysis, Shodan)
-- Feed Status panel in Threat Intel page
+- Feed Status panel in Threat Intel page (now fetches live status from API)
 - API Expansion: GraphQL, webhooks, rate limiting, feeds/status endpoint
 - 54 Automation playbook templates
 - GraphQL client for frontend
 - EDR integration: Dashboard stats card + side panel
 - Dashboard UI refresh: New logo, single search, clickable cards
 - Network Monitor: Scanner integrations (Port, Vuln, Threat, WiFi, SIEM)
+- Threat Intel: API keys wired (env vars, docker-compose, aggregator)
+- Threat Intel: Bug fixes (hybrid_analysis, abuseipdb, aggregator lookup)
+- Network Monitor: Host networking for external scanning
+- Traefik: File provider for host-networked service routing
+- Network Monitor: Frontend — all 6 tabs functional with real API calls
+- WiFi Scanner: Real scanning (iwlist/nmcli) with mock fallback
+- Auth: PostgreSQL-persisted users, admin CRUD, login JSON, JWT expiration fix
+- Landing page: Hero + features + CTA + login modal
+- Auth guard: Protected routes redirect to landing page
+- UserManagement: Wired to real API with CRUD operations
+- Network Monitor: Live data — dashboard stats, traffic stats, top talkers, protocol distribution, merged alerts, SIEM events from API
+- Auth & routing: Traefik fix, Pydantic ordering, 401 interceptor scoped to auth only, auth guard hydration, landing auto-redirect
+- TypeScript: React imports for FormEvent/ReactNode, removed unused imports, deleted old Login page
 
 **Files Created/Modified:**
 - `threat-intel/feeds/` - 5 new feed modules
 - `threat-intel/api/` - GraphQL, rate limiting, webhooks
 - `automation/playbooks/templates.py` - 54 playbooks
-- `frontend/src/pages/ThreatIntel.tsx` - Feed Status panel
+- `frontend/src/pages/ThreatIntel.tsx` - Live feed status + enriched lookup
 - `frontend/src/lib/api.ts` - GraphQL client
 - `frontend/src/pages/Dashboard.tsx` - EDR card + logo
-- `network-monitor/app/scanners/` - Scanner modules
-- `frontend/src/pages/NetworkMonitor.tsx` - Scanner UI tabs
+- `network-monitor/app/scanners/` - Scanner modules (port, vuln, threat, wifi)
+- `frontend/src/pages/NetworkMonitor.tsx` - Full rewrite, all tabs functional
+- `network-monitor/app/api/v1/` - Scanner + detect + correlation + wifi endpoints
+- `threat-intel/app/main.py` - Aggregator integration + enrich endpoint
+- `threat-intel/feeds/hybrid_analysis.py` - Bug fixes
+- `threat-intel/feeds/abuseipdb.py` - Bug fix
+- `docker-compose.yml` - Host networking, Traefik file provider, API key env vars
+- `config/traefik-dynamic.yml` - New Traefik file provider config
+- `.env` / `.env.example` - Added API key variables
+- `backend/auth-service/app/main.py` - Full rewrite: SQLAlchemy, PostgreSQL, admin CRUD
+- `docker-compose.yml` - JWT_EXPIRATION_HOURS env var fix
+- `frontend/src/pages/Landing.tsx` - New landing page
+- `frontend/src/components/LoginModal.tsx` - New login modal
+- `frontend/src/components/AuthGuard.tsx` - New auth guard
+- `frontend/src/components/Layout.tsx` - Logout navigation, role badge, admin nav
+- `frontend/src/pages/UserManagement.tsx` - Wired to real API
+- `frontend/src/pages/Login.tsx` - Removed from routing (replaced by modal)
+- `frontend/src/App.tsx` - New routing: landing at `/`, app routes at root level
+- `frontend/src/pages/NetworkMonitor.tsx` - Live data: dashboard stats, traffic stats, top talkers, detection alerts, SIEM events
+- `frontend/src/lib/api.ts` - 401 interceptor scoped to auth endpoints only
+- `frontend/src/stores/auth.ts` - Simplified persist config, removed _hasHydrated
+- `frontend/src/components/AuthGuard.tsx` - Token + isAuthenticated double-check
+- `frontend/src/pages/Landing.tsx` - Auto-redirect when authenticated
+- `backend/auth-service/app/main.py` - Moved Pydantic schemas before function definitions
+- `docker-compose.yml` - Removed auth strip-prefix, fixed JWT_EXPIRATION → JWT_EXPIRATION_HOURS
 
 ---
 
-*Last Updated: April 14, 2026*
+*Last Updated: April 14, 2026 (Late session)*
 *Review Quarterly*

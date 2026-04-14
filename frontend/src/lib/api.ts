@@ -202,18 +202,16 @@ api.interceptors.response.use(
   
   // Error handler
   (error) => {
-    // Check if error is authentication related
     if (error.response?.status === 401) {
-      // Token is invalid or expired
-      // Clear stored token
-      localStorage.removeItem('token')
+      const authUrls = ['/api/auth/me', '/api/auth/login']
+      const isAuthRequest = authUrls.some(url => error.config?.url?.includes(url))
       
-      // Redirect to login page
-      // Using window.location for hard navigation (clears all state)
-      window.location.href = '/login'
+      if (isAuthRequest) {
+        localStorage.removeItem('token')
+        window.location.href = '/'
+      }
     }
     
-    // Reject the promise so component can handle other errors
     return Promise.reject(error)
   }
 )

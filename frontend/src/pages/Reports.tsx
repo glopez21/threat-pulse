@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { FiDownload, FiFileText, FiCalendar, FiActivity, FiShield, FiAlertTriangle, FiCheckCircle, FiClock } from 'react-icons/fi'
 
 interface ReportTemplate {

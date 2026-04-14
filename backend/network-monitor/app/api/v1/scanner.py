@@ -38,6 +38,15 @@ async def scan_ports(request: ScanRequest):
     if not request.host:
         raise HTTPException(status_code=400, detail="Host is required")
 
+    try:
+        resolved_ip = socket.gethostbyname(request.host)
+    except socket.gaierror:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot resolve host: {request.host}. "
+            f"If scanning your local network, ensure the service is running with host network access.",
+        )
+
     scanner = PortScanner(timeout=request.timeout)
 
     start_time = datetime.now()
@@ -63,7 +72,7 @@ async def scan_ports(request: ScanRequest):
     open_results = [r for r in results if r.is_open]
 
     return ScanResponse(
-        host=request.host,
+        host=f"{request.host} ({resolved_ip})" if resolved_ip != request.host else request.host,
         scan_time=f"{duration:.2f}s",
         total_ports_scanned=len(ports) if ports else (1024 if request.full else len(COMMON_PORTS)),
         open_ports=len(open_results),

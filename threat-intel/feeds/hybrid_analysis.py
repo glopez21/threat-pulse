@@ -21,10 +21,10 @@ class HybridAnalysisFeed(ThreatFeed):
             return None
 
         if ioc_type == IOCType.HASH:
-            await self._query_by_hash(ioc)
+            return await self._query_by_hash(ioc)
 
         if ioc_type == IOCType.URL:
-            await self._query_by_url(ioc)
+            return await self._query_by_url(ioc)
 
         return None
 
@@ -50,7 +50,7 @@ class HybridAnalysisFeed(ThreatFeed):
 
                 first_result = data[0]
                 verdict = first_result.get("verdict", "")
-                threat_level = self._map_verdict(threat_level)
+                threat_level = self._map_verdict(verdict)
 
                 return IOCResult(
                     value=ioc,
@@ -64,7 +64,7 @@ class HybridAnalysisFeed(ThreatFeed):
                         "verdict": verdict,
                         "sha256": first_result.get("sha256"),
                         "environment": first_result.get("environmentDescription"),
-                        "submit\_date": first_result.get("submit_date"),
+                        "submit_date": first_result.get("submit_date"),
                     },
                     raw_response=first_result,
                 )
@@ -113,8 +113,8 @@ class HybridAnalysisFeed(ThreatFeed):
                     threat_type="Malware URL",
                     details={
                         "verdict": verdict,
-                        "domain\_screenshot": first_result.get("screenshot"),
-                        "last\_submission": first_result.get("last_submit"),
+                        "domain_screenshot": first_result.get("screenshot"),
+                        "last_submission": first_result.get("last_submit"),
                     },
                     raw_response=first_result,
                 )
