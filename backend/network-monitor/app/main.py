@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import Base, engine
-from app.api.v1 import traffic, detection, dashboard
+from app.api.v1 import traffic, detection, dashboard, scanner, vuln, detect, wifi, correlation
 
 
 @asynccontextmanager
@@ -30,6 +30,11 @@ app.add_middleware(
 app.include_router(traffic.router, prefix="/api/v1/traffic", tags=["traffic"])
 app.include_router(detection.router, prefix="/api/v1/detection", tags=["detection"])
 app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["dashboard"])
+app.include_router(scanner.router, prefix="/api/v1/scanner", tags=["scanner"])
+app.include_router(vuln.router, prefix="/api/v1/vuln", tags=["vulnerability"])
+app.include_router(detect.router, prefix="/api/v1/detect", tags=["detect"])
+app.include_router(wifi.router, prefix="/api/v1/wifi", tags=["wifi"])
+app.include_router(correlation.router, prefix="/api/v1/siem", tags=["siem"])
 
 
 @app.get("/")

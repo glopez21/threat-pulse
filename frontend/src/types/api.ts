@@ -296,6 +296,22 @@ export interface DashboardStats {
 }
 
 /**
+ * EDR Endpoint Stats
+ * 
+ * Endpoint Detection and Response statistics.
+ * Shows endpoint health and security status.
+ */
+export interface EDRStats {
+  total_endpoints: number
+  healthy_endpoints: number
+  isolated_endpoints: number
+  compromised_endpoints: number
+  quarantined_files: number
+  active_threats: number
+  last_scan: string
+}
+
+/**
  * Chart Data Format
  * 
  * Generic format for chart data (used with Recharts).
@@ -435,4 +451,73 @@ export interface ContainerCreate {
   container_type: string
   ports?: string
   environment?: Record<string, string>
+}
+
+/**
+ * GraphQL Types
+ * 
+ * TypeScript types for GraphQL queries.
+ * Used with the graphql() client function.
+ */
+
+export interface GraphQLIncident {
+  id: string
+  title: string
+  severity: string
+  status: string
+  created_at: string
+}
+
+export interface GraphQLAlert {
+  id: string
+  title: string
+  severity: string
+  timestamp: string
+  source: string
+}
+
+export interface GraphQLThreatIntel {
+  value: string
+  type: string
+  threat_level: string
+  confidence: number
+  source: string
+}
+
+export interface GraphQLNetworkStats {
+  connections: number
+  bytes_in: number
+  bytes_out: number
+  anomalies: number
+}
+
+export interface GraphQLVulnSummary {
+  critical: number
+  high: number
+  medium: number
+  low: number
+}
+
+/**
+ * EDR Endpoint
+ * 
+ * Represents an endpoint in EDR system.
+ */
+export interface EDREndpoint {
+  id: string
+  hostname: string
+  ip_address: string
+  status: 'healthy' | 'isolated' | 'compromised' | 'offline'
+  os: string
+  last_seen: string
+}
+
+export interface EDRThreat {
+  id: string
+  endpoint_id: string
+  hostname: string
+  threat_name: string
+  severity: 'low' | 'medium' | 'high' | 'critical'
+  status: 'detected' | 'quarantined' | 'cleared'
+  detected_at: string
 }

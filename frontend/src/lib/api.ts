@@ -6,6 +6,8 @@
  * 2. Request interceptor for authentication
  * 3. Response interceptor for error handling
  * 
+ * Also provides GraphQL client for flexible queries.
+ * 
  * Axios is used instead of fetch because:
  * - Automatic JSON parsing
  * - Request/response interceptors
@@ -15,6 +17,106 @@
  */
 
 import axios from 'axios'
+
+/**
+ * GraphQL Client
+ * 
+ * Provides a simple GraphQL query interface.
+ * Use for flexible dashboard queries and complex data fetching.
+ * 
+ * Features:
+ * - Query and mutation support
+ * - Variables support
+ * - Type-safe responses
+ * 
+ * Example:
+ * ```ts
+ * const result = await graphql(`
+ *   query GetIncidents($severity: String) {
+ *     incidents(severity: $severity) {
+ *       id, title, severity
+ *     }
+ *   }
+ * `, { severity: 'critical' })
+ * ```
+ */
+
+export async function graphql<T = any>(
+  query: string,
+  variables?: Record<string, any>,
+  operationName?: string
+): Promise<T> {
+  const response = await api.post('/api/graphql', {
+    query,
+    variables,
+    operationName,
+  })
+  const data = response.data
+  
+  if (data.errors?.length) {
+    throw new Error(data.errors[0].message)
+  }
+  
+  return data.data
+}
+
+/**
+ * Build GraphQL query string
+ * 
+ * Helper to build queries with proper formatting.
+ */
+export function gql(strings: TemplateStringsArray, ...args: any[]): string {
+  return strings.reduce((result, str, i) => {
+    return result + str + (args[i] ?? '')
+  }, '')
+}
+
+/**
+ * Predefined Dashboard Queries
+ * 
+ * Common queries for dashboards.
+ */
+export const DASHBOARD_QUERIES = {
+  incidents: `
+    query Incidents($status: String, $severity: String, $limit: Int) {
+      incidents(status: $status, severity: $severity, limit: $limit) {
+        id, title, severity, status, created_at
+      }
+    }
+  `,
+  
+  alerts: `
+    query Alerts($hours: Int, $severity: String) {
+      alerts(hours: $hours, severity: $severity) {
+        id, title, severity, timestamp, source
+      }
+    }
+  `,
+  
+  threatIntel: `
+    query ThreatIntel($type: String, $limit: Int) {
+      threatIntel(type: $type, limit: $limit) {
+        value, type, threat_level, confidence, source
+      }
+    }
+  `,
+  
+  networkStats: `
+    query NetworkStats {
+      networkStats {
+        connections, bytes_in, bytes_out, anomalies
+      }
+    }
+  `,
+  
+  vulnSummary: `
+    query VulnSummary {
+      vulnSummary {
+        critical, high, medium, low
+      }
+    }
+  `,
+}
 
 /**
  * Base URL for API requests

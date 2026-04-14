@@ -33,9 +33,17 @@ export default function Layout() {
       <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-cyber-darker border-r border-cyber-primary/20 transition-all duration-300`}>
         <div className="flex items-center justify-between p-4 border-b border-cyber-primary/20">
           {sidebarOpen && (
-            <div className="flex items-center gap-2">
-              <FiShield className="text-cyber-primary text-2xl" />
-              <span className="text-cyber-primary font-bold text-lg">ThreatPulse</span>
+            <div className="flex flex-col gap-1 mb-2">
+              <div className="flex items-center gap-2">
+                <svg width="28" height="28" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M20 3L5 11v9c0 8.28 6.72 15 15 15s15-6.72 15-15v-9L20 3z" fill="#00ff88" fillOpacity="0.15"/>
+                  <path d="M20 3L5 11v9c0 8.28 6.72 15 15 15s15-6.72 15-15v-9L20 3z" stroke="#00ff88" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  <path d="M8 20h7l3 5 5-8 4 3 3 0" stroke="#00ff88" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                  <circle cx="30" cy="20" r="1.5" fill="#00ff88"/>
+                </svg>
+                <span className="text-cyber-primary font-bold text-lg">ThreatPulse</span>
+              </div>
+              <span className="text-gray-500 text-[10px] ml-1 whitespace-nowrap">Real-time Threat Intel</span>
             </div>
           )}
           <button 
@@ -72,16 +80,7 @@ export default function Layout() {
         {/* Header */}
         <header className="h-16 bg-cyber-darker border-b border-cyber-primary/20 flex items-center justify-between px-6">
           <div className="flex items-center gap-6">
-            <h1 className="text-lg font-semibold text-gray-200">Real-time Threat Intelligence</h1>
-            {/* Global Search */}
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Search incidents, logs, threats..."
-                className="w-80 bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 pl-10 text-sm text-gray-300 placeholder-gray-500 focus:outline-none focus:border-cyber-primary"
-              />
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-            </div>
+            {/* Page title will be rendered here by child components */}
           </div>
           <div className="flex items-center gap-4">
             {/* Notifications */}

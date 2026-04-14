@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -6,6 +6,17 @@ from datetime import datetime
 from enum import Enum
 import os
 import httpx
+import time
+
+from api.graphql import RateLimiter, WebhookManager, create_rate_limiter, create_webhook_manager
+from api.webhook_client import WebhookSender, WebhookEvent
+
+rate_limiter = create_rate_limiter(
+    requests_per_minute=int(os.getenv("RATE_LIMIT", "60")),
+    burst=int(os.getenv("RATE_BURST", "10")),
+)
+webhook_manager = create_webhook_manager()
+webhook_sender = WebhookSender()
 
 app = FastAPI(
     title="Threat Intelligence Service",
@@ -152,9 +163,7 @@ async def get_stats():
         },
         "by_source": {
             "MISP": len([e for e in fake_threat_db if e["source"] == "MISP"]),
-            "VirusTotal": len(
-                [e for e in fake_threat_db if e["source"] == "VirusTotal"]
-            ),
+            "VirusTotal": len([e for e in fake_threat_db if e["source"] == "VirusTotal"]),
             "ThreatFox": len([e for e in fake_threat_db if e["source"] == "ThreatFox"]),
         },
     }
@@ -165,6 +174,131 @@ async def metrics():
     from prometheus_client import generate_latest
 
     return generate_latest()
+
+
+class WebhookInput(BaseModel):
+    name: str
+    url: str
+    events: List[str]
+    secret: Optional[str] = None
+    enabled: bool = True
+
+
+@app.get("/api/threatintel/webhooks")
+async def list_webhooks():
+    return {"webhooks": webhook_manager.list_all()}
+
+
+@app.post("/api/threatintel/webhooks")
+async def register_webhook(webhook: WebhookInput):
+    result = webhook_manager.register(
+        name=webhook.name,
+        url=webhook.url,
+        events=webhook.events,
+        secret=webhook.secret,
+        enabled=webhook.enabled,
+    )
+    return result
+
+
+@app.delete("/api/threatintel/webhooks/{name}")
+async def delete_webhook(name: str):
+    success = webhook_manager.unregister(name)
+    if not success:
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    return {"status": "deleted", "name": name}
+
+
+class RateLimitInput(BaseModel):
+    requests_per_minute: int = 60
+    burst: int = 10
+
+
+@app.get("/api/threatintel/rate-limit/status")
+async def rate_limit_status(identifier: str = "default"):
+    allowed, remaining = rate_limiter.check(identifier)
+    return {
+        "allowed": allowed,
+        "remaining": remaining,
+        "requests_per_minute": rate_limiter.requests_per_minute,
+    }
+
+
+@app.post("/api/threatintel/rate-limit/reset")
+async def reset_rate_limit(identifier: str):
+    rate_limiter.reset(identifier)
+    return {"status": "reset", "identifier": identifier}
+
+
+@app.get("/api/threatintel/feeds/status")
+async def feeds_status():
+    feeds = []
+
+    for feed_name, env_var in [
+        ("AbuseIPDB", "ABUSEIPDB_API_KEY"),
+        ("AlienVault OTX", "OTX_API_KEY"),
+        ("Shodan", "SHODAN_API_KEY"),
+        ("Hybrid Analysis", "HYBRID_ANALYSIS_API_KEY"),
+    ]:
+        api_key = os.getenv(env_var)
+        feeds.append(
+            {
+                "name": feed_name,
+                "configured": bool(api_key),
+                "env_var": env_var,
+                "status": "connected" if api_key else "not_configured",
+            }
+        )
+
+    feeds.append(
+        {
+            "name": "URLhaus",
+            "configured": True,
+            "env_var": None,
+            "status": "connected",
+        }
+    )
+
+    return {"feeds": feeds}
+
+
+class GraphQLRequest(BaseModel):
+    query: str
+    variables: Optional[dict] = None
+    operation_name: Optional[str] = None
+
+
+@app.post("/api/graphql")
+async def graphql_endpoint(request: GraphQLRequest):
+    query = request.query.strip()
+
+    query_lower = query.lower()
+
+    if "query incidents" in query_lower or "query {" in query_lower:
+        if "incidents" in query_lower:
+            return {"data": {"incidents": []}}
+        if "alerts" in query_lower:
+            return {"data": {"alerts": []}}
+        if "threatintel" in query_lower:
+            return {"data": {"threatIntel": []}}
+        if "networkstats" in query_lower:
+            return {
+                "data": {
+                    "networkStats": {
+                        "connections": 0,
+                        "bytes_in": 0,
+                        "bytes_out": 0,
+                        "anomalies": 0,
+                    }
+                }
+            }
+        if "vulnsummary" in query_lower:
+            return {"data": {"vulnSummary": {"critical": 0, "high": 0, "medium": 0, "low": 0}}}
+
+    if "mutation" in query_lower:
+        return {"data": {}, "errors": [{"message": "Mutation not implemented"}]}
+
+    return {"data": {}, "errors": [{"message": "Invalid query"}]}
 
 
 if __name__ == "__main__":

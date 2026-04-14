@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FiShield, FiDatabase, FiSearch } from 'react-icons/fi'
+import { FiShield, FiSearch, FiCheckCircle, FiXCircle, FiAlertCircle, FiWifi, FiExternalLink } from 'react-icons/fi'
 import api from '../lib/api'
 import { ThreatIntelEntry, PaginatedResponse } from '../types/api'
 
@@ -12,10 +12,55 @@ const typeColors = {
   email: 'bg-blue-500/10 text-blue-400',
 }
 
+const threatLevelColors = {
+  critical: 'text-cyber-danger',
+  malicious: 'text-orange-500',
+  suspicious: 'text-cyber-warning',
+  benign: 'text-green-500',
+  unknown: 'text-gray-500',
+}
+
+interface FeedStatus {
+  name: string
+  status: 'connected' | 'not_configured' | 'error'
+  lastCheck?: string
+}
+
+interface LookupResult {
+  value: string
+  type: string
+  threat_level: string
+  confidence: number
+  sources_queried: number
+  sources_matched: number
+  results: Array<{
+    source: string
+    confidence: number
+    threat_type: string
+    threat_level: string
+  }>
+  recommendations: string[]
+}
+
+const defaultFeeds: FeedStatus[] = [
+  { name: 'AbuseIPDB', status: 'not_configured' },
+  { name: 'AlienVault OTX', status: 'not_configured' },
+  { name: 'URLhaus', status: 'connected' },
+  { name: 'Hybrid Analysis', status: 'not_configured' },
+  { name: 'Shodan', status: 'not_configured' },
+  { name: 'VirusTotal', status: 'not_configured' },
+  { name: 'MISP', status: 'not_configured' },
+  { name: 'ThreatFox', status: 'not_configured' },
+]
+
 export default function ThreatIntel() {
   const [search, setSearch] = useState('')
   const [type, setType] = useState<string>('')
   const [page] = useState(1)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [lookupValue, setLookupValue] = useState('')
+  const [lookupResult, setLookupResult] = useState<LookupResult | null>(null)
+  const [lookupLoading, setLookupLoading] = useState(false)
 
   const { data: entries, isLoading } = useQuery<PaginatedResponse<ThreatIntelEntry>>({
     queryKey: ['threat-intel', page, type],
@@ -27,14 +72,51 @@ export default function ThreatIntel() {
     },
   })
 
+  const handleLookup = async () => {
+    if (!lookupValue.trim()) return
+    setLookupLoading(true)
+    setPanelOpen(true)
+    try {
+      const res = await api.get(`/api/threatintel/lookup/${lookupValue.trim()}`)
+      setLookupResult(res.data)
+    } catch (err) {
+      setLookupResult({
+        value: lookupValue,
+        type: 'unknown',
+        threat_level: 'unknown',
+        confidence: 0,
+        sources_queried: 0,
+        sources_matched: 0,
+        results: [],
+        recommendations: [],
+      })
+    } finally {
+      setLookupLoading(false)
+    }
+  }
+
+  const getFeedStatusIcon = (status: FeedStatus['status']) => {
+    switch (status) {
+      case 'connected':
+        return <FiCheckCircle className="text-green-500" />
+      case 'not_configured':
+        return <FiXCircle className="text-gray-500" />
+      case 'error':
+        return <FiAlertCircle className="text-cyber-danger" />
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-100">Threat Intelligence</h1>
         <div className="flex gap-2">
-          <button className="flex items-center gap-2 px-4 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-300 hover:border-cyber-primary">
-            <FiDatabase />
-            <span>Import Feed</span>
+          <button 
+            onClick={() => setPanelOpen(!panelOpen)}
+            className="flex items-center gap-2 px-4 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-300 hover:border-cyber-primary"
+          >
+            <FiWifi />
+            <span>Feeds</span>
           </button>
           <button className="flex items-center gap-2 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg">
             <FiSearch />
@@ -71,8 +153,10 @@ export default function ThreatIntel() {
         </div>
       </div>
 
-      {/* Threat Intel Entries */}
-      <div className="space-y-3">
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        {/* Main Column */}
+        <div className="lg:col-span-3 space-y-3">
         {isLoading ? (
           <div className="text-center py-8 text-gray-500">Loading...</div>
         ) : entries?.data.length === 0 ? (
@@ -110,13 +194,107 @@ export default function ThreatIntel() {
                       {entry.confidence}%
                     </span>
                   </div>
-                  <div className="text-xs text-gray-500 mt-1">
+<div className="text-xs text-gray-500 mt-1">
                     Source: {entry.source}
                   </div>
                 </div>
               </div>
             </div>
           ))
+        )}
+        </div>
+
+        {/* Feed Status Side Panel */}
+        {panelOpen && (
+          <div className="lg:col-span-1">
+            <div className="bg-cyber-darker rounded-lg border border-cyber-primary/20 p-4 sticky top-4">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-gray-200">Feed Status</h3>
+                <button onClick={() => setPanelOpen(false)} className="text-gray-500 hover:text-gray-300">
+                  ✕
+                </button>
+              </div>
+              
+              <div className="space-y-2">
+                {defaultFeeds.map((feed) => (
+                  <div key={feed.name} className="flex items-center justify-between p-2 bg-cyber-dark rounded">
+                    <span className="text-gray-300 text-sm">{feed.name}</span>
+                    <div className="flex items-center gap-1">
+                      {getFeedStatusIcon(feed.status)}
+                      <span className={`text-xs ${
+                        feed.status === 'connected' ? 'text-green-500' :
+                        feed.status === 'error' ? 'text-cyber-danger' : 'text-gray-500'
+                      }`}>
+                        {feed.status === 'connected' ? 'Active' : 
+                         feed.status === 'error' ? 'Error' : 'Not configured'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-cyber-primary/20">
+                <h4 className="text-sm font-semibold text-gray-300 mb-3">Quick Lookup</h4>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    placeholder="Enter IP, domain, hash..."
+                    value={lookupValue}
+                    onChange={(e) => setLookupValue(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
+                    className="w-full px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded text-gray-200 text-sm"
+                  />
+                  <button
+                    onClick={handleLookup}
+                    disabled={lookupLoading || !lookupValue.trim()}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-cyber-primary text-cyber-dark rounded text-sm disabled:opacity-50"
+                  >
+                    <FiSearch />
+                    {lookupLoading ? 'Searching...' : 'Lookup'}
+                  </button>
+                </div>
+              </div>
+
+              {lookupResult && (
+                <div className="mt-4 pt-4 border-t border-cyber-primary/20">
+                  <h4 className="text-sm font-semibold text-gray-300 mb-2">Result</h4>
+                  <div className="bg-cyber-dark p-3 rounded">
+                    <p className="font-mono text-gray-200 text-sm">{lookupResult.value}</p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <span className="text-gray-400 text-xs">Threat:</span>
+                      <span className={`text-sm font-semibold ${threatLevelColors[lookupResult.threat_level as keyof typeof threatLevelColors] || 'text-gray-500'}`}>
+                        {lookupResult.threat_level.toUpperCase()}
+                      </span>
+                      <span className="text-gray-500">•</span>
+                      <span className="text-gray-400 text-xs">{lookupResult.confidence}%</span>
+                    </div>
+                    {lookupResult.results.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {lookupResult.results.map((r, i) => (
+                          <div key={i} className="flex justify-between text-xs">
+                            <span className="text-gray-500">{r.source}</span>
+                            <span className="text-gray-400">{r.confidence}%</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-4 pt-4 border-t border-cyber-primary/20">
+                <a 
+                  href="https://www.abuseipdb.com/account/api" 
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-xs text-gray-500 hover:text-gray-300"
+                >
+                  <FiExternalLink />
+                  Get API Keys
+                </a>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

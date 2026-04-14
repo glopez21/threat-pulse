@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
-import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlus, FiPlay, FiAlertCircle, FiBox, FiExternalLink } from 'react-icons/fi'
+import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlus, FiPlay, FiAlertCircle, FiExternalLink, FiMonitor, FiLock, FiDownload, FiGlobe, FiSearch } from 'react-icons/fi'
 import { useNavigate } from 'react-router-dom'
 import api from '../lib/api'
 import { DashboardStats } from '../types/api'
@@ -38,6 +39,37 @@ const topAttackers = [
 
 export default function Dashboard() {
   const navigate = useNavigate()
+  const [edrPanelOpen, setEdrPanelOpen] = useState(false)
+  const [globalSearch, setGlobalSearch] = useState('')
+  
+  const handleGlobalSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (globalSearch.trim()) {
+      navigate(`/threatintel?search=${encodeURIComponent(globalSearch.trim())}`)
+    }
+  }
+  
+  const { data: edrStats } = useQuery({
+    queryKey: ['edr-stats'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/orchestrator/edr/stats')
+        return res.data
+      } catch {
+        return {
+          total_endpoints: 152,
+          healthy_endpoints: 148,
+          isolated_endpoints: 2,
+          compromised_endpoints: 2,
+          quarantined_files: 5,
+          active_threats: 3,
+          last_scan: new Date().toISOString(),
+        }
+      }
+    },
+    refetchInterval: 30000,
+  })
+  
   const { data: stats } = useQuery<DashboardStats>({
     queryKey: ['dashboard-stats'],
     queryFn: async () => {
@@ -54,18 +86,42 @@ export default function Dashboard() {
   ]
 
   const statCards = [
-    { label: 'Open Incidents', value: stats?.open_incidents || 12, icon: FiAlertTriangle, color: 'text-cyber-danger', trend: '+3 today' },
-    { label: 'Critical Alerts', value: stats?.critical_alerts || 5, icon: FiShield, color: 'text-cyber-warning', trend: '2 unassigned' },
-    { label: 'Vulnerabilities', value: stats?.vulnerabilities_found || 47, icon: FiActivity, color: 'text-cyber-secondary', trend: '12 critical' },
-    { label: 'Container Health', value: '8/8', icon: FiBox, color: 'text-cyber-primary', trend: 'All healthy', onClick: () => navigate('/containers') },
+    { label: 'Open Incidents', value: stats?.open_incidents || 12, icon: FiAlertTriangle, color: 'text-cyber-danger', trend: '+3 today', link: '/incidents' },
+    { label: 'Critical Alerts', value: stats?.critical_alerts || 5, icon: FiShield, color: 'text-cyber-warning', trend: '2 unassigned', link: '/siem' },
+    { label: 'Vulnerabilities', value: stats?.vulnerabilities_found || 47, icon: FiActivity, color: 'text-cyber-secondary', trend: '12 critical', link: '/vulnerabilities' },
+    { label: 'Endpoints', value: `${edrStats?.healthy_endpoints || 148}/${edrStats?.total_endpoints || 152}`, icon: FiMonitor, color: 'text-green-400', trend: `${edrStats?.isolated_endpoints || 2} isolated` },
   ]
+
+  const handleCardClick = (link: string | undefined) => {
+    if (link) navigate(link)
+  }
 
   return (
     <div className="space-y-6">
+      {/* Top Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-100">Dashboard</h1>
-          <p className="text-gray-400 text-sm mt-1">Real-time Threat Intelligence. Security Operations, Simplified.</p>
+        <h1 className="text-2xl font-bold text-gray-100">Dashboard</h1>
+        
+        {/* Global Search */}
+        <form onSubmit={handleGlobalSearch} className="flex items-center">
+          <div className="relative">
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+            <input
+              type="text"
+              placeholder="Search IOC, incident..."
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              className="w-64 pl-10 pr-4 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-200 text-sm placeholder-gray-500"
+            />
+          </div>
+        </form>
+      </div>
+
+      {/* Quick Actions Row */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-sm text-gray-400">
+          <FiClock className="text-cyber-primary" />
+          <span>Last updated: {new Date().toLocaleTimeString()}</span>
         </div>
         <div className="flex items-center gap-3">
           {quickActions.map(({ label, icon: Icon, action, color }) => (
@@ -80,19 +136,14 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
-      
-      <div className="flex items-center gap-2 text-sm text-gray-400">
-        <FiClock className="text-cyber-primary" />
-        <span>Last updated: {new Date().toLocaleTimeString()}</span>
-      </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map(({ label, value, icon: Icon, color, trend, onClick }) => (
+        {statCards.map(({ label, value, icon: Icon, color, trend, link }) => (
           <div 
             key={label} 
-            className={`bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 hover:border-cyber-primary/30 transition-colors ${onClick ? 'cursor-pointer' : ''}`}
-            onClick={onClick}
+            className={`bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 hover:border-cyber-primary/30 transition-colors ${link ? 'cursor-pointer' : ''}`}
+            onClick={() => handleCardClick(link)}
           >
             <div className="flex items-center justify-between">
               <div>
@@ -242,6 +293,83 @@ export default function Dashboard() {
           </p>
         </div>
       </div>
+
+      {/* EDR Side Panel */}
+      {edrPanelOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setEdrPanelOpen(false)}>
+          <div className="bg-cyber-darker rounded-lg border border-cyber-primary/20 w-full max-w-2xl max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="p-4 border-b border-cyber-primary/20 flex items-center justify-between">
+              <h2 className="text-xl font-bold text-gray-100 flex items-center gap-2">
+                <FiMonitor className="text-green-400" />
+                Endpoint Security
+              </h2>
+              <button onClick={() => setEdrPanelOpen(false)} className="text-gray-400 hover:text-gray-200">✕</button>
+            </div>
+            
+            <div className="p-4 space-y-4">
+              {/* Stats Row */}
+              <div className="grid grid-cols-4 gap-3">
+                <div className="bg-cyber-dark p-3 rounded-lg text-center">
+                  <p className="text-2xl font-bold text-green-400">{edrStats?.healthy_endpoints || 148}</p>
+                  <p className="text-xs text-gray-400">Healthy</p>
+                </div>
+                <div className="bg-cyber-dark p-3 rounded-lg text-center">
+                  <p className="text-2xl font-bold text-cyber-warning">{edrStats?.isolated_endpoints || 2}</p>
+                  <p className="text-xs text-gray-400">Isolated</p>
+                </div>
+                <div className="bg-cyber-dark p-3 rounded-lg text-center">
+                  <p className="text-2xl font-bold text-cyber-danger">{edrStats?.compromised_endpoints || 2}</p>
+                  <p className="text-xs text-gray-400">Compromised</p>
+                </div>
+                <div className="bg-cyber-dark p-3 rounded-lg text-center">
+                  <p className="text-2xl font-bold text-cyber-secondary">{edrStats?.quarantined_files || 5}</p>
+                  <p className="text-xs text-gray-400">Quarantined</p>
+                </div>
+              </div>
+
+              {/* Active Threats */}
+              <div>
+                <h3 className="text-sm font-semibold text-gray-300 mb-2 flex items-center gap-2">
+                  <FiAlertCircle className="text-cyber-danger" />
+                  Active Threats ({edrStats?.active_threats || 3})
+                </h3>
+                <div className="space-y-2">
+                  {[
+                    { host: 'WORKSTATION-01', threat: 'Trojan.GenericKD.45678', severity: 'high', time: '10 min ago' },
+                    { host: 'SERVER-03', threat: ' ransomwareansom.a', severity: 'critical', time: '25 min ago' },
+                    { host: 'LAPTOP-15', threat: 'Adware.PUP.1234', severity: 'medium', time: '1 hour ago' },
+                  ].map((threat, idx) => (
+                    <div key={idx} className="flex items-center justify-between p-2 bg-cyber-dark rounded text-sm">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${
+                          threat.severity === 'critical' ? 'bg-cyber-danger' :
+                          threat.severity === 'high' ? 'bg-cyber-warning' : 'bg-yellow-500'
+                        }`} />
+                        <span className="text-gray-200">{threat.host}</span>
+                      </div>
+                      <span className="text-gray-400 font-mono text-xs">{threat.threat}</span>
+                      <span className="text-gray-500 text-xs">{threat.time}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="flex gap-2 pt-2">
+                <button className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded text-gray-300 text-sm hover:border-cyber-primary">
+                  <FiDownload /> Scan All
+                </button>
+                <button className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded text-gray-300 text-sm hover:border-cyber-primary">
+                  <FiLock /> Isolate
+                </button>
+                <button className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-cyber-primary text-cyber-dark rounded text-sm font-medium">
+                  <FiGlobe /> View All
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
