@@ -4,9 +4,49 @@
 
 ---
 
-## Executive Summary
+<div align="center">
 
-**ThreatPulse** is a comprehensive SOC platform combining incident response, SIEM, network monitoring, vulnerability scanning, threat intelligence, and automation capabilities in a single deployable application.
+**Comprehensive SOC platform combining incident response, SIEM, network monitoring, vulnerability scanning, threat intelligence, and automation capabilities.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg)](https://www.python.org/)
+[![React](https://img.shields.io/badge/React-18+-61DAFB.svg)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688.svg)](https://fastapi.tiangolo.com/)
+
+[Report Bug](https://github.com/glopez21/threat-pulse/issues) · [Request Feature](https://github.com/glopez21/threat-pulse/issues) · [Changelog](https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md)
+
+</div>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><b>Dashboard</b></td>
+    <td align="center"><b>SIEM</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/dashboard.png" alt="Dashboard" width="400"/></td>
+    <td><img src="screenshots/siem.png" alt="SIEM" width="400"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Network Monitor</b></td>
+    <td align="center"><b>Vulnerabilities</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/network-monitor.png" alt="Network Monitor" width="400"/></td>
+    <td><img src="screenshots/vulnerabilities.png" alt="Vulnerabilities" width="400"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Threat Intel</b></td>
+    <td align="center"><b>Incidents</b></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/threat-intel.png" alt="Threat Intel" width="400"/></td>
+    <td><img src="screenshots/incidents.png" alt="Incidents" width="400"/></td>
+  </tr>
+</table>
 
 ---
 
@@ -81,4 +121,13 @@ docker-compose --profile security up -d
 
 ## License
 
-MIT License
+This project is licensed under the MIT License — see the [LICENSE](https://github.com/glopez21/threat-pulse/blob/main/LICENSE) file for details.
+
+---
+
+## Links
+
+- **Repository**: [https://github.com/glopez21/threat-pulse](https://github.com/glopez21/threat-pulse)
+- **Issues**: [https://github.com/glopez21/threat-pulse/issues](https://github.com/glopez21/threat-pulse/issues)
+- **Changelog**: [CHANGELOG.md](https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md)
+- **Documentation**: [docs/](https://github.com/glopez21/threat-pulse/tree/main/docs)

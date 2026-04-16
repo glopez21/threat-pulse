@@ -4,9 +4,40 @@ version = "1.0.0"
 description = "Comprehensive Security Operations Center (SOC) platform combining incident response, SIEM, network monitoring, vulnerability scanning, threat intelligence, and automation"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
-authors = [{ name = "ThreatPulse Team" }]
-keywords = ["security", "soc", "siem", "incident-response", "cybersecurity", "threat-intelligence"]
+license = "MIT"
+authors = [
+    { name = "ThreatPulse Team", email = "admin@threatpulse.dev" },
+]
+maintainers = [
+    { name = "ThreatPulse Team", email = "admin@threatpulse.dev" },
+]
+keywords = ["security", "soc", "siem", "incident-response", "cybersecurity", "threat-intelligence", "network-monitoring", "vulnerability-scanner", "soc-automation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Framework :: React",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Networking :: Monitoring",
+]
+dependencies = [
+    "faker>=22.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/glopez21/threat-pulse"
+Repository = "https://github.com/glopez21/threat-pulse"
+Issues = "https://github.com/glopez21/threat-pulse/issues"
+Changelog = "https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/glopez21/threat-pulse/tree/main/docs"
 
 dependencies = [
     "faker==22.0.0",
@@ -16,14 +47,16 @@ dependencies = [
     "uvicorn[standard]==0.24.0",
 ]
 
-[tool.uv]
-dev-dependencies = [
+[dependency-groups]
+dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "black>=23.0.0",
     "ruff>=0.1.0",
     "mypy>=1.0.0",
 ]
+
+[tool.uv]
 
 [tool.ruff]
 line-length = 100
