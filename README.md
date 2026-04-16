@@ -82,7 +82,3 @@ docker-compose --profile security up -d
 ## License
 
 MIT License
-
----
-
-See [notes.md](notes.md) for detailed documentation.
