@@ -47,6 +47,25 @@ class LogEntryResponse(BaseModel):
         from_attributes = True
 
 
+class LogBatchRequest(BaseModel):
+    logs: List[LogEntryCreate]
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "logs": [
+                    {
+                        "timestamp": "2026-04-21T10:00:00Z",
+                        "level": "warning",
+                        "source": "arclight",
+                        "message": "Example log entry",
+                        "category": "alert",
+                    }
+                ]
+            }
+        }
+
+
 class LogStats(BaseModel):
     total_logs: int
     by_level: Dict[str, int]

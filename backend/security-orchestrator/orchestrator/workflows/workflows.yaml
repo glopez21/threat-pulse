@@ -1,0 +1,31 @@
+workflows:
+  - name: isolate-critical-host
+    description: Automatically quarantine a host when high severity alert fires
+    defaults:
+      reason: "High severity alert"
+      source: "scheduler"
+    schedule:
+      interval_minutes: 15
+    steps:
+      - action: quarantine_host
+        host: "{{host}}"
+        reason: "{{reason}}"
+      - action: notify
+        channel: "alerts"
+        message: "Host {{host}} isolated due to automation"
+
+  - name: block-malicious-ip
+    description: Adds malicious IPs to blocklist and notify SOAR pipeline
+    defaults:
+      reason: "IOC match"
+    steps:
+      - action: block_ip
+        ip: "{{ip}}"
+        reason: "{{reason}}"
+        source: "workflow"
+      - action: soar_webhook
+        url: "http://n8n:5678/webhook/soar/alert"
+        payload:
+          indicator: "{{ip}}"
+          workflow: "block-malicious-ip"
+          severity: "high"

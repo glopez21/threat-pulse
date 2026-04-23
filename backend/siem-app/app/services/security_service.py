@@ -3,9 +3,11 @@ import json
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 from sqlalchemy.orm import Session
+import redis
 
 from app.models.security import LogEntry, DetectionRule, Alert, ThreatIntelligence
 from app.schemas.siem import LogEntryCreate
+from app.core.config import settings
 
 
 class LogProcessor:
@@ -111,10 +113,7 @@ class ThreatDetector:
 
                 if conditions.get("level") and log.level == conditions["level"]:
                     matched = True
-                if (
-                    conditions.get("category")
-                    and log.category == conditions["category"]
-                ):
+                if conditions.get("category") and log.category == conditions["category"]:
                     matched = True
                 if conditions.get("ip_blacklist"):
                     ip = log.ip_address
@@ -142,6 +141,7 @@ class ThreatDetector:
                 )
                 alerts.append(alert)
 
+        _publish_to_correlation(log)
         return alerts
 
     @staticmethod
@@ -187,3 +187,27 @@ class AlertManager:
             db.commit()
             db.refresh(alert)
         return alert
+
+
+def _get_redis_client() -> redis.Redis:
+    return redis.from_url(settings.REDIS_URL, decode_responses=True)
+
+
+def _publish_to_correlation(log: LogEntry):
+    try:
+        r = _get_redis_client()
+        event_data = {
+            "timestamp": log.timestamp.isoformat()
+            if log.timestamp
+            else datetime.utcnow().isoformat(),
+            "source": log.source_name,
+            "level": log.level,
+            "message": log.message,
+            "source_ip": log.ip_address,
+            "user": log.user,
+            "category": log.category,
+            "raw_data": log.raw_data,
+        }
+        r.publish(settings.CORRELATION_CHANNEL, json.dumps(event_data))
+    except Exception as e:
+        print(f"Warning: Failed to publish to correlation service: {e}")

@@ -1,0 +1,611 @@
+/**
+ * Alerting Page
+ * 
+ * Multi-channel notification management for ThreatPulse.
+ * Allows configuration of Email, Slack, Discord, Telegram, and PagerDuty channels.
+ */
+
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { 
+  FiBell, FiMail, FiMessageSquare, FiSend, FiSettings,
+  FiX, FiAlertCircle, FiPlus, FiTrash2, FiRefreshCw,
+  FiBarChart2, FiClock, FiCheckCircle, FiXCircle
+} from 'react-icons/fi'
+import toast from 'react-hot-toast'
+import { alertingApi } from '../lib/api'
+import { handleApiError } from '../types/api'
+import type {
+  AlertRecord,
+  ChannelConfig,
+  NotificationStats,
+  AvailableChannelType,
+  AlertSeverity,
+  ChannelType,
+  ChannelCreateRequest,
+} from '../types/api'
+
+/** Severity badge colors */
+const severityColors: Record<AlertSeverity, string> = {
+  critical: 'bg-red-500/20 text-red-400 border-red-500/30',
+  high: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
+  medium: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
+  low: 'bg-green-500/20 text-green-400 border-green-500/30',
+  info: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+}
+
+/** Channel type icons and colors */
+const channelInfo: Record<ChannelType, { icon: typeof FiMail; color: string; name: string }> = {
+  email: { icon: FiMail, color: 'text-gray-400', name: 'Email' },
+  slack: { icon: FiMessageSquare, color: 'text-purple-400', name: 'Slack' },
+  discord: { icon: FiMessageSquare, color: 'text-indigo-400', name: 'Discord' },
+  telegram: { icon: FiSend, color: 'text-cyan-400', name: 'Telegram' },
+  pagerduty: { icon: FiAlertCircle, color: 'text-red-400', name: 'PagerDuty' },
+}
+
+/** Status badge colors */
+const statusColors: Record<string, string> = {
+  sent: 'bg-green-500/20 text-green-400',
+  failed: 'bg-red-500/20 text-red-400',
+  rate_limited: 'bg-yellow-500/20 text-yellow-400',
+  pending: 'bg-gray-500/20 text-gray-400',
+}
+
+export default function Alerts() {
+  const queryClient = useQueryClient()
+  const [activeTab, setActiveTab] = useState<'channels' | 'history' | 'stats'>('channels')
+  const [showAddChannel, setShowAddChannel] = useState(false)
+  const [selectedChannelType, setSelectedChannelType] = useState<ChannelType>('email')
+
+  /** Fetch channels */
+  const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
+    queryKey: ['alerting-channels'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/channels')
+      return res.data
+    },
+  })
+
+  /** Fetch alerts */
+  const { data: alerts, isLoading: alertsLoading } = useQuery<AlertRecord[]>({
+    queryKey: ['alerting-alerts'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/alerts')
+      return res.data
+    },
+  })
+
+  /** Fetch notification stats */
+  const { data: stats, isLoading: statsLoading } = useQuery<NotificationStats>({
+    queryKey: ['alerting-stats'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/notifications/stats')
+      return res.data
+    },
+    refetchInterval: 30000,
+  })
+
+  /** Fetch available channel types */
+  const { data: availableChannels } = useQuery<{ channels: AvailableChannelType[] }>({
+    queryKey: ['alerting-available-channels'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/channels/available')
+      return res.data
+    },
+  })
+
+  /** Create channel mutation */
+  const createChannel = useMutation({
+    mutationFn: async (data: ChannelCreateRequest) => {
+      const res = await alertingApi.post('/api/v1/channels', data)
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Channel created successfully')
+      queryClient.invalidateQueries({ queryKey: ['alerting-channels'] })
+      setShowAddChannel(false)
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Delete channel mutation */
+  const deleteChannel = useMutation({
+    mutationFn: async (id: number) => {
+      await alertingApi.delete(`/api/v1/channels/${id}`)
+    },
+    onSuccess: () => {
+      toast.success('Channel deleted')
+      queryClient.invalidateQueries({ queryKey: ['alerting-channels'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Test channel mutation */
+  const testChannel = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await alertingApi.post(`/api/v1/channels/${id}/test`, {
+        test_message: 'This is a test notification from ThreatPulse.',
+        test_severity: 'info',
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Test notification sent!')
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Send test alert mutation */
+  const sendTestAlert = useMutation({
+    mutationFn: async () => {
+      const res = await alertingApi.post('/api/v1/alerts', {
+        title: 'Test Alert from ThreatPulse',
+        message: 'This is a test alert to verify the alerting system is working correctly.',
+        severity: 'high',
+        source: 'Alerting Service Test',
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Test alert sent!')
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+      queryClient.invalidateQueries({ queryKey: ['alerting-stats'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-gray-100">Alerting</h1>
+        <div className="flex gap-2">
+          <button
+            onClick={() => sendTestAlert.mutate()}
+            disabled={sendTestAlert.isPending}
+            className="flex items-center gap-2 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:opacity-90 disabled:opacity-50"
+          >
+            <FiSend className="text-lg" />
+            <span>Send Test Alert</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <StatCard
+          icon={FiBarChart2}
+          label="Total Notifications"
+          value={stats?.total_notifications ?? 0}
+          color="text-blue-400"
+          bgColor="bg-blue-500/10"
+        />
+        <StatCard
+          icon={FiCheckCircle}
+          label="Sent"
+          value={stats?.sent ?? 0}
+          color="text-green-400"
+          bgColor="bg-green-500/10"
+        />
+        <StatCard
+          icon={FiXCircle}
+          label="Failed"
+          value={stats?.failed ?? 0}
+          color="text-red-400"
+          bgColor="bg-red-500/10"
+        />
+        <StatCard
+          icon={FiAlertCircle}
+          label="Success Rate"
+          value={`${stats?.success_rate?.toFixed(1) ?? 0}%`}
+          color="text-purple-400"
+          bgColor="bg-purple-500/10"
+        />
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-cyber-primary/20">
+        <TabButton
+          active={activeTab === 'channels'}
+          onClick={() => setActiveTab('channels')}
+          icon={FiSettings}
+          label="Channels"
+        />
+        <TabButton
+          active={activeTab === 'history'}
+          onClick={() => setActiveTab('history')}
+          icon={FiClock}
+          label="History"
+        />
+        <TabButton
+          active={activeTab === 'stats'}
+          onClick={() => setActiveTab('stats')}
+          icon={FiBarChart2}
+          label="Statistics"
+        />
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'channels' && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <h2 className="text-lg font-semibold text-gray-200">Notification Channels</h2>
+            <button
+              onClick={() => setShowAddChannel(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-cyber-darker border border-cyber-primary/20 rounded-lg text-gray-300 hover:border-cyber-primary"
+            >
+              <FiPlus />
+              <span>Add Channel</span>
+            </button>
+          </div>
+
+          {/* Channel List */}
+          {channelsLoading ? (
+            <div className="text-center py-8 text-gray-500">Loading channels...</div>
+          ) : channels?.length === 0 ? (
+            <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
+              No channels configured. Add a channel to start receiving notifications.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {channels?.map((channel) => {
+                const info = channelInfo[channel.channel_type as ChannelType]
+                const Icon = info?.icon || FiBell
+                return (
+                  <div
+                    key={channel.id}
+                    className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2 rounded-lg bg-cyber-dark ${info?.color}`}>
+                          <Icon className="text-xl" />
+                        </div>
+                        <div>
+                          <h3 className="font-semibold text-gray-200">{channel.name}</h3>
+                          <p className="text-sm text-gray-500">{info?.name || channel.channel_type}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-1 rounded text-xs ${
+                            channel.enabled
+                              ? 'bg-green-500/20 text-green-400'
+                              : 'bg-gray-500/20 text-gray-400'
+                          }`}
+                        >
+                          {channel.enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                        <span
+                          className={`px-2 py-1 rounded text-xs ${
+                            severityColors[channel.severity_min as AlertSeverity]
+                          }`}
+                        >
+                          {channel.severity_min.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex gap-2 mt-4">
+                      <button
+                        onClick={() => testChannel.mutate(channel.id)}
+                        disabled={testChannel.isPending}
+                        className="flex items-center gap-1 px-3 py-1.5 bg-cyber-dark rounded text-sm text-gray-300 hover:text-cyber-primary"
+                      >
+                        <FiRefreshCw className="text-sm" />
+                        Test
+                      </button>
+                      <button
+                        onClick={() => deleteChannel.mutate(channel.id)}
+                        disabled={deleteChannel.isPending}
+                        className="flex items-center gap-1 px-3 py-1.5 bg-cyber-dark rounded text-sm text-gray-300 hover:text-red-400"
+                      >
+                        <FiTrash2 className="text-sm" />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'history' && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold text-gray-200">Alert History</h2>
+          {alertsLoading ? (
+            <div className="text-center py-8 text-gray-500">Loading alerts...</div>
+          ) : alerts?.length === 0 ? (
+            <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
+              No alerts sent yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {alerts?.map((alert) => (
+                <div
+                  key={alert.id}
+                  className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                        <span
+                          className={`px-2 py-0.5 rounded text-xs border ${
+                            severityColors[alert.severity]
+                          }`}
+                        >
+                          {alert.severity.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
+                      <div className="flex gap-4 mt-2 text-xs text-gray-500">
+                        <span>Source: {alert.source}</span>
+                        {alert.source_ip && <span>IP: {alert.source_ip}</span>}
+                        <span>{new Date(alert.created_at).toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'stats' && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold text-gray-200">Notification Statistics</h2>
+          {statsLoading ? (
+            <div className="text-center py-8 text-gray-500">Loading stats...</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* By Channel */}
+              <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+                <h3 className="font-semibold text-gray-200 mb-4">By Channel</h3>
+                <div className="space-y-3">
+                  {Object.entries(stats?.by_channel || {}).map(([channel, count]) => {
+                    const info = channelInfo[channel as ChannelType]
+                    const Icon = info?.icon || FiBell
+                    const percentage = stats?.total_notifications
+                      ? ((count as number) / stats.total_notifications) * 100
+                      : 0
+                    return (
+                      <div key={channel}>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="flex items-center gap-2 text-gray-300">
+                            <Icon className={info?.color} />
+                            {info?.name || channel}
+                          </span>
+                          <span className="text-gray-400">{count as number}</span>
+                        </div>
+                        <div className="h-2 bg-cyber-dark rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-cyber-primary rounded-full"
+                            style={{ width: `${percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                  {Object.keys(stats?.by_channel || {}).length === 0 && (
+                    <p className="text-gray-500 text-sm">No channel data available</p>
+                  )}
+                </div>
+              </div>
+
+              {/* By Status */}
+              <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+                <h3 className="font-semibold text-gray-200 mb-4">By Status</h3>
+                <div className="space-y-3">
+                  {Object.entries(stats?.by_status || {}).map(([status, count]) => (
+                    <div key={status} className="flex items-center justify-between">
+                      <span className={`px-2 py-1 rounded text-xs ${statusColors[status]}`}>
+                        {status.toUpperCase()}
+                      </span>
+                      <span className="text-gray-400">{count as number}</span>
+                    </div>
+                  ))}
+                  {Object.keys(stats?.by_status || {}).length === 0 && (
+                    <p className="text-gray-500 text-sm">No status data available</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add Channel Modal */}
+      {showAddChannel && (
+        <AddChannelModal
+          availableChannels={availableChannels?.channels || []}
+          selectedType={selectedChannelType}
+          onTypeChange={setSelectedChannelType}
+          onSubmit={(data) => createChannel.mutate(data)}
+          onClose={() => setShowAddChannel(false)}
+          isLoading={createChannel.isPending}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Stat Card Component */
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  color,
+  bgColor,
+}: {
+  icon: typeof FiBell
+  label: string
+  value: string | number
+  color: string
+  bgColor: string
+}) {
+  return (
+    <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+      <div className="flex items-center gap-3">
+        <div className={`p-2 rounded-lg ${bgColor}`}>
+          <Icon className={`text-xl ${color}`} />
+        </div>
+        <div>
+          <p className="text-sm text-gray-500">{label}</p>
+          <p className="text-xl font-semibold text-gray-200">{value}</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Tab Button Component */
+function TabButton({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+}: {
+  active: boolean
+  onClick: () => void
+  icon: typeof FiBell
+  label: string
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 px-4 py-3 border-b-2 transition-colors ${
+        active
+          ? 'border-cyber-primary text-cyber-primary'
+          : 'border-transparent text-gray-400 hover:text-gray-200'
+      }`}
+    >
+      <Icon />
+      <span>{label}</span>
+    </button>
+  )
+}
+
+/** Add Channel Modal Component */
+function AddChannelModal({
+  availableChannels,
+  selectedType,
+  onTypeChange,
+  onSubmit,
+  onClose,
+  isLoading,
+}: {
+  availableChannels: AvailableChannelType[]
+  selectedType: ChannelType
+  onTypeChange: (type: ChannelType) => void
+  onSubmit: (data: ChannelCreateRequest) => void
+  onClose: () => void
+  isLoading: boolean
+}) {
+  const [name, setName] = useState('')
+  const [config, setConfig] = useState<Record<string, string>>({})
+
+  const currentChannel = availableChannels.find((c) => c.type === selectedType)
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    onSubmit({
+      name,
+      channel_type: selectedType,
+      enabled: true,
+      severity_min: 'low',
+      config,
+    })
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-cyber-darker rounded-lg p-6 w-full max-w-md border border-cyber-primary/20">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-bold text-gray-200">Add Channel</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-200">
+            <FiX />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Channel Type */}
+          <div>
+            <label className="block text-sm text-gray-400 mb-2">Channel Type</label>
+            <div className="grid grid-cols-3 gap-2">
+              {availableChannels.map((channel) => {
+                const info = channelInfo[channel.type]
+                const Icon = info?.icon || FiBell
+                return (
+                  <button
+                    key={channel.type}
+                    type="button"
+                    onClick={() => onTypeChange(channel.type)}
+                    className={`p-3 rounded-lg border text-center transition-colors ${
+                      selectedType === channel.type
+                        ? 'border-cyber-primary bg-cyber-primary/10 text-cyber-primary'
+                        : 'border-cyber-primary/20 text-gray-400 hover:border-cyber-primary/40'
+                    }`}
+                  >
+                    <Icon className={`mx-auto mb-1 ${info?.color}`} />
+                    <span className="text-xs">{channel.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Channel Name */}
+          <div>
+            <label className="block text-sm text-gray-400 mb-2">Channel Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., SOC Slack Channel"
+              className="w-full px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-200"
+              required
+            />
+          </div>
+
+          {/* Config Fields */}
+          {currentChannel?.config_fields.map((field) => (
+            <div key={field}>
+              <label className="block text-sm text-gray-400 mb-2">
+                {field.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
+              </label>
+              <input
+                type={field.includes('token') || field.includes('key') || field.includes('password') ? 'password' : 'text'}
+                value={config[field] || ''}
+                onChange={(e) => setConfig({ ...config, [field]: e.target.value })}
+                placeholder={`Enter ${field}`}
+                className="w-full px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-200"
+                required
+              />
+            </div>
+          ))}
+
+          {/* Submit */}
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 px-4 py-2 bg-cyber-dark rounded-lg text-gray-300 hover:bg-cyber-primary/10"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:opacity-90 disabled:opacity-50"
+            >
+              {isLoading ? 'Creating...' : 'Create Channel'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

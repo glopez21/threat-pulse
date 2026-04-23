@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_ORCHESTRATOR_URL: string
   readonly VITE_THREATINTEL_URL: string
   readonly VITE_GRAFANA_URL: string
+  readonly VITE_CORRELATION_URL: string
+  readonly VITE_ENRICHMENT_URL: string
 }
 
 interface ImportMeta {

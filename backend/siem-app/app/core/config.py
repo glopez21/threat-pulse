@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     ALERT_WEBHOOK_URL: str = ""
     LOG_RETENTION_DAYS: int = 90
+    CORRELATION_CHANNEL: str = "siem:events"
+    WEBHOOK_SECRET: str = ""
 
     class Config:
         env_file = ".env"

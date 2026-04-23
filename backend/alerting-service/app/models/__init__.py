@@ -1,0 +1,3 @@
+"""
+Alerting service models.
+"""

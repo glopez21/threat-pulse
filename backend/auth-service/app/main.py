@@ -4,12 +4,15 @@ from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr
 from passlib.context import CryptContext
 from jose import JWTError, jwt
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, func
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, func, Text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session
 from datetime import datetime, timedelta
 from typing import Optional, List
 import os
+import secrets
+import hashlib
+import hmac
 
 app = FastAPI(title="Auth Service", version="2.0.0")
 
@@ -42,6 +45,22 @@ class UserModel(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     last_login = Column(DateTime(timezone=True), nullable=True)
+
+
+Base.metadata.create_all(bind=engine)
+
+
+class ServiceAccountModel(Base):
+    __tablename__ = "service_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), unique=True, nullable=False, index=True)
+    description = Column(String(255), nullable=True)
+    api_key_hash = Column(String(64), unique=True, nullable=False)
+    permissions = Column(Text, default="")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_used = Column(DateTime(timezone=True), nullable=True)
 
 
 Base.metadata.create_all(bind=engine)
@@ -85,6 +104,32 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
 
 
+class ServiceAccount(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    permissions: List[str] = []
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    last_used: Optional[datetime] = None
+
+
+class ServiceAccountResponse(ServiceAccount):
+    api_key: Optional[str] = None
+
+
+class ServiceAccountCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    permissions: List[str] = []
+    is_active: bool = True
+
+
+class ServiceLoginRequest(BaseModel):
+    api_key: str
+    service_name: Optional[str] = None
+
+
 class LoginRequest(BaseModel):
     username: str
     password: str
@@ -93,7 +138,8 @@ class LoginRequest(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
-    user: User
+    user: Optional[User] = None
+    service_account: Optional[ServiceAccount] = None
 
 
 class PasswordChange(BaseModel):
@@ -117,6 +163,42 @@ def verify_password(plain_password, hashed_password):
 
 def get_password_hash(password):
     return pwd_context.hash(password)
+
+
+def hash_api_key(api_key: str) -> str:
+    return hashlib.sha256(api_key.encode()).hexdigest()
+
+
+def verify_api_key(api_key: str, api_key_hash: str) -> bool:
+    return hmac.compare_digest(hash_api_key(api_key), api_key_hash)
+
+
+def serialize_permissions(perms: Optional[List[str]]) -> str:
+    if not perms:
+        return ""
+    return ",".join(sorted(set(p.strip() for p in perms if p)))
+
+
+def deserialize_permissions(value: Optional[str]) -> List[str]:
+    if not value:
+        return []
+    return [p for p in value.split(",") if p]
+
+
+def service_account_to_schema(account: ServiceAccountModel) -> ServiceAccount:
+    return ServiceAccount(
+        id=account.id,
+        name=account.name,
+        description=account.description,
+        permissions=deserialize_permissions(account.permissions),
+        is_active=account.is_active,
+        created_at=account.created_at,
+        last_used=account.last_used,
+    )
+
+
+def generate_api_key() -> str:
+    return secrets.token_urlsafe(48)
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
@@ -216,7 +298,66 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
         access_token=access_token,
         token_type="bearer",
         user=User.from_orm(user),
+        service_account=None,
     )
+
+
+@app.post("/api/auth/service-login", response_model=Token)
+async def service_login(request: ServiceLoginRequest, db: Session = Depends(get_db)):
+    api_key_hash = hash_api_key(request.api_key)
+    account = (
+        db.query(ServiceAccountModel)
+        .filter(ServiceAccountModel.api_key_hash == api_key_hash, ServiceAccountModel.is_active.is_(True))
+        .first()
+    )
+    if not account:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
+
+    account.last_used = datetime.utcnow()
+    db.commit()
+    db.refresh(account)
+
+    access_token = create_access_token(data={"sub": f"service:{account.name}", "type": "service_account"})
+    service_schema = service_account_to_schema(account)
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        user=None,
+        service_account=service_schema,
+    )
+
+
+@app.post("/api/auth/service-accounts", response_model=ServiceAccountResponse)
+async def create_service_account(
+    data: ServiceAccountCreate,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if db.query(ServiceAccountModel).filter(ServiceAccountModel.name == data.name).first():
+        raise HTTPException(status_code=400, detail="Service account name already exists")
+
+    api_key = generate_api_key()
+    account = ServiceAccountModel(
+        name=data.name,
+        description=data.description,
+        api_key_hash=hash_api_key(api_key),
+        permissions=serialize_permissions(data.permissions),
+        is_active=data.is_active,
+    )
+    db.add(account)
+    db.commit()
+    db.refresh(account)
+
+    response = ServiceAccountResponse(**service_account_to_schema(account).model_dump(), api_key=api_key)
+    return response
+
+
+@app.get("/api/auth/service-accounts", response_model=List[ServiceAccount])
+async def list_service_accounts(
+    current_user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    accounts = db.query(ServiceAccountModel).order_by(ServiceAccountModel.created_at.desc()).all()
+    return [service_account_to_schema(account) for account in accounts]
 
 
 @app.post("/api/auth/register", response_model=User)

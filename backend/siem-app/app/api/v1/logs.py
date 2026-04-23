@@ -14,6 +14,7 @@ from app.schemas.siem import (
     RuleTestResponse,
     AlertResponse,
     AlertStats,
+    LogBatchRequest,
 )
 from app.models.security import LogEntry, DetectionRule, Alert, LogSource
 from app.services.security_service import LogProcessor, ThreatDetector, AlertManager
@@ -21,12 +22,11 @@ from app.services.security_service import LogProcessor, ThreatDetector, AlertMan
 router = APIRouter()
 
 
-@router.post("", response_model=LogEntryResponse, status_code=status.HTTP_201_CREATED)
-async def ingest_log(log_data: LogEntryCreate, db: Session = Depends(get_db)):
+def _process_log_entry(log_data: LogEntryCreate, db: Session) -> LogEntry:
     if not log_data.timestamp:
         log_data.timestamp = datetime.utcnow()
 
-    normalized = LogProcessor.normalize_log(log_data.model_dump())
+    normalized = LogProcessor.normalize_log(log_data.model_dump(exclude_none=True))
 
     log = LogEntry(
         timestamp=log_data.timestamp,
@@ -49,6 +49,25 @@ async def ingest_log(log_data: LogEntryCreate, db: Session = Depends(get_db)):
     db.commit()
 
     return log
+
+
+@router.post("", response_model=LogEntryResponse, status_code=status.HTTP_201_CREATED)
+async def ingest_log(log_data: LogEntryCreate, db: Session = Depends(get_db)):
+    log = _process_log_entry(log_data, db)
+    return log
+
+
+@router.post("/batch", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_logs_batch(batch: LogBatchRequest, db: Session = Depends(get_db)):
+    if not batch.logs:
+        raise HTTPException(status_code=400, detail="No logs provided")
+
+    ingested_ids = []
+    for entry in batch.logs[:1000]:
+        log = _process_log_entry(entry, db)
+        ingested_ids.append(log.id)
+
+    return {"ingested": len(ingested_ids), "log_ids": ingested_ids}
 
 
 @router.get("", response_model=List[LogEntryResponse])

@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     jwt_secret: str = "supersecretjwtkey123"
     ollama_host: str = "http://localhost:11434"
     debug: bool = False
+    automation_data_dir: str = "automation-data"
+    workflow_file: str = "orchestrator/workflows/workflows.yaml"
+    workflow_poll_seconds: int = 5
 
     class Config:
         env_file = ".env"
