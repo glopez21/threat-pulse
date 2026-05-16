@@ -2,18 +2,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import Base, engine
+from app.core.database import init_db, close_db
 from app.api.v1 import rules, alerts, statistics, events
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    await init_db()
     from app.services.correlation_engine import engine as corr_engine
 
     corr_engine.start_redis_listener()
     yield
     corr_engine.stop_redis_listener()
+    await close_db()
 
 
 app = FastAPI(

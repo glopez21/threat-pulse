@@ -24,6 +24,7 @@ services:
   # PostgreSQL - Main Database
   postgres:
     image: postgres:15-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: threatpulse
       POSTGRES_PASSWORD: ${DB_PASSWORD:-threatpulse123}
@@ -39,10 +40,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1.0"
 
   # TimescaleDB - Time-series Database for SIEM
   timescaledb:
-    image: timescale/timescaledb:latest-pg15
+    image: timescale/timescaledb:2-pg15
+    restart: unless-stopped
     environment:
       POSTGRES_USER: siem
       POSTGRES_PASSWORD: ${SIEM_DB_PASSWORD:-siem123}
@@ -58,10 +65,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1.0"
 
   # Redis - Cache & Message Broker
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: redis-server --appendonly yes
     volumes:
       - redis-data:/data
@@ -74,13 +87,19 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # MONITORING STACK
   # ============================================
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -100,7 +119,8 @@ services:
       - "traefik.http.routers.prometheus.middlewares=prometheus-stripprefix"
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
@@ -124,7 +144,8 @@ services:
       - "traefik.http.routers.grafana.middlewares=grafana-stripprefix"
 
   alertmanager:
-    image: prom/alertmanager:latest
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
@@ -137,7 +158,8 @@ services:
       - threat-pulse-net
 
   node_exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
     command:
       - '--path.procfs=/host/proc'
       - '--path.sysfs=/host/sys'
@@ -156,6 +178,7 @@ services:
     build:
       context: ./backend/auth-service
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -172,6 +195,11 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.auth.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/auth`)"
       - "traefik.http.services.auth.loadbalancer.server.port=8000"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # BACKEND SERVICES
@@ -181,6 +209,7 @@ services:
     build:
       context: ./backend/incident-response
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -198,6 +227,11 @@ services:
       - "traefik.http.services.incident.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.incident-stripprefix.stripprefix.prefixes=/api/incident"
       - "traefik.http.routers.incident.middlewares=incident-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # Network Monitor - uses host networking for scanning external networks
   # (port scanners, vuln scanners, WiFi scanning can reach LAN/external hosts)
@@ -218,6 +252,7 @@ services:
     build:
       context: ./backend/siem-app
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://siem:${SIEM_DB_PASSWORD:-siem123}@timescaledb:5432/siem_logs
       REDIS_URL: redis://redis:6379
@@ -235,11 +270,17 @@ services:
       - "traefik.http.services.siem.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.siem-stripprefix.stripprefix.prefixes=/api/siem"
       - "traefik.http.routers.siem.middlewares=siem-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
 
   vuln-scanner:
     build:
       context: ./backend/vuln-scanner
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -255,11 +296,17 @@ services:
       - "traefik.http.services.vuln.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.vuln-stripprefix.stripprefix.prefixes=/api/vuln"
       - "traefik.http.routers.vuln.middlewares=vuln-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   security-orchestrator:
     build:
       context: ./backend/security-orchestrator
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -278,6 +325,11 @@ services:
       - "traefik.http.services.orchestrator.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.orchestrator-stripprefix.stripprefix.prefixes=/api/orchestrator"
       - "traefik.http.routers.orchestrator.middlewares=orchestrator-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
 
   # ============================================
   # CORRELATION SERVICE (Phase 1)
@@ -287,6 +339,7 @@ services:
     build:
       context: ./backend/correlation-service
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -306,6 +359,11 @@ services:
       - "traefik.http.services.correlation.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.correlation-stripprefix.stripprefix.prefixes=/api/correlation"
       - "traefik.http.routers.correlation.middlewares=correlation-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # ENRICHMENT SERVICE (Phase 1)
@@ -315,6 +373,7 @@ services:
     build:
       context: ./backend/enrichment-service
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -336,6 +395,11 @@ services:
       - "traefik.http.services.enrichment.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.enrichment-stripprefix.stripprefix.prefixes=/api/enrichment"
       - "traefik.http.routers.enrichment.middlewares=enrichment-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # ALERTING SERVICE (Phase 2)
@@ -345,6 +409,7 @@ services:
     build:
       context: ./backend/alerting-service
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -382,6 +447,11 @@ services:
       - "traefik.http.services.alerting.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.alerting-stripprefix.stripprefix.prefixes=/api/alerting"
       - "traefik.http.routers.alerting.middlewares=alerting-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # THREAT INTELLIGENCE SERVICE
@@ -391,6 +461,7 @@ services:
     build:
       context: ./threat-intel
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
@@ -414,13 +485,19 @@ services:
       - "traefik.http.services.threatintel.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.threatintel-stripprefix.stripprefix.prefixes=/api/threatintel"
       - "traefik.http.routers.threatintel.middlewares=threatintel-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
 
   # ============================================
   # AUTOMATION WORKFLOWS
   # ============================================
 
   n8n:
-    image: n8nio/n8n:latest
+    image: n8nio/n8n:1.75.0
+    restart: unless-stopped
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres
@@ -459,6 +536,7 @@ services:
       context: ./backend/container-monitor
       dockerfile: Dockerfile
     container_name: threatpulse-container-monitor
+    restart: unless-stopped
     ports:
       - "8008:8008"
     volumes:
@@ -476,6 +554,105 @@ services:
       - "traefik.http.routers.container-monitor.middlewares=container-monitor-stripprefix"
 
   # ============================================
+  # HUNTING SERVICE (Phase 2)
+  # ============================================
+
+  hunting-service:
+    build:
+      context: ./backend/hunting-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.hunting.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/hunting`)"
+      - "traefik.http.services.hunting.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.hunting-stripprefix.stripprefix.prefixes=/api/hunting"
+      - "traefik.http.routers.hunting.middlewares=hunting-stripprefix"
+
+  # ============================================
+  # FORENSICS SERVICE (Phase 2)
+  # ============================================
+
+  forensics-service:
+    build:
+      context: ./backend/forensics-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.forensics.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/forensics`)"
+      - "traefik.http.services.forensics.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.forensics-stripprefix.stripprefix.prefixes=/api/forensics"
+      - "traefik.http.routers.forensics.middlewares=forensics-stripprefix"
+
+  # ============================================
+  # PLAYBOOK BUILDER SERVICE (Phase 2)
+  # ============================================
+
+  playbook-builder:
+    build:
+      context: ./backend/playbook-builder
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.playbook.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/playbook`)"
+      - "traefik.http.services.playbook.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.playbook-stripprefix.stripprefix.prefixes=/api/playbook"
+      - "traefik.http.routers.playbook.middlewares=playbook-stripprefix"
+
+  # ============================================
+  # NEWS INTELLIGENCE SERVICE (Phase 2)
+  # ============================================
+
+  news-intel-service:
+    build:
+      context: ./backend/news-intel-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.newsintel.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/newsintel`)"
+      - "traefik.http.services.newsintel.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.newsintel-stripprefix.stripprefix.prefixes=/api/newsintel"
+      - "traefik.http.routers.newsintel.middlewares=newsintel-stripprefix"
+
+  # ============================================
   # FRONTEND
   # ============================================
 
@@ -483,6 +660,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       VITE_API_URL: ""
       VITE_AUTH_URL: "/api/auth"
@@ -495,6 +673,9 @@ services:
       VITE_GRAFANA_URL: "/api/grafana"
       VITE_CORRELATION_URL: "/api/correlation"
       VITE_ENRICHMENT_URL: "/api/enrichment"
+      VITE_HUNTING_URL: "/api/hunting"
+      VITE_FORENSICS_URL: "/api/forensics"
+      VITE_NEWSINTEL_URL: "/api/newsintel"
     networks:
       - threat-pulse-net
     labels:
@@ -522,6 +703,7 @@ services:
     build:
       context: ./simulator
       dockerfile: Dockerfile
+    restart: unless-stopped
     environment:
       API_URL: ${SIMULATOR_API_URL:-http://traefik}
       SIMULATION_RATE: "1.0"

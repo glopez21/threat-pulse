@@ -1,11 +1,10 @@
-import re
 import json
 import logging
+import re
 import threading
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any
 from collections import defaultdict
-from dataclasses import dataclass, field, asdict
+from datetime import datetime, timedelta
+from typing import Any, Dict, List
 
 import redis
 
@@ -50,8 +49,20 @@ MITRE_TECHNIQUE_NAMES = {
 }
 
 
+def _compile_rule_patterns(rule: Dict[str, Any]) -> Dict[str, Any]:
+    rule = dict(rule)
+    conditions = []
+    for c in rule.get("conditions", []):
+        c = dict(c)
+        if "pattern" in c:
+            c["_pattern_re"] = re.compile(c["pattern"], re.IGNORECASE)
+        conditions.append(c)
+    rule["conditions"] = conditions
+    return rule
+
+
 def _get_default_rules() -> List[Dict[str, Any]]:
-    return [
+    rules = [
         {
             "name": "brute_force_ssh",
             "description": "Multiple SSH authentication failures from same source IP indicates brute force attempt",
@@ -233,6 +244,7 @@ def _get_default_rules() -> List[Dict[str, Any]]:
             "tags": ["suspicious-process", "execution"],
         },
     ]
+    return [_compile_rule_patterns(r) for r in rules]
 
 
 class StateTracker:
@@ -240,7 +252,7 @@ class StateTracker:
         self._sessions: Dict[str, Dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def start_session(self, session_id: str, metadata: Optional[Dict] = None):
+    def start_session(self, session_id: str, metadata: Dict | None = None):
         with self._lock:
             self._sessions[session_id] = {
                 "events": [],
@@ -259,11 +271,11 @@ class StateTracker:
                 }
             )
 
-    def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+    def get_session(self, session_id: str) -> Dict[str, Any] | None:
         with self._lock:
             return self._sessions.get(session_id)
 
-    def close_session(self, session_id: str) -> Optional[Dict[str, Any]]:
+    def close_session(self, session_id: str) -> Dict[str, Any] | None:
         with self._lock:
             return self._sessions.pop(session_id, None)
 
@@ -278,14 +290,15 @@ class StateTracker:
 
 
 class CorrelationEngine:
-    def __init__(self, config: Optional[Dict] = None):
+    def __init__(self, config: Dict | None = None):
         self.config = config or {}
         self.rules: List[Dict[str, Any]] = []
-        self._event_buffer: Dict[str, List[Dict]] = defaultdict(list)
-        self._lock = threading.Lock()
+        self._event_buffer: Dict[str, list] = defaultdict(list)
+        self._lock = threading.RLock()
+        self._cleanup_counter = 0
         self.state_tracker = StateTracker()
-        self._redis_client: Optional[redis.Redis] = None
-        self._pubsub_thread: Optional[threading.Thread] = None
+        self._redis_client: redis.Redis | None = None
+        self._pubsub_thread: threading.Thread | None = None
         self._running = False
         self._load_default_rules()
         if self.config.get("custom_rules"):
@@ -363,6 +376,11 @@ class CorrelationEngine:
             return self._match_conditions(rule.get("conditions", []), event)
         return False
 
+    def _prune_buffer(self, rule_key: str, cutoff: datetime):
+        buf = self._event_buffer[rule_key]
+        while buf and self._parse_timestamp(buf[0].get("timestamp")) <= cutoff:
+            buf.pop(0)
+
     def _check_threshold_rule(self, rule: Dict, event: Dict, event_ts: datetime) -> bool:
         conditions = rule.get("conditions", [])
         if not self._match_conditions(conditions, event):
@@ -371,14 +389,19 @@ class CorrelationEngine:
         time_window = rule.get("time_window", settings.DEFAULT_TIME_WINDOW)
         threshold = rule.get("threshold", settings.DEFAULT_THRESHOLD)
         with self._lock:
-            self._event_buffer[rule_key].append(event)
             cutoff = event_ts - timedelta(seconds=time_window)
-            self._event_buffer[rule_key] = [
-                e
-                for e in self._event_buffer[rule_key]
-                if self._parse_timestamp(e.get("timestamp")) > cutoff
-            ]
+            self._prune_buffer(rule_key, cutoff)
+            self._event_buffer[rule_key].append(event)
+            self._cleanup_counter += 1
+            if self._cleanup_counter >= 100:
+                self._cleanup_counter = 0
+                self._prune_all_buffers()
             return len(self._event_buffer[rule_key]) >= threshold
+
+    def _prune_all_buffers(self):
+        now = datetime.utcnow()
+        for key in list(self._event_buffer.keys()):
+            self._prune_buffer(key, now - timedelta(hours=1))
 
     def _check_sequence_rule(self, rule: Dict, event: Dict, event_ts: datetime) -> bool:
         conditions = rule.get("conditions", [])
@@ -409,13 +432,9 @@ class CorrelationEngine:
         time_window = rule.get("time_window", settings.DEFAULT_TIME_WINDOW)
         threshold = rule.get("threshold", settings.DEFAULT_THRESHOLD)
         with self._lock:
-            self._event_buffer[rule_key].append(event)
             cutoff = event_ts - timedelta(seconds=time_window)
-            self._event_buffer[rule_key] = [
-                e
-                for e in self._event_buffer[rule_key]
-                if self._parse_timestamp(e.get("timestamp")) > cutoff
-            ]
+            self._prune_buffer(rule_key, cutoff)
+            self._event_buffer[rule_key].append(event)
             return len(self._event_buffer[rule_key]) >= threshold
 
     def _match_conditions(self, conditions: List[Dict], event: Dict) -> bool:
@@ -423,14 +442,13 @@ class CorrelationEngine:
 
     def _match_condition(self, condition: Dict, event: Dict) -> bool:
         field = condition.get("field", "message")
-        pattern = condition.get("pattern", "")
         value = self._get_field_value(field, event)
         if value is None:
             return False
-        try:
-            return bool(re.search(pattern, str(value), re.IGNORECASE))
-        except re.error:
-            return False
+        pattern_re = condition.get("_pattern_re")
+        if pattern_re:
+            return bool(pattern_re.search(str(value)))
+        return False
 
     def _get_field_value(self, field: str, event: Dict) -> Any:
         if "." in field:

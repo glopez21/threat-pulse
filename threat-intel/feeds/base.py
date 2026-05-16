@@ -1,9 +1,10 @@
+import asyncio
 from abc import ABC, abstractmethod
-from enum import Enum
-from typing import Optional, Any
 from dataclasses import dataclass, field
 from datetime import datetime
-import asyncio
+from enum import Enum
+
+import httpx
 
 
 class IOCType(str, Enum):
@@ -29,12 +30,12 @@ class IOCResult:
     threat_level: ThreatLevel
     confidence: int
     source: str
-    threat_type: Optional[str] = None
+    threat_type: str | None = None
     tags: list[str] = field(default_factory=list)
-    first_seen: Optional[datetime] = None
-    last_seen: Optional[datetime] = None
-    details: Optional[dict] = None
-    raw_response: Optional[dict] = None
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
+    details: dict | None = None
+    raw_response: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -52,7 +53,18 @@ class IOCResult:
 
 
 class ThreatFeed(ABC):
-    def __init__(self, api_key: Optional[str] = None, cache_ttl: int = 3600):
+    _shared_client: httpx.AsyncClient | None = None
+
+    @classmethod
+    def get_client(cls) -> httpx.AsyncClient:
+        if cls._shared_client is None:
+            cls._shared_client = httpx.AsyncClient(
+                timeout=httpx.Timeout(15.0, connect=5.0),
+                limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+            )
+        return cls._shared_client
+
+    def __init__(self, api_key: str | None = None, cache_ttl: int = 3600):
         self.api_key = api_key
         self.cache_ttl = cache_ttl
         self._cache: dict[str, tuple[IOCResult, float]] = {}
@@ -68,10 +80,10 @@ class ThreatFeed(ABC):
         pass
 
     @abstractmethod
-    async def query(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         pass
 
-    async def query_with_cache(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query_with_cache(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         cache_key = f"{ioc_type.value}:{ioc}"
         if cache_key in self._cache:
             result, timestamp = self._cache[cache_key]

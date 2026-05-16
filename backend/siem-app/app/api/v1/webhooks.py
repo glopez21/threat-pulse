@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -32,7 +32,7 @@ async def receive_webhook(
     x_webhook_source: str = Header("external"),
     x_webhook_event: str = Header("log"),
     x_webhook_signature: str | None = Header(default=None, alias="X-Webhook-Signature"),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     body = await request.body()
 
@@ -55,7 +55,7 @@ async def receive_webhook(
         category=payload.get("category", x_webhook_event),
     )
 
-    log = _process_log_entry(log_data, db)
+    log = await _process_log_entry(log_data, db)
 
     return {
         "status": "accepted",

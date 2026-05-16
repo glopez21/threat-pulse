@@ -1,16 +1,29 @@
-import os
 import asyncio
-from typing import Optional
+import ipaddress
+import json
+import os
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
+
 import redis.asyncio as redis
 
-from .base import ThreatFeed, IOCResult, IOCType, ThreatLevel
 from .abuseipdb import AbuseIPDBFeed
-from .otx import AlienVaultOTXFeed
-from .urlhaus import URLhausFeed
+from .base import IOCResult, IOCType, ThreatFeed, ThreatLevel
 from .hybrid_analysis import HybridAnalysisFeed
+from .otx import AlienVaultOTXFeed
 from .shodan import ShodanFeed
+from .urlhaus import URLhausFeed
+
+_URL_PATTERN = re.compile(r"^https?://", re.IGNORECASE)
+_HASH_PATTERNS = [
+    re.compile(r"^[a-fA-F0-9]{32}$"),
+    re.compile(r"^[a-fA-F0-9]{40}$"),
+    re.compile(r"^[a-fA-F0-9]{64}$"),
+]
+_EMAIL_PATTERN = re.compile(r"^[\w\.-]+@[\w\.-]+\.\w+$")
+_DOMAIN_PATTERN = re.compile(
+    r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$"
+)
 
 
 @dataclass
@@ -38,7 +51,7 @@ class AggregatedResult:
 
 
 class ThreatIntelAggregator:
-    def __init__(self, redis_client: Optional[redis.Redis] = None):
+    def __init__(self, redis_client: redis.Redis | None = None):
         self.redis = redis_client
         self.feeds: list[ThreatFeed] = []
         self._initialize_feeds()
@@ -62,27 +75,15 @@ class ThreatIntelAggregator:
 
         self.feeds.append(URLhausFeed())
 
-    def _detect_ioc_type(self, ioc: str) -> Optional[IOCType]:
-        import ipaddress
-        import re
-
-        url_pattern = re.compile(r"^https?://", re.IGNORECASE)
-        if url_pattern.match(ioc):
+    def _detect_ioc_type(self, ioc: str) -> IOCType | None:
+        if _URL_PATTERN.match(ioc):
             return IOCType.URL
 
-        hash_patterns = [
-            r"^[a-fA-F0-9]{32}$",
-            r"^[a-fA-F0-9]{40}$",
-            r"^[a-fA-F0-9]{64}$",
-        ]
-        for pattern in hash_patterns:
-            import re
-
-            if re.match(pattern, ioc):
+        for pattern in _HASH_PATTERNS:
+            if pattern.match(ioc):
                 return IOCType.HASH
 
-        email_pattern = re.compile(r"^[\w\.-]+@[\w\.-]+\.\w+$")
-        if email_pattern.match(ioc):
+        if _EMAIL_PATTERN.match(ioc):
             return IOCType.EMAIL
 
         try:
@@ -91,10 +92,7 @@ class ThreatIntelAggregator:
         except ValueError:
             pass
 
-        domain_pattern = re.compile(
-            r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$"
-        )
-        if domain_pattern.match(ioc):
+        if _DOMAIN_PATTERN.match(ioc):
             return IOCType.DOMAIN
 
         return None
@@ -185,8 +183,6 @@ class ThreatIntelAggregator:
         if self.redis:
             cached = await self.redis.get(f"threat:{ioc}")
             if cached:
-                import json
-
                 data = json.loads(cached)
                 return AggregatedResult(**data)
 
@@ -218,8 +214,6 @@ class ThreatIntelAggregator:
         )
 
         if self.redis:
-            import json
-
             await self.redis.setex(
                 f"threat:{ioc}",
                 3600,
@@ -230,7 +224,7 @@ class ThreatIntelAggregator:
 
     async def _query_feed(
         self, feed: ThreatFeed, ioc: str, ioc_type: IOCType
-    ) -> Optional[IOCResult]:
+    ) -> IOCResult | None:
         try:
             return await feed.query(ioc, ioc_type)
         except Exception:
@@ -247,7 +241,7 @@ class ThreatIntelAggregator:
         return {"feeds": statuses, "total": len(self.feeds)}
 
 
-def create_aggregator(redis_url: Optional[str] = None) -> ThreatIntelAggregator:
+def create_aggregator(redis_url: str | None = None) -> ThreatIntelAggregator:
     redis_client = None
     if redis_url:
         redis_client = redis.from_url(redis_url)

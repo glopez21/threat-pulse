@@ -1235,7 +1235,7 @@ class SecurityModelV2:
             },
         }
 
-def save(self, filepath: str):
+    def save(self, filepath: str):
         """
         Save model to file.
         

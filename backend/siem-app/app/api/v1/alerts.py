@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from datetime import datetime, timedelta
 
@@ -20,32 +21,34 @@ async def list_alerts(
     end_time: Optional[datetime] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(Alert)
+    stmt = select(Alert)
 
     if severity:
-        query = query.filter(Alert.severity == severity)
+        stmt = stmt.where(Alert.severity == severity)
     if status:
-        query = query.filter(Alert.status == status)
+        stmt = stmt.where(Alert.status == status)
     if source_ip:
-        query = query.filter(Alert.source_ip == source_ip)
+        stmt = stmt.where(Alert.source_ip == source_ip)
     if start_time:
-        query = query.filter(Alert.created_at >= start_time)
+        stmt = stmt.where(Alert.created_at >= start_time)
     if end_time:
-        query = query.filter(Alert.created_at <= end_time)
+        stmt = stmt.where(Alert.created_at <= end_time)
 
-    alerts = query.order_by(Alert.created_at.desc()).offset(skip).limit(limit).all()
-    return alerts
+    stmt = stmt.order_by(Alert.created_at.desc()).offset(skip).limit(limit)
+    result = await db.execute(stmt)
+    return result.scalars().all()
 
 
 @router.get("/stats", response_model=AlertStats)
 async def get_alert_stats(
-    hours: int = Query(default=24, ge=1, le=168), db: Session = Depends(get_db)
+    hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
 ):
     start_time = datetime.utcnow() - timedelta(hours=hours)
 
-    alerts = db.query(Alert).filter(Alert.created_at >= start_time).all()
+    result = await db.execute(select(Alert).where(Alert.created_at >= start_time))
+    alerts = result.scalars().all()
 
     by_severity = {}
     open_count = 0
@@ -71,8 +74,9 @@ async def get_alert_stats(
 
 
 @router.get("/{alert_id}", response_model=AlertResponse)
-async def get_alert(alert_id: int, db: Session = Depends(get_db)):
-    alert = db.query(Alert).filter(Alert.id == alert_id).first()
+async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Alert).where(Alert.id == alert_id))
+    alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
@@ -82,9 +86,9 @@ async def get_alert(alert_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/{alert_id}/acknowledge", response_model=AlertResponse)
 async def acknowledge_alert(
-    alert_id: int, username: str = Query(...), db: Session = Depends(get_db)
+    alert_id: int, username: str = Query(...), db: AsyncSession = Depends(get_db)
 ):
-    alert = AlertManager.acknowledge_alert(db, alert_id, username)
+    alert = await AlertManager.acknowledge_alert(db, alert_id, username)
     if not alert:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
@@ -94,9 +98,9 @@ async def acknowledge_alert(
 
 @router.patch("/{alert_id}/resolve", response_model=AlertResponse)
 async def resolve_alert(
-    alert_id: int, action: str = Query(...), db: Session = Depends(get_db)
+    alert_id: int, action: str = Query(...), db: AsyncSession = Depends(get_db)
 ):
-    alert = AlertManager.resolve_alert(db, alert_id, action)
+    alert = await AlertManager.resolve_alert(db, alert_id, action)
     if not alert:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"

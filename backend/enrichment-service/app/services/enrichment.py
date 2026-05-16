@@ -4,7 +4,7 @@ import logging
 import requests
 from datetime import datetime
 from typing import Optional, Dict, Any, List
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import json
 import redis
 

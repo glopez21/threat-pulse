@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str = "postgresql://threatpulse:threatpulse123@localhost:5432/threatpulse"
+    DATABASE_URL: str = "postgresql+asyncpg://threatpulse:threatpulse123@localhost:5432/threatpulse"
     REDIS_URL: str = "redis://localhost:6379"
     JWT_SECRET: str = "dev-secret-key-change-in-production"
     ENABLE_GEOIP: bool = True
@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
+        extra = "ignore"
 
 
 settings = Settings()

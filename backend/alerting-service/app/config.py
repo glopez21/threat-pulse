@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        extra = "ignore"
 
 
-# Create global settings instance
 settings = Settings()

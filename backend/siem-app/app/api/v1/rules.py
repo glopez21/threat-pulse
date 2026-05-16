@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from typing import List, Optional
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from typing import List
 import re
 
 from app.core.database import get_db
@@ -10,33 +11,36 @@ from app.schemas.siem import (
     RuleTestRequest,
     RuleTestResponse,
 )
-from app.models.security import DetectionRule, LogEntry
+from app.models.security import DetectionRule
 
 router = APIRouter()
 
 
 @router.get("", response_model=List[DetectionRuleResponse])
-async def list_rules(enabled_only: bool = False, db: Session = Depends(get_db)):
-    query = db.query(DetectionRule)
+async def list_rules(enabled_only: bool = False, db: AsyncSession = Depends(get_db)):
+    stmt = select(DetectionRule)
     if enabled_only:
-        query = query.filter(DetectionRule.is_enabled == True)
-    return query.order_by(DetectionRule.severity.desc()).all()
+        stmt = stmt.where(DetectionRule.is_enabled == True)
+    stmt = stmt.order_by(DetectionRule.severity.desc())
+    result = await db.execute(stmt)
+    return result.scalars().all()
 
 
 @router.post(
     "", response_model=DetectionRuleResponse, status_code=status.HTTP_201_CREATED
 )
-async def create_rule(rule_data: DetectionRuleCreate, db: Session = Depends(get_db)):
+async def create_rule(rule_data: DetectionRuleCreate, db: AsyncSession = Depends(get_db)):
     rule = DetectionRule(**rule_data.model_dump())
     db.add(rule)
-    db.commit()
-    db.refresh(rule)
+    await db.commit()
+    await db.refresh(rule)
     return rule
 
 
 @router.get("/{rule_id}", response_model=DetectionRuleResponse)
-async def get_rule(rule_id: int, db: Session = Depends(get_db)):
-    rule = db.query(DetectionRule).filter(DetectionRule.id == rule_id).first()
+async def get_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found"
@@ -46,9 +50,10 @@ async def get_rule(rule_id: int, db: Session = Depends(get_db)):
 
 @router.put("/{rule_id}", response_model=DetectionRuleResponse)
 async def update_rule(
-    rule_id: int, rule_data: DetectionRuleCreate, db: Session = Depends(get_db)
+    rule_id: int, rule_data: DetectionRuleCreate, db: AsyncSession = Depends(get_db)
 ):
-    rule = db.query(DetectionRule).filter(DetectionRule.id == rule_id).first()
+    result = await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found"
@@ -57,27 +62,29 @@ async def update_rule(
     for key, value in rule_data.model_dump().items():
         setattr(rule, key, value)
 
-    db.commit()
-    db.refresh(rule)
+    await db.commit()
+    await db.refresh(rule)
     return rule
 
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_rule(rule_id: int, db: Session = Depends(get_db)):
-    rule = db.query(DetectionRule).filter(DetectionRule.id == rule_id).first()
+async def delete_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found"
         )
-    db.delete(rule)
-    db.commit()
+    await db.delete(rule)
+    await db.commit()
 
 
 @router.post("/{rule_id}/test", response_model=RuleTestResponse)
 async def test_rule(
-    rule_id: int, test_data: RuleTestRequest, db: Session = Depends(get_db)
+    rule_id: int, test_data: RuleTestRequest, db: AsyncSession = Depends(get_db)
 ):
-    rule = db.query(DetectionRule).filter(DetectionRule.id == rule_id).first()
+    result = await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found"
@@ -118,13 +125,14 @@ async def test_rule(
 
 
 @router.patch("/{rule_id}/toggle")
-async def toggle_rule(rule_id: int, db: Session = Depends(get_db)):
-    rule = db.query(DetectionRule).filter(DetectionRule.id == rule_id).first()
+async def toggle_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(DetectionRule).where(DetectionRule.id == rule_id))
+    rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found"
         )
 
     rule.is_enabled = not rule.is_enabled
-    db.commit()
+    await db.commit()
     return {"status": "updated", "is_enabled": rule.is_enabled}

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Dict, List
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import SessionLocal
+from app.core.database import async_session_factory
 from app.models.security import DetectionRule
 
 
@@ -434,19 +435,20 @@ THREAT_RULES: List[Dict] = [
 ]
 
 
-def ensure_seed_rules() -> None:
+async def ensure_seed_rules() -> None:
     """Insert default detection rules if they do not already exist."""
 
-    with SessionLocal() as db:
+    async with async_session_factory() as db:
         for rule in THREAT_RULES:
-            _upsert_rule(db, rule)
-        db.commit()
+            await _upsert_rule(db, rule)
+        await db.commit()
 
 
-def _upsert_rule(db: Session, rule_data: Dict) -> None:
-    existing = (
-        db.query(DetectionRule).filter(DetectionRule.name == rule_data["name"]).first()
+async def _upsert_rule(db: AsyncSession, rule_data: Dict) -> None:
+    result = await db.execute(
+        select(DetectionRule).where(DetectionRule.name == rule_data["name"])
     )
+    existing = result.scalar_one_or_none()
 
     payload = {
         "description": rule_data["description"],

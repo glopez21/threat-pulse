@@ -1,0 +1,23 @@
+"""Playbook Builder Configuration."""
+
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    app_name: str = "ThreatPulse Playbook Builder"
+    debug: bool = False
+    api_prefix: str = "/api/v1"
+    database_url: str = "postgresql://threatpulse:threatpulse123@postgres:5432/threatpulse"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    jwt_secret: str = "supersecretjwtkey123"
+    jwt_algorithm: str = "HS256"
+    jwt_expiration_hours: int = 24
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
+
+
+settings = Settings()

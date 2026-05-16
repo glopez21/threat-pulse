@@ -18,6 +18,9 @@ import ActivityLog from './pages/ActivityLog'
 import Containers from './pages/Containers'
 import UserManagement from './pages/UserManagement'
 import Automation from './pages/Automation'
+import Hunting from './pages/Hunting'
+import Forensics from './pages/Forensics'
+import NewsIntel from './pages/NewsIntel'
 
 function App() {
   return (
@@ -50,6 +53,9 @@ function App() {
           <Route path="/users" element={<UserManagement />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/hunting" element={<Hunting />} />
+          <Route path="/forensics" element={<Forensics />} />
+          <Route path="/news" element={<NewsIntel />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

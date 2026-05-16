@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import List, Optional
 from datetime import datetime, timedelta
 
@@ -20,31 +21,37 @@ async def list_alerts(
     end_time: Optional[datetime] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(CorrelationAlert)
+    stmt = select(CorrelationAlert)
     if severity:
-        query = query.filter(CorrelationAlert.severity == severity)
+        stmt = stmt.where(CorrelationAlert.severity == severity)
     if status:
-        query = query.filter(CorrelationAlert.status == status)
+        stmt = stmt.where(CorrelationAlert.status == status)
     if rule_name:
-        query = query.filter(CorrelationAlert.rule_name == rule_name)
+        stmt = stmt.where(CorrelationAlert.rule_name == rule_name)
     if kill_chain_stage:
-        query = query.filter(CorrelationAlert.kill_chain_stage == kill_chain_stage)
+        stmt = stmt.where(CorrelationAlert.kill_chain_stage == kill_chain_stage)
     if start_time:
-        query = query.filter(CorrelationAlert.created_at >= start_time)
+        stmt = stmt.where(CorrelationAlert.created_at >= start_time)
     if end_time:
-        query = query.filter(CorrelationAlert.created_at <= end_time)
-    return query.order_by(CorrelationAlert.created_at.desc()).offset(skip).limit(limit).all()
+        stmt = stmt.where(CorrelationAlert.created_at <= end_time)
+    result = await db.execute(
+        stmt.order_by(CorrelationAlert.created_at.desc()).offset(skip).limit(limit)
+    )
+    return result.scalars().all()
 
 
 @router.get("/stats", response_model=CorrelationAlertStats)
 async def get_alert_stats(
     hours: int = Query(default=24, ge=1, le=168),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
     start_time = datetime.utcnow() - timedelta(hours=hours)
-    alerts = db.query(CorrelationAlert).filter(CorrelationAlert.created_at >= start_time).all()
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.created_at >= start_time)
+    )
+    alerts = result.scalars().all()
     by_severity = {}
     by_rule = {}
     open_count = 0
@@ -78,30 +85,39 @@ async def get_alert_stats(
 
 
 @router.get("/{alert_id}", response_model=CorrelationAlertResponse)
-async def get_alert(alert_id: int, db: Session = Depends(get_db)):
-    alert = db.query(CorrelationAlert).filter(CorrelationAlert.id == alert_id).first()
+async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
+    )
+    alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     return alert
 
 
 @router.patch("/{alert_id}/acknowledge", response_model=CorrelationAlertResponse)
-async def acknowledge_alert(alert_id: int, db: Session = Depends(get_db)):
-    alert = db.query(CorrelationAlert).filter(CorrelationAlert.id == alert_id).first()
+async def acknowledge_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
+    )
+    alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     alert.status = "acknowledged"
-    db.commit()
-    db.refresh(alert)
+    await db.commit()
+    await db.refresh(alert)
     return alert
 
 
 @router.patch("/{alert_id}/resolve", response_model=CorrelationAlertResponse)
-async def resolve_alert(alert_id: int, db: Session = Depends(get_db)):
-    alert = db.query(CorrelationAlert).filter(CorrelationAlert.id == alert_id).first()
+async def resolve_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
+    )
+    alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     alert.status = "resolved"
-    db.commit()
-    db.refresh(alert)
+    await db.commit()
+    await db.refresh(alert)
     return alert

@@ -324,3 +324,69 @@ automationApi.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+const HUNTING_BASE = import.meta.env.VITE_HUNTING_URL || '/api/hunting'
+
+export const huntingApi = axios.create({
+  baseURL: HUNTING_BASE,
+  headers: { 'Content-Type': 'application/json' },
+})
+huntingApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+huntingApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/'
+    }
+    return Promise.reject(error)
+  }
+)
+
+const FORENSICS_BASE = import.meta.env.VITE_FORENSICS_URL || '/api/forensics'
+
+export const forensicsApi = axios.create({
+  baseURL: FORENSICS_BASE,
+  headers: { 'Content-Type': 'application/json' },
+})
+forensicsApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+forensicsApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/'
+    }
+    return Promise.reject(error)
+  }
+)
+
+const NEWSINTEL_BASE = import.meta.env.VITE_NEWSINTEL_URL || '/api/newsintel'
+
+export const newsIntelApi = axios.create({
+  baseURL: NEWSINTEL_BASE,
+  headers: { 'Content-Type': 'application/json' },
+})
+newsIntelApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+newsIntelApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/'
+    }
+    return Promise.reject(error)
+  }
+)

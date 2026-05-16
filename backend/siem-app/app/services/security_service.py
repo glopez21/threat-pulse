@@ -2,11 +2,11 @@ import re
 import json
 from datetime import datetime
 from typing import Optional, Dict, Any, List
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 import redis
 
 from app.models.security import LogEntry, DetectionRule, Alert, ThreatIntelligence
-from app.schemas.siem import LogEntryCreate
 from app.core.config import settings
 
 
@@ -93,10 +93,11 @@ class LogProcessor:
 
 class ThreatDetector:
     @staticmethod
-    def check_log(db: Session, log: LogEntry) -> List[Dict[str, Any]]:
+    async def check_log(db: AsyncSession, log: LogEntry) -> List[Dict[str, Any]]:
         alerts = []
 
-        rules = db.query(DetectionRule).filter(DetectionRule.is_enabled == True).all()
+        result = await db.execute(select(DetectionRule).where(DetectionRule.is_enabled == True))
+        rules = result.scalars().all()
 
         for rule in rules:
             matched = False
@@ -118,14 +119,13 @@ class ThreatDetector:
                 if conditions.get("ip_blacklist"):
                     ip = log.ip_address
                     if ip:
-                        is_blacklisted = (
-                            db.query(ThreatIntelligence)
-                            .filter(
+                        result = await db.execute(
+                            select(ThreatIntelligence).where(
                                 ThreatIntelligence.indicator_value == ip,
                                 ThreatIntelligence.indicator_type == "ip",
                             )
-                            .first()
                         )
+                        is_blacklisted = result.scalar_one_or_none()
                         if is_blacklisted:
                             matched = True
 
@@ -145,47 +145,48 @@ class ThreatDetector:
         return alerts
 
     @staticmethod
-    def check_threat_intelligence(db: Session, ip: str) -> Optional[ThreatIntelligence]:
+    async def check_threat_intelligence(db: AsyncSession, ip: str) -> Optional[ThreatIntelligence]:
         if not ip:
             return None
-        return (
-            db.query(ThreatIntelligence)
-            .filter(
+        result = await db.execute(
+            select(ThreatIntelligence).where(
                 ThreatIntelligence.indicator_value == ip,
                 ThreatIntelligence.indicator_type == "ip",
             )
-            .first()
         )
+        return result.scalar_one_or_none()
 
 
 class AlertManager:
     @staticmethod
-    def create_alert(db: Session, alert_data: Dict[str, Any]) -> Alert:
+    async def create_alert(db: AsyncSession, alert_data: Dict[str, Any]) -> Alert:
         alert = Alert(**alert_data)
         db.add(alert)
-        db.commit()
-        db.refresh(alert)
+        await db.commit()
+        await db.refresh(alert)
         return alert
 
     @staticmethod
-    def acknowledge_alert(db: Session, alert_id: int, username: str) -> Optional[Alert]:
-        alert = db.query(Alert).filter(Alert.id == alert_id).first()
+    async def acknowledge_alert(db: AsyncSession, alert_id: int, username: str) -> Optional[Alert]:
+        result = await db.execute(select(Alert).where(Alert.id == alert_id))
+        alert = result.scalar_one_or_none()
         if alert:
             alert.status = "acknowledged"
             alert.acknowledged_by = username
             alert.acknowledged_at = datetime.utcnow()
-            db.commit()
-            db.refresh(alert)
+            await db.commit()
+            await db.refresh(alert)
         return alert
 
     @staticmethod
-    def resolve_alert(db: Session, alert_id: int, action: str) -> Optional[Alert]:
-        alert = db.query(Alert).filter(Alert.id == alert_id).first()
+    async def resolve_alert(db: AsyncSession, alert_id: int, action: str) -> Optional[Alert]:
+        result = await db.execute(select(Alert).where(Alert.id == alert_id))
+        alert = result.scalar_one_or_none()
         if alert:
             alert.status = "resolved"
             alert.action_taken = action
-            db.commit()
-            db.refresh(alert)
+            await db.commit()
+            await db.refresh(alert)
         return alert
 
 

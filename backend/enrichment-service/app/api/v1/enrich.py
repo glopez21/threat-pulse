@@ -1,9 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from typing import List
-import json
-import redis
 
-from app.core.config import settings
 from app.schemas.enrichment import (
     LogEntryInput,
     EnrichmentResponse,
