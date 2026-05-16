@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FiSearch, FiDownload, FiRefreshCw, FiShield, FiPlus, FiToggleLeft, FiToggleRight } from 'react-icons/fi'
-import api from '../lib/api'
-import { LogEntry, PaginatedResponse } from '../types/api'
+import { FiSearch, FiDownload, FiRefreshCw, FiShield, FiPlus, FiToggleLeft, FiToggleRight, FiAlertTriangle } from 'react-icons/fi'
+import api, { correlationApi } from '../lib/api'
+import { LogEntry, PaginatedResponse, CorrelationAlert } from '../types/api'
 
 const levelColors = {
   debug: 'text-gray-400',
@@ -34,7 +34,7 @@ export default function SIEM() {
   const [level, setLevel] = useState<string>('')
   const [source, setSource] = useState<string>('')
   const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState<'logs' | 'rules'>('logs')
+  const [activeTab, setActiveTab] = useState<'logs' | 'rules' | 'correlation'>('logs')
   const [rules, setRules] = useState<DetectionRule[]>(mockRules)
 
   const { data: logs, isLoading, refetch } = useQuery<PaginatedResponse<LogEntry>>({
@@ -47,6 +47,16 @@ export default function SIEM() {
       return res.data
     },
     refetchInterval: 5000,
+  })
+
+  const { data: correlationAlerts } = useQuery<CorrelationAlert[]>({
+    queryKey: ['correlation-alerts'],
+    queryFn: async () => {
+      const res = await correlationApi.get('/api/v1/alerts?limit=50')
+      return res.data
+    },
+    enabled: activeTab === 'correlation',
+    refetchInterval: 10000,
   })
 
   return (
@@ -92,9 +102,20 @@ export default function SIEM() {
           <FiShield className="inline mr-2" />
           Detection Rules ({rules.filter(r => r.enabled).length})
         </button>
+        <button
+          onClick={() => setActiveTab('correlation')}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+            activeTab === 'correlation' 
+              ? 'bg-cyber-primary text-cyber-dark' 
+              : 'text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          <FiAlertTriangle className="inline mr-2" />
+          Correlation
+        </button>
       </div>
 
-      {activeTab === 'logs' ? (
+      {activeTab === 'logs' && (
       <>
       {/* Filters */}
       <div className="flex gap-4 bg-cyber-darker p-4 rounded-lg border border-cyber-primary/10">
@@ -207,7 +228,9 @@ export default function SIEM() {
         )}
       </div>
       </>
-      ) : (
+      )}
+
+      {activeTab === 'rules' && (
         /* Detection Rules Tab */
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -259,6 +282,65 @@ export default function SIEM() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'correlation' && (
+        /* Correlation Alerts Tab */
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-gray-400 text-sm">Multi-event attack pattern detection via correlation rules</p>
+          </div>
+          <div className="bg-cyber-darker border border-cyber-primary/10 rounded-lg overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-cyber-primary/10">
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Time</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Rule</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Severity</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Message</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Attack Phase</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Risk Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {correlationAlerts?.map((alert) => (
+                  <tr key={alert.id} className="border-b border-cyber-primary/5 hover:bg-cyber-primary/5">
+                    <td className="px-4 py-2 text-gray-400 text-sm">
+                      {new Date(alert.created_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-2 text-gray-200">{alert.rule_name}</td>
+                    <td className="px-4 py-2">
+                      <span className={`px-2 py-1 rounded text-xs ${
+                        alert.severity === 'critical' ? 'bg-red-500/10 text-red-400' :
+                        alert.severity === 'high' ? 'bg-orange-500/10 text-orange-400' :
+                        alert.severity === 'medium' ? 'bg-yellow-500/10 text-yellow-400' :
+                        'bg-blue-500/10 text-blue-400'
+                      }`}>
+                        {alert.severity}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-gray-300 max-w-md truncate">{alert.message}</td>
+                    <td className="px-4 py-2 text-cyber-secondary">{alert.attack_phase || '-'}</td>
+                    <td className="px-4 py-2">
+                      <span className={`px-2 py-1 rounded text-xs ${
+                        alert.risk_score >= 75 ? 'bg-red-500/20 text-red-400' :
+                        alert.risk_score >= 50 ? 'bg-orange-500/20 text-orange-400' :
+                        'bg-gray-500/20 text-gray-400'
+                      }`}>
+                        {alert.risk_score}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {(!correlationAlerts || correlationAlerts.length === 0) && (
+              <div className="px-4 py-8 text-center text-gray-500">
+                No correlation alerts
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -1,29 +1,25 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import Optional, List
-from datetime import datetime
 
 from app.core.database import get_db
 from app.schemas.incident import (
     IncidentCreate,
     IncidentResponse,
     IncidentStats,
-    AnalystCreate,
-    AnalystResponse,
 )
-from app.models.incident import Incident, Analyst
+from app.models.incident import Incident
 from app.services.incident_service import IncidentService
-from app.core.security import get_password_hash
 
 router = APIRouter()
 
 
 @router.post("", response_model=IncidentResponse, status_code=status.HTTP_201_CREATED)
 async def create_incident(
-    incident_data: IncidentCreate, created_by: int = 1, db: Session = Depends(get_db)
+    incident_data: IncidentCreate, created_by: int = 1, db: AsyncSession = Depends(get_db)
 ):
-    incident = IncidentService.create_incident(
+    incident = await IncidentService.create_incident(
         db, incident_data.model_dump(), created_by
     )
     return incident
@@ -37,25 +33,29 @@ async def list_incidents(
     assigned_to: Optional[int] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(Incident)
+    query = select(Incident)
 
     if severity:
-        query = query.filter(Incident.severity == severity)
+        query = query.where(Incident.severity == severity)
     if status:
-        query = query.filter(Incident.status == status)
+        query = query.where(Incident.status == status)
     if category:
-        query = query.filter(Incident.category == category)
+        query = query.where(Incident.category == category)
     if assigned_to:
-        query = query.filter(Incident.assigned_to == assigned_to)
+        query = query.where(Incident.assigned_to == assigned_to)
 
-    return query.order_by(Incident.created_at.desc()).offset(skip).limit(limit).all()
+    result = await db.execute(
+        query.order_by(Incident.created_at.desc()).offset(skip).limit(limit)
+    )
+    return result.scalars().all()
 
 
 @router.get("/stats", response_model=IncidentStats)
-async def get_incident_stats(db: Session = Depends(get_db)):
-    incidents = db.query(Incident).all()
+async def get_incident_stats(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Incident))
+    incidents = result.scalars().all()
 
     by_severity = {"critical": 0, "high": 0, "medium": 0, "low": 0}
     open_count = 0
@@ -84,8 +84,9 @@ async def get_incident_stats(db: Session = Depends(get_db)):
 
 
 @router.get("/{incident_id}", response_model=IncidentResponse)
-async def get_incident(incident_id: int, db: Session = Depends(get_db)):
-    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+async def get_incident(incident_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Incident).where(Incident.id == incident_id))
+    incident = result.scalar_one_or_none()
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
@@ -95,9 +96,9 @@ async def get_incident(incident_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/{incident_id}/status")
 async def update_incident_status(
-    incident_id: int, status: str, user_id: int = 1, db: Session = Depends(get_db)
+    incident_id: int, status: str, user_id: int = 1, db: AsyncSession = Depends(get_db)
 ):
-    incident = IncidentService.update_status(db, incident_id, status, user_id)
+    incident = await IncidentService.update_status(db, incident_id, status, user_id)
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
@@ -110,9 +111,9 @@ async def assign_incident(
     incident_id: int,
     analyst_id: int,
     assigned_by: int = 1,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    incident = IncidentService.assign_incident(db, incident_id, analyst_id, assigned_by)
+    incident = await IncidentService.assign_incident(db, incident_id, analyst_id, assigned_by)
     if not incident:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"

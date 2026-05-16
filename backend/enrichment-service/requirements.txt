@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy[asyncio]==2.0.25
+asyncpg==0.29.0
+redis
+pydantic
+pydantic-settings
+python-dotenv
+requests
+geoip2

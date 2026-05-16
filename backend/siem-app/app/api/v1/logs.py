@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from datetime import datetime, timedelta
 
@@ -8,25 +9,19 @@ from app.schemas.siem import (
     LogEntryCreate,
     LogEntryResponse,
     LogStats,
-    DetectionRuleCreate,
-    DetectionRuleResponse,
-    RuleTestRequest,
-    RuleTestResponse,
-    AlertResponse,
-    AlertStats,
+    LogBatchRequest,
 )
-from app.models.security import LogEntry, DetectionRule, Alert, LogSource
-from app.services.security_service import LogProcessor, ThreatDetector, AlertManager
+from app.models.security import LogEntry
+from app.services.security_service import LogProcessor, ThreatDetector
 
 router = APIRouter()
 
 
-@router.post("", response_model=LogEntryResponse, status_code=status.HTTP_201_CREATED)
-async def ingest_log(log_data: LogEntryCreate, db: Session = Depends(get_db)):
+async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogEntry:
     if not log_data.timestamp:
         log_data.timestamp = datetime.utcnow()
 
-    normalized = LogProcessor.normalize_log(log_data.model_dump())
+    normalized = LogProcessor.normalize_log(log_data.model_dump(exclude_none=True))
 
     log = LogEntry(
         timestamp=log_data.timestamp,
@@ -40,15 +35,34 @@ async def ingest_log(log_data: LogEntryCreate, db: Session = Depends(get_db)):
         category=normalized.get("category", log_data.category),
     )
     db.add(log)
-    db.commit()
-    db.refresh(log)
+    await db.commit()
+    await db.refresh(log)
 
-    alerts = ThreatDetector.check_log(db, log)
+    alerts = await ThreatDetector.check_log(db, log)
     for alert in alerts:
         db.add(alert)
-    db.commit()
+    await db.commit()
 
     return log
+
+
+@router.post("", response_model=LogEntryResponse, status_code=status.HTTP_201_CREATED)
+async def ingest_log(log_data: LogEntryCreate, db: AsyncSession = Depends(get_db)):
+    log = await _process_log_entry(log_data, db)
+    return log
+
+
+@router.post("/batch", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_logs_batch(batch: LogBatchRequest, db: AsyncSession = Depends(get_db)):
+    if not batch.logs:
+        raise HTTPException(status_code=400, detail="No logs provided")
+
+    ingested_ids = []
+    for entry in batch.logs[:1000]:
+        log = await _process_log_entry(entry, db)
+        ingested_ids.append(log.id)
+
+    return {"ingested": len(ingested_ids), "log_ids": ingested_ids}
 
 
 @router.get("", response_model=List[LogEntryResponse])
@@ -62,36 +76,38 @@ async def search_logs(
     end_time: Optional[datetime] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(LogEntry)
+    stmt = select(LogEntry)
 
     if level:
-        query = query.filter(LogEntry.level == level)
+        stmt = stmt.where(LogEntry.level == level)
     if source:
-        query = query.filter(LogEntry.source_name.ilike(f"%{source}%"))
+        stmt = stmt.where(LogEntry.source_name.ilike(f"%{source}%"))
     if category:
-        query = query.filter(LogEntry.category == category)
+        stmt = stmt.where(LogEntry.category == category)
     if ip_address:
-        query = query.filter(LogEntry.ip_address == ip_address)
+        stmt = stmt.where(LogEntry.ip_address == ip_address)
     if user:
-        query = query.filter(LogEntry.user.ilike(f"%{user}%"))
+        stmt = stmt.where(LogEntry.user.ilike(f"%{user}%"))
     if start_time:
-        query = query.filter(LogEntry.timestamp >= start_time)
+        stmt = stmt.where(LogEntry.timestamp >= start_time)
     if end_time:
-        query = query.filter(LogEntry.timestamp <= end_time)
+        stmt = stmt.where(LogEntry.timestamp <= end_time)
 
-    logs = query.order_by(LogEntry.timestamp.desc()).offset(skip).limit(limit).all()
-    return logs
+    stmt = stmt.order_by(LogEntry.timestamp.desc()).offset(skip).limit(limit)
+    result = await db.execute(stmt)
+    return result.scalars().all()
 
 
 @router.get("/stats", response_model=LogStats)
 async def get_log_stats(
-    hours: int = Query(default=24, ge=1, le=168), db: Session = Depends(get_db)
+    hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
 ):
     start_time = datetime.utcnow() - timedelta(hours=hours)
 
-    logs = db.query(LogEntry).filter(LogEntry.timestamp >= start_time).all()
+    result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= start_time))
+    logs = result.scalars().all()
 
     by_level = {}
     by_source = {}
@@ -113,8 +129,9 @@ async def get_log_stats(
 
 
 @router.get("/{log_id}", response_model=LogEntryResponse)
-async def get_log(log_id: int, db: Session = Depends(get_db)):
-    log = db.query(LogEntry).filter(LogEntry.id == log_id).first()
+async def get_log(log_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(LogEntry).where(LogEntry.id == log_id))
+    log = result.scalar_one_or_none()
     if not log:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Log not found"

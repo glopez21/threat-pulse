@@ -1,6 +1,7 @@
 from typing import Dict, Any, List, Optional
 from datetime import datetime
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.models.incident import (
     Incident,
@@ -8,14 +9,13 @@ from app.models.incident import (
     PlaybookExecution,
     TimelineEntry,
     Evidence,
-    ResponseAction,
 )
 
 
 class IncidentService:
     @staticmethod
-    def create_incident(
-        db: Session, incident_data: Dict[str, Any], created_by: int
+    async def create_incident(
+        db: AsyncSession, incident_data: Dict[str, Any], created_by: int
     ) -> Incident:
         incident = Incident(
             title=incident_data["title"],
@@ -29,8 +29,8 @@ class IncidentService:
             status="open",
         )
         db.add(incident)
-        db.commit()
-        db.refresh(incident)
+        await db.commit()
+        await db.refresh(incident)
 
         timeline = TimelineEntry(
             incident_id=incident.id,
@@ -40,15 +40,16 @@ class IncidentService:
             created_by=created_by,
         )
         db.add(timeline)
-        db.commit()
+        await db.commit()
 
         return incident
 
     @staticmethod
-    def update_status(
-        db: Session, incident_id: int, status: str, user_id: int
+    async def update_status(
+        db: AsyncSession, incident_id: int, status: str, user_id: int
     ) -> Optional[Incident]:
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        result = await db.execute(select(Incident).where(Incident.id == incident_id))
+        incident = result.scalar_one_or_none()
         if not incident:
             return None
 
@@ -61,19 +62,20 @@ class IncidentService:
         timeline = TimelineEntry(
             incident_id=incident.id,
             entry_type="status_change",
-            title=f"Status changed: {old_status} → {status}",
+            title=f"Status changed: {old_status} \u2192 {status}",
             created_by=user_id,
         )
         db.add(timeline)
-        db.commit()
-        db.refresh(incident)
+        await db.commit()
+        await db.refresh(incident)
         return incident
 
     @staticmethod
-    def assign_incident(
-        db: Session, incident_id: int, analyst_id: int, assigned_by: int
+    async def assign_incident(
+        db: AsyncSession, incident_id: int, analyst_id: int, assigned_by: int
     ) -> Optional[Incident]:
-        incident = db.query(Incident).filter(Incident.id == incident_id).first()
+        result = await db.execute(select(Incident).where(Incident.id == incident_id))
+        incident = result.scalar_one_or_none()
         if not incident:
             return None
 
@@ -88,8 +90,8 @@ class IncidentService:
             created_by=assigned_by,
         )
         db.add(timeline)
-        db.commit()
-        db.refresh(incident)
+        await db.commit()
+        await db.refresh(incident)
         return incident
 
 
@@ -193,10 +195,11 @@ class PlaybookService:
         ]
 
     @staticmethod
-    def execute_playbook(
-        db: Session, incident_id: int, playbook_id: int, executed_by: int
+    async def execute_playbook(
+        db: AsyncSession, incident_id: int, playbook_id: int, executed_by: int
     ) -> Optional[PlaybookExecution]:
-        playbook = db.query(Playbook).filter(Playbook.id == playbook_id).first()
+        result = await db.execute(select(Playbook).where(Playbook.id == playbook_id))
+        playbook = result.scalar_one_or_none()
         if not playbook:
             return None
 
@@ -217,8 +220,8 @@ class PlaybookService:
             created_by=executed_by,
         )
         db.add(timeline)
-        db.commit()
-        db.refresh(execution)
+        await db.commit()
+        await db.refresh(execution)
 
         results = {"steps_completed": [], "automated_actions": []}
 
@@ -244,15 +247,15 @@ class PlaybookService:
         )
         db.add(timeline)
 
-        db.commit()
-        db.refresh(execution)
+        await db.commit()
+        await db.refresh(execution)
         return execution
 
 
 class EvidenceService:
     @staticmethod
-    def add_evidence(
-        db: Session, incident_id: int, evidence_data: Dict[str, Any], collected_by: int
+    async def add_evidence(
+        db: AsyncSession, incident_id: int, evidence_data: Dict[str, Any], collected_by: int
     ) -> Evidence:
         chain = [
             {
@@ -286,15 +289,16 @@ class EvidenceService:
             created_by=collected_by,
         )
         db.add(timeline)
-        db.commit()
-        db.refresh(evidence)
+        await db.commit()
+        await db.refresh(evidence)
         return evidence
 
     @staticmethod
-    def update_custody(
-        db: Session, evidence_id: int, action: str, user_id: int
+    async def update_custody(
+        db: AsyncSession, evidence_id: int, action: str, user_id: int
     ) -> Optional[Evidence]:
-        evidence = db.query(Evidence).filter(Evidence.id == evidence_id).first()
+        result = await db.execute(select(Evidence).where(Evidence.id == evidence_id))
+        evidence = result.scalar_one_or_none()
         if not evidence:
             return None
 
@@ -308,6 +312,6 @@ class EvidenceService:
         )
         evidence.chain_of_custody = chain
 
-        db.commit()
-        db.refresh(evidence)
+        await db.commit()
+        await db.refresh(evidence)
         return evidence

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import Optional, List
 from datetime import datetime, timedelta
 
@@ -14,7 +15,7 @@ router = APIRouter()
 @router.post(
     "/ingest", response_model=FlowResponse, status_code=status.HTTP_201_CREATED
 )
-async def ingest_flow(flow_data: FlowIngest, db: Session = Depends(get_db)):
+async def ingest_flow(flow_data: FlowIngest, db: AsyncSession = Depends(get_db)):
     duration = None
     if flow_data.start_time and flow_data.end_time:
         duration = int((flow_data.end_time - flow_data.start_time).total_seconds())
@@ -35,8 +36,8 @@ async def ingest_flow(flow_data: FlowIngest, db: Session = Depends(get_db)):
         duration=duration,
     )
     db.add(flow)
-    db.commit()
-    db.refresh(flow)
+    await db.commit()
+    await db.refresh(flow)
     return flow
 
 
@@ -49,27 +50,30 @@ async def get_flows(
     end_time: Optional[datetime] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(NetworkFlow)
+    stmt = select(NetworkFlow)
 
     if source_ip:
-        query = query.filter(NetworkFlow.source_ip == source_ip)
+        stmt = stmt.where(NetworkFlow.source_ip == source_ip)
     if destination_ip:
-        query = query.filter(NetworkFlow.destination_ip == destination_ip)
+        stmt = stmt.where(NetworkFlow.destination_ip == destination_ip)
     if protocol:
-        query = query.filter(NetworkFlow.protocol == protocol)
+        stmt = stmt.where(NetworkFlow.protocol == protocol)
     if start_time:
-        query = query.filter(NetworkFlow.start_time >= start_time)
+        stmt = stmt.where(NetworkFlow.start_time >= start_time)
     if end_time:
-        query = query.filter(NetworkFlow.start_time <= end_time)
+        stmt = stmt.where(NetworkFlow.start_time <= end_time)
 
-    return query.order_by(NetworkFlow.start_time.desc()).offset(skip).limit(limit).all()
+    result = await db.execute(
+        stmt.order_by(NetworkFlow.start_time.desc()).offset(skip).limit(limit)
+    )
+    return result.scalars().all()
 
 
 @router.get("/stats", response_model=TrafficStats)
-async def get_traffic_stats(hours: int = 24, db: Session = Depends(get_db)):
-    stats = TrafficAnalyzer.calculate_stats(db, hours)
+async def get_traffic_stats(hours: int = 24, db: AsyncSession = Depends(get_db)):
+    stats = await TrafficAnalyzer.calculate_stats(db, hours)
 
     now = datetime.utcnow()
     start = now - timedelta(hours=hours)
@@ -85,8 +89,11 @@ async def get_traffic_stats(hours: int = 24, db: Session = Depends(get_db)):
 
 
 @router.get("/{flow_id}", response_model=FlowResponse)
-async def get_flow(flow_id: int, db: Session = Depends(get_db)):
-    flow = db.query(NetworkFlow).filter(NetworkFlow.id == flow_id).first()
+async def get_flow(flow_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(NetworkFlow).where(NetworkFlow.id == flow_id)
+    )
+    flow = result.scalar_one_or_none()
     if not flow:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Flow not found"

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import List, Optional
-from datetime import datetime
 
 from app.core.database import get_db
 from app.schemas.incident import (
@@ -16,25 +16,27 @@ router = APIRouter()
 
 
 @router.get("", response_model=List[PlaybookResponse])
-async def list_playbooks(active_only: bool = False, db: Session = Depends(get_db)):
-    query = db.query(Playbook)
+async def list_playbooks(active_only: bool = False, db: AsyncSession = Depends(get_db)):
+    query = select(Playbook)
     if active_only:
-        query = query.filter(Playbook.is_active == True)
-    return query.all()
+        query = query.where(Playbook.is_active == True)
+    result = await db.execute(query)
+    return result.scalars().all()
 
 
 @router.post("", response_model=PlaybookResponse, status_code=status.HTTP_201_CREATED)
-async def create_playbook(playbook_data: PlaybookCreate, db: Session = Depends(get_db)):
+async def create_playbook(playbook_data: PlaybookCreate, db: AsyncSession = Depends(get_db)):
     playbook = Playbook(**playbook_data.model_dump())
     db.add(playbook)
-    db.commit()
-    db.refresh(playbook)
+    await db.commit()
+    await db.refresh(playbook)
     return playbook
 
 
 @router.get("/{playbook_id}", response_model=PlaybookResponse)
-async def get_playbook(playbook_id: int, db: Session = Depends(get_db)):
-    playbook = db.query(Playbook).filter(Playbook.id == playbook_id).first()
+async def get_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Playbook).where(Playbook.id == playbook_id))
+    playbook = result.scalar_one_or_none()
     if not playbook:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Playbook not found"
@@ -43,19 +45,21 @@ async def get_playbook(playbook_id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/{playbook_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_playbook(playbook_id: int, db: Session = Depends(get_db)):
-    playbook = db.query(Playbook).filter(Playbook.id == playbook_id).first()
+async def delete_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Playbook).where(Playbook.id == playbook_id))
+    playbook = result.scalar_one_or_none()
     if not playbook:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Playbook not found"
         )
-    db.delete(playbook)
-    db.commit()
+    await db.delete(playbook)
+    await db.commit()
 
 
 @router.post("/init-defaults")
-async def initialize_default_playbooks(db: Session = Depends(get_db)):
-    existing = db.query(Playbook).first()
+async def initialize_default_playbooks(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Playbook))
+    existing = result.scalar_one_or_none()
     if existing:
         return {"status": "already_initialized"}
 
@@ -63,7 +67,7 @@ async def initialize_default_playbooks(db: Session = Depends(get_db)):
         playbook = Playbook(**playbook_data)
         db.add(playbook)
 
-    db.commit()
+    await db.commit()
     return {
         "status": "initialized",
         "count": len(PlaybookService.get_default_playbooks()),
@@ -76,21 +80,21 @@ async def list_executions(
     status: Optional[str] = None,
     skip: int = 0,
     limit: int = 50,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    query = db.query(PlaybookExecution)
+    query = select(PlaybookExecution)
 
     if incident_id:
-        query = query.filter(PlaybookExecution.incident_id == incident_id)
+        query = query.where(PlaybookExecution.incident_id == incident_id)
     if status:
-        query = query.filter(PlaybookExecution.status == status)
+        query = query.where(PlaybookExecution.status == status)
 
-    return (
+    result = await db.execute(
         query.order_by(PlaybookExecution.created_at.desc())
         .offset(skip)
         .limit(limit)
-        .all()
     )
+    return result.scalars().all()
 
 
 @router.post(
@@ -101,11 +105,12 @@ async def execute_playbook(
     incident_id: int,
     playbook_id: int,
     executed_by: int = 1,
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    incident = db.query(Playbook).filter(Playbook.id == 0).first()
+    result = await db.execute(select(Playbook).where(Playbook.id == 0))
+    incident = result.scalar_one_or_none()  # dead code — kept as-is during conversion
 
-    execution = PlaybookService.execute_playbook(
+    execution = await PlaybookService.execute_playbook(
         db, incident_id, playbook_id, executed_by
     )
     if not execution:

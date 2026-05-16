@@ -521,3 +521,163 @@ export interface EDRThreat {
   status: 'detected' | 'quarantined' | 'cleared'
   detected_at: string
 }
+
+export interface CorrelationAlert {
+  id: number
+  rule_name: string
+  severity: 'critical' | 'high' | 'medium' | 'low'
+  message: string
+  attack_phase?: string
+  kill_chain_stage?: string
+  risk_score: number
+  confidence: number
+  matched_events: Record<string, unknown>[]
+  status: 'open' | 'acknowledged' | 'resolved'
+  metadata: Record<string, unknown>
+  created_at: string
+  updated_at?: string
+}
+
+export interface CorrelationAlertStats {
+  total: number
+  open: number
+  acknowledged: number
+  resolved: number
+  by_severity: Record<string, number>
+  by_rule: Record<string, number>
+  top_attack_phases: { phase: string; count: number }[]
+}
+
+export interface GeoEnrichment {
+  country?: string
+  city?: string
+  latitude?: number
+  longitude?: number
+  continent?: string
+  timezone?: string
+}
+
+/**
+ * Alert Severity Level
+ */
+export type AlertSeverity = 'info' | 'low' | 'medium' | 'high' | 'critical'
+
+/**
+ * Notification Channel Type
+ */
+export type ChannelType = 'email' | 'slack' | 'discord' | 'telegram' | 'pagerduty'
+
+/**
+ * Notification Status
+ */
+export type NotificationStatus = 'pending' | 'sent' | 'failed' | 'rate_limited'
+
+/**
+ * Alert Record
+ * 
+ * Represents an alert that has been sent through the alerting system.
+ */
+export interface AlertRecord {
+  id: number
+  title: string
+  message: string
+  severity: AlertSeverity
+  source: string
+  source_ip?: string
+  user?: string
+  metadata: Record<string, unknown>
+  created_at: string
+}
+
+/**
+ * Channel Configuration
+ * 
+ * Configuration for a notification channel (email, slack, etc.)
+ */
+export interface ChannelConfig {
+  id: number
+  name: string
+  channel_type: ChannelType
+  enabled: boolean
+  severity_min: AlertSeverity
+  config: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+/**
+ * Notification Log
+ * 
+ * Record of a notification attempt.
+ */
+export interface NotificationLog {
+  id: number
+  alert_id: string
+  channel_type: ChannelType
+  status: NotificationStatus
+  error_message?: string
+  channel_config_id?: number
+  sent_at: string
+}
+
+/**
+ * Notification Statistics
+ */
+export interface NotificationStats {
+  period_hours: number
+  total_notifications: number
+  sent: number
+  failed: number
+  rate_limited: number
+  success_rate: number
+  by_channel: Record<string, number>
+  by_status: Record<string, number>
+}
+
+/**
+ * Available Channel Type
+ * 
+ * Information about a channel type for the UI.
+ */
+export interface AvailableChannelType {
+  type: ChannelType
+  name: string
+  description: string
+  config_fields: string[]
+}
+
+/**
+ * Alert Create Request
+ */
+export interface AlertCreateRequest {
+  title: string
+  message: string
+  severity: AlertSeverity
+  source?: string
+  source_ip?: string
+  user?: string
+  metadata?: Record<string, unknown>
+  channels?: ChannelType[]
+  incident_id?: number
+}
+
+/**
+ * Channel Create Request
+ */
+export interface ChannelCreateRequest {
+  name: string
+  channel_type: ChannelType
+  enabled?: boolean
+  severity_min?: AlertSeverity
+  config: Record<string, unknown>
+}
+
+/**
+ * Channel Update Request
+ */
+export interface ChannelUpdateRequest {
+  name?: string
+  enabled?: boolean
+  severity_min?: AlertSeverity
+  config?: Record<string, unknown>
+}

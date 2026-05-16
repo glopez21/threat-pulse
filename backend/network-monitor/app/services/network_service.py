@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from collections import defaultdict
 
 from app.models.network import (
@@ -32,10 +33,13 @@ class TrafficAnalyzer:
         return analysis
 
     @staticmethod
-    def calculate_stats(db: Session, hours: int = 24) -> Dict[str, Any]:
+    async def calculate_stats(db: AsyncSession, hours: int = 24) -> Dict[str, Any]:
         start_time = datetime.utcnow() - timedelta(hours=hours)
 
-        flows = db.query(NetworkFlow).filter(NetworkFlow.start_time >= start_time).all()
+        result = await db.execute(
+            select(NetworkFlow).where(NetworkFlow.start_time >= start_time)
+        )
+        flows = result.scalars().all()
 
         total_bytes = sum(f.bytes_in + f.bytes_out for f in flows)
         total_packets = sum(f.packets_in + f.packets_out for f in flows)
@@ -71,19 +75,18 @@ class TrafficAnalyzer:
 
 class IntrusionDetector:
     @staticmethod
-    def detect_port_scan(
-        db: Session, source_ip: str, target_ips: List[str], ports: List[int]
+    async def detect_port_scan(
+        db: AsyncSession, source_ip: str, target_ips: List[str], ports: List[int]
     ) -> Optional[PortScanDetection]:
         recent_time = datetime.utcnow() - timedelta(minutes=5)
 
-        existing = (
-            db.query(PortScanDetection)
-            .filter(
+        result = await db.execute(
+            select(PortScanDetection).where(
                 PortScanDetection.source_ip == source_ip,
                 PortScanDetection.created_at >= recent_time,
             )
-            .first()
         )
+        existing = result.scalar_one_or_none()
 
         if existing:
             return None
@@ -102,21 +105,20 @@ class IntrusionDetector:
                 time_window=300,
             )
             db.add(detection)
-            db.commit()
+            await db.commit()
             return detection
 
         return None
 
     @staticmethod
-    def check_signatures(
-        db: Session, flow_data: Dict[str, Any]
+    async def check_signatures(
+        db: AsyncSession, flow_data: Dict[str, Any]
     ) -> List[IntrusionAlert]:
         alerts = []
-        signatures = (
-            db.query(DetectionSignature)
-            .filter(DetectionSignature.is_enabled == True)
-            .all()
+        result = await db.execute(
+            select(DetectionSignature).where(DetectionSignature.is_enabled == True)
         )
+        signatures = result.scalars().all()
 
         for sig in signatures:
             matched = False

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 from datetime import datetime, timedelta
 
 from app.core.database import get_db
@@ -11,28 +12,42 @@ router = APIRouter()
 
 
 @router.get("/summary", response_model=NetworkDashboard)
-async def get_dashboard_summary(db: Session = Depends(get_db)):
+async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     now = datetime.utcnow()
     last_24h = now - timedelta(hours=24)
 
-    flows_24h = db.query(NetworkFlow).filter(NetworkFlow.start_time >= last_24h).count()
-    alerts_24h = (
-        db.query(IntrusionAlert).filter(IntrusionAlert.created_at >= last_24h).count()
+    result = await db.execute(
+        select(func.count()).select_from(NetworkFlow)
+        .where(NetworkFlow.start_time >= last_24h)
     )
-    critical_alerts = (
-        db.query(IntrusionAlert)
-        .filter(IntrusionAlert.severity == "critical", IntrusionAlert.status == "open")
-        .count()
-    )
-    port_scans = (
-        db.query(PortScanDetection)
-        .filter(PortScanDetection.created_at >= last_24h)
-        .count()
-    )
+    flows_24h = result.scalar()
 
-    alerts = (
-        db.query(IntrusionAlert).filter(IntrusionAlert.created_at >= last_24h).all()
+    result = await db.execute(
+        select(func.count()).select_from(IntrusionAlert)
+        .where(IntrusionAlert.created_at >= last_24h)
     )
+    alerts_24h = result.scalar()
+
+    result = await db.execute(
+        select(func.count()).select_from(IntrusionAlert)
+        .where(
+            IntrusionAlert.severity == "critical",
+            IntrusionAlert.status == "open",
+        )
+    )
+    critical_alerts = result.scalar()
+
+    result = await db.execute(
+        select(func.count()).select_from(PortScanDetection)
+        .where(PortScanDetection.created_at >= last_24h)
+    )
+    port_scans = result.scalar()
+
+    result = await db.execute(
+        select(IntrusionAlert).where(IntrusionAlert.created_at >= last_24h)
+    )
+    alerts = result.scalars().all()
+
     attack_sources = defaultdict(int)
     protocol_dist = defaultdict(int)
 
@@ -40,7 +55,10 @@ async def get_dashboard_summary(db: Session = Depends(get_db)):
         if alert.source_ip:
             attack_sources[alert.source_ip] += 1
 
-    flows = db.query(NetworkFlow).filter(NetworkFlow.start_time >= last_24h).all()
+    result = await db.execute(
+        select(NetworkFlow).where(NetworkFlow.start_time >= last_24h)
+    )
+    flows = result.scalars().all()
     for flow in flows:
         protocol_dist[flow.protocol] += 1
 

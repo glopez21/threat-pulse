@@ -125,9 +125,19 @@ This project is licensed under the MIT License — see the [LICENSE](https://git
 
 ---
 
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and architecture |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development history and current status |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Future plans and priorities |
+| [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) | New module implementation specs |
+| [docs/API.md](docs/API.md) | API endpoint reference |
+| [docs/FEATURES.md](docs/FEATURES.md) | AI/ML feature documentation |
+
 ## Links
 
 - **Repository**: [https://github.com/glopez21/threat-pulse](https://github.com/glopez21/threat-pulse)
 - **Issues**: [https://github.com/glopez21/threat-pulse/issues](https://github.com/glopez21/threat-pulse/issues)
 - **Changelog**: [CHANGELOG.md](https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md)
-- **Documentation**: [docs/](https://github.com/glopez21/threat-pulse/tree/main/docs)

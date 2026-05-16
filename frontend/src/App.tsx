@@ -9,6 +9,7 @@ import SIEM from './pages/SIEM'
 import NetworkMonitor from './pages/NetworkMonitor'
 import Vulnerabilities from './pages/Vulnerabilities'
 import ThreatIntel from './pages/ThreatIntel'
+import Alerts from './pages/Alerts'
 import Playbooks from './pages/Playbooks'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
@@ -16,6 +17,10 @@ import SystemStatus from './pages/SystemStatus'
 import ActivityLog from './pages/ActivityLog'
 import Containers from './pages/Containers'
 import UserManagement from './pages/UserManagement'
+import Automation from './pages/Automation'
+import Hunting from './pages/Hunting'
+import Forensics from './pages/Forensics'
+import NewsIntel from './pages/NewsIntel'
 
 function App() {
   return (
@@ -38,6 +43,8 @@ function App() {
           <Route path="/network" element={<NetworkMonitor />} />
           <Route path="/vulnerabilities" element={<Vulnerabilities />} />
           <Route path="/threat-intel" element={<ThreatIntel />} />
+          <Route path="/alerts" element={<Alerts />} />
+          <Route path="/automation" element={<Automation />} />
           <Route path="/playbooks" element={<Playbooks />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/system-status" element={<SystemStatus />} />
@@ -46,6 +53,9 @@ function App() {
           <Route path="/users" element={<UserManagement />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/hunting" element={<Hunting />} />
+          <Route path="/forensics" element={<Forensics />} />
+          <Route path="/news" element={<NewsIntel />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

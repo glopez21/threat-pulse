@@ -10,3 +10,4 @@ requests
 rich
 python-dotenv
 redis
+PyYAML

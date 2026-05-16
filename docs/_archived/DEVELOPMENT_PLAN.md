@@ -27,6 +27,8 @@ Transform ThreatPulse into the definitive unified SOC platform—a single pane o
 | Custom detection rules | In Progress |
 | Advanced automation | In Progress |
 | More threat feeds | In Progress |
+| Correlation Engine | In Progress |
+| Data Enrichment Service | In Progress |
 
 ---
 
@@ -62,6 +64,15 @@ Transform ThreatPulse into the definitive unified SOC platform—a single pane o
 - [ ] Error handling improvements
 - [ ] Health checks for all services
 - [ ] Backup/restore functionality
+
+#### 1.5 Modularization (New)
+- [x] Correlation Engine service (from complete_SIEM)
+- [x] Data Enrichment service (GeoIP, DNS, threat intel)
+- [ ] Alerting service (multi-channel: Telegram, Discord, PagerDuty, Slack, Email)
+- [ ] Log collection agents (Windows, Linux)
+- [ ] Threat hunting service (Sigma, YARA, MITRE mapping)
+- [ ] Evidence collection & forensics
+- [ ] News/threat intelligence pipeline
 
 ---
 
@@ -392,6 +403,11 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 | 2026-04-14 | SIEM events from API | ✅ | Replaced hardcoded array with /siem/events endpoint |
 | 2026-04-14 | Auth & routing fixes | ✅ | Traefik config, Pydantic ordering, 401 interceptor, auth guard hydration |
 | 2026-04-14 | TypeScript build fixes | ✅ | React imports, unused imports, barrel file |
+| 2026-04-16 | Correlation Engine service | ✅ | New FastAPI microservice with 10 correlation rules, threshold/sequence/aggregation types, MITRE ATT&CK mapping |
+| 2026-04-16 | Enrichment Service | ✅ | New FastAPI microservice with GeoIP (MaxMind + IPInfo fallback), reverse DNS, threat intel checks |
+| 2026-04-16 | Docker-compose integration | ✅ | Both services added with Traefik routing (/api/correlation, /api/enrichment) |
+| 2026-04-16 | Redis pub/sub bridge | ✅ | siem-app now publishes events to correlation-service via Redis channel |
+| 2026-04-16 | Frontend correlation tab | ✅ | New "Correlation" tab in SIEM page showing correlation alerts |
 
 ---
 
@@ -453,8 +469,21 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 - `frontend/src/pages/Landing.tsx` - Auto-redirect when authenticated
 - `backend/auth-service/app/main.py` - Moved Pydantic schemas before function definitions
 - `docker-compose.yml` - Removed auth strip-prefix, fixed JWT_EXPIRATION → JWT_EXPIRATION_HOURS
+- `backend/correlation-service/` - NEW: Full FastAPI microservice (main.py, config.py, database.py, models/correlation.py, schemas/correlation.py, services/correlation_engine.py, api/v1/*)
+- `backend/enrichment-service/` - NEW: Full FastAPI microservice (main.py, config.py, database.py, services/enrichment.py, api/v1/enrich.py, schemas/enrichment.py)
+- `backend/correlation-service/Dockerfile` - Docker build configuration
+- `backend/enrichment-service/Dockerfile` - Docker build configuration
+- `backend/correlation-service/requirements.txt` - Python dependencies
+- `backend/enrichment-service/requirements.txt` - Python dependencies
+- `backend/siem-app/app/core/config.py` - Added CORRELATION_CHANNEL config
+- `backend/siem-app/app/services/security_service.py` - Added Redis publish to correlation channel
+- `docker-compose.yml` - Added correlation-service and enrichment-service with Traefik routing, frontend env vars
+- `frontend/src/vite-env.d.ts` - Added VITE_CORRELATION_URL, VITE_ENRICHMENT_URL
+- `frontend/src/lib/api.ts` - Added correlationApi and enrichmentApi clients
+- `frontend/src/types/api.ts` - Added CorrelationAlert, CorrelationAlertStats, GeoEnrichment types
+- `frontend/src/pages/SIEM.tsx` - Added "Correlation" tab with alerts table
 
 ---
 
-*Last Updated: April 14, 2026 (Late session)*
+*Last Updated: April 16, 2026*
 *Review Quarterly*

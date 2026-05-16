@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -45,6 +45,25 @@ class LogEntryResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class LogBatchRequest(BaseModel):
+    logs: List[LogEntryCreate]
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "logs": [
+                    {
+                        "timestamp": "2026-04-21T10:00:00Z",
+                        "level": "warning",
+                        "source": "arclight",
+                        "message": "Example log entry",
+                        "category": "alert",
+                    }
+                ]
+            }
+        }
 
 
 class LogStats(BaseModel):

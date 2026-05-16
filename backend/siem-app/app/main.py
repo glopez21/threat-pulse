@@ -2,14 +2,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import Base, engine
+from app.core.database import init_db, close_db
 from app.api.v1 import logs, alerts, rules, dashboard
+from app.api.v1 import webhooks
+from app.services.rule_catalog import ensure_seed_rules
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    await init_db()
+    ensure_seed_rules()
     yield
+    await close_db()
 
 
 app = FastAPI(
@@ -28,6 +32,7 @@ app.add_middleware(
 )
 
 app.include_router(logs.router, prefix="/api/v1/logs", tags=["logs"])
+app.include_router(webhooks.router, prefix="/api/v1/webhooks", tags=["webhooks"])
 app.include_router(alerts.router, prefix="/api/v1/alerts", tags=["alerts"])
 app.include_router(rules.router, prefix="/api/v1/rules", tags=["rules"])
 app.include_router(dashboard.router, prefix="/api/v1/dashboard", tags=["dashboard"])
