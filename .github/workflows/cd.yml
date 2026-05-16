@@ -1,0 +1,207 @@
+# ---------------------------------------------------------------------------
+# CD Pipeline — deploys ThreatPulse to staging & production
+# ---------------------------------------------------------------------------
+# Runs ONLY after CI passes on main (branch protection should enforce this).
+#
+# Flow:
+#   1. Build every Docker image and push to GitHub Container Registry (ghcr.io)
+#   2. Deploy to staging server (SSH + docker compose pull && up)
+#   3. Run smoke tests against staging
+#   4. Wait for manual approval
+#   5. Deploy to production
+#
+# Prerequisites (set these in your repo → Settings → Secrets and variables → Actions):
+#   - DOCKER_USERNAME / DOCKER_PASSWORD   (Docker Hub — optional, fallback is GHCR)
+#   - STAGING_SSH_KEY / STAGING_HOST / STAGING_USER
+#   - PRODUCTION_SSH_KEY / PRODUCTION_HOST / PRODUCTION_USER
+#   - DEPLOY_ENV_FILE  (entire .env file contents as a secret)
+# ---------------------------------------------------------------------------
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false      # don't cancel a deployment in progress
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  # ===================================================================
+  # JOB 1: Build + push all images to GHCR
+  # ===================================================================
+  push:
+    name: Push images to registry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write            # needed to push to ghcr.io
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: auth-service
+            context: ./backend/auth-service
+          - name: incident-response
+            context: ./backend/incident-response
+          - name: siem-app
+            context: ./backend/siem-app
+          - name: vuln-scanner
+            context: ./backend/vuln-scanner
+          - name: security-orchestrator
+            context: ./backend/security-orchestrator
+          - name: correlation-service
+            context: ./backend/correlation-service
+          - name: enrichment-service
+            context: ./backend/enrichment-service
+          - name: alerting-service
+            context: ./backend/alerting-service
+          - name: container-monitor
+            context: ./backend/container-monitor
+          - name: hunting-service
+            context: ./backend/hunting-service
+          - name: forensics-service
+            context: ./backend/forensics-service
+          - name: playbook-builder
+            context: ./backend/playbook-builder
+          - name: news-intel-service
+            context: ./backend/news-intel-service
+          - name: network-monitor
+            context: ./backend/network-monitor
+          - name: threat-intel
+            context: ./threat-intel
+          - name: frontend
+            context: ./frontend
+          - name: simulator
+            context: ./simulator
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.name }}:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===================================================================
+  # JOB 2: Deploy to staging
+  # ===================================================================
+  deploy-staging:
+    name: Deploy to staging
+    runs-on: ubuntu-latest
+    needs: [push]
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare deploy env
+        run: |
+          # Inject secrets into .env file for docker compose
+          echo "${{ secrets.DEPLOY_ENV_FILE }}" > .env.prod
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.1.0
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/threatpulse
+
+            # Pull the new images
+            docker compose -f docker-compose.yml pull
+
+            # Start services (excluding simulator which is profile-gated)
+            docker compose -f docker-compose.yml up -d --no-deps --remove-orphans
+
+            # Clean up old dangling images
+            docker image prune -f
+
+  # ===================================================================
+  # JOB 3: Smoke test staging
+  # ===================================================================
+  smoke-test:
+    name: Smoke tests
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for services
+        run: sleep 30
+
+      - name: Check auth service
+        run: |
+          curl -sf --retry 10 --retry-delay 5 \
+            https://${{ secrets.STAGING_HOST }}/api/auth/health \
+            || { echo "Auth healthcheck failed"; exit 1; }
+
+      - name: Check frontend
+        run: |
+          curl -sf --retry 5 --retry-delay 5 \
+            https://${{ secrets.STAGING_HOST }}/ \
+            || { echo "Frontend check failed"; exit 1; }
+
+      - name: Check SIEM
+        run: |
+          curl -sf --retry 5 --retry-delay 5 \
+            https://${{ secrets.STAGING_HOST }}/api/siem/health \
+            || { echo "SIEM healthcheck failed"; exit 1; }
+
+  # ===================================================================
+  # JOB 4: Production deploy (manual approval required)
+  # ===================================================================
+  deploy-production:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    needs: [smoke-test]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare deploy env
+        run: |
+          echo "${{ secrets.DEPLOY_ENV_FILE }}" > .env.prod
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.1.0
+        with:
+          host: ${{ secrets.PRODUCTION_HOST }}
+          username: ${{ secrets.PRODUCTION_USER }}
+          key: ${{ secrets.PRODUCTION_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/threatpulse
+
+            # Pull latest images
+            docker compose -f docker-compose.yml pull
+
+            # Graceful rolling restart
+            docker compose -f docker-compose.yml up -d --no-deps --remove-orphans
+
+            # Cleanup
+            docker image prune -f
+
+      - name: Notify success
+        run: |
+          echo "Deployment complete: ${{ github.server_url }}/${{ github.repository }}"

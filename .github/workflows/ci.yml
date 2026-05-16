@@ -1,0 +1,197 @@
+# ---------------------------------------------------------------------------
+# CI Pipeline — runs on every push (any branch) and every pull request to main
+# ---------------------------------------------------------------------------
+# Jobs run in parallel where possible.  Each job is independent so a failure
+# in lint doesn't block tests, and a test failure doesn't block builds.
+#
+# If you're new to CI/CD, think of each "job" below as an automated checklist
+# item that GitHub runs on a fresh Ubuntu machine every time code changes.
+# ---------------------------------------------------------------------------
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+# Cancel any previous run on the same branch if a newer commit arrives
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+
+jobs:
+  # ===================================================================
+  # JOB 1: Python lint (ruff) + formatting (black)
+  # ===================================================================
+  lint-backend:
+    name: Lint Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install linting tools
+        run: pip install ruff black
+
+      - name: Ruff
+        run: ruff check backend/ threat-intel/ agents/threatpulse-agent/ simulator/ tests/ main.py
+
+      - name: Black
+        run: black --check --diff backend/ threat-intel/ agents/threatpulse-agent/ simulator/ tests/ main.py
+
+  # ===================================================================
+  # JOB 2: Frontend lint (ESLint) + TypeScript check (tsc)
+  # ===================================================================
+  lint-frontend:
+    name: Lint Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: ESLint
+        run: npm run lint
+        working-directory: frontend
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+        working-directory: frontend
+
+  # ===================================================================
+  # JOB 3: Run all Python tests
+  # ===================================================================
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test runner
+        run: pip install uv pytest pytest-asyncio httpx pytest-cov
+
+      - name: Install all service dependencies
+        run: |
+          for req in backend/*/requirements.txt threat-intel/requirements.txt \
+                      agents/threatpulse-agent/requirements.txt simulator/requirements.txt; do
+            [ -f "$req" ] && uv pip install --system -r "$req"
+          done
+
+      - name: Run tests
+        run: |
+          pytest tests/ backend/*/tests/ -v --tb=short --cov=. --cov-report=term-missing
+
+  # ===================================================================
+  # JOB 4: Build every Docker image (matrix = one job per service)
+  # ===================================================================
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false      # don't cancel other builds if one fails
+      matrix:
+        include:
+          - name: auth-service
+            context: ./backend/auth-service
+          - name: incident-response
+            context: ./backend/incident-response
+          - name: siem-app
+            context: ./backend/siem-app
+          - name: vuln-scanner
+            context: ./backend/vuln-scanner
+          - name: security-orchestrator
+            context: ./backend/security-orchestrator
+          - name: correlation-service
+            context: ./backend/correlation-service
+          - name: enrichment-service
+            context: ./backend/enrichment-service
+          - name: alerting-service
+            context: ./backend/alerting-service
+          - name: container-monitor
+            context: ./backend/container-monitor
+          - name: hunting-service
+            context: ./backend/hunting-service
+          - name: forensics-service
+            context: ./backend/forensics-service
+          - name: playbook-builder
+            context: ./backend/playbook-builder
+          - name: news-intel-service
+            context: ./backend/news-intel-service
+          - name: network-monitor
+            context: ./backend/network-monitor
+          - name: threat-intel
+            context: ./threat-intel
+          - name: frontend
+            context: ./frontend
+          - name: simulator
+            context: ./simulator
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Build and tag so we can inspect later if needed
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: false
+          tags: threatpulse/${{ matrix.name }}:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===================================================================
+  # JOB 5: Security audit (optional — won't fail the pipeline by default)
+  # ===================================================================
+  audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install audit tools
+        run: pip install pip-audit
+
+      - name: pip-audit (all service requirements)
+        run: |
+          for req in backend/*/requirements.txt threat-intel/requirements.txt \
+                      agents/threatpulse-agent/requirements.txt; do
+            [ -f "$req" ] && echo "=== $req ===" && pip-audit -r "$req" --desc on
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm audit
+        run: npm audit --audit-level=high
+        working-directory: frontend
+        continue-on-error: true
