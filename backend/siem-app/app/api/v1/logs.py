@@ -19,6 +19,7 @@ from app.schemas.siem import (
 )
 from app.models.security import LogEntry
 from app.services.security_service import LogProcessor, ThreatDetector
+from app.services.ueba_forwarder import forward_to_ueba
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,15 +41,26 @@ async def _get_redis() -> redis.Redis:
     return _redis_pool
 
 
+SEVERITY_MAP = {
+    "critical": "critical", "crit": "critical",
+    "error": "high", "err": "high",
+    "warning": "medium", "warn": "medium",
+    "info": "low", "informational": "low",
+    "debug": "info", "trace": "info",
+}
+
+
 async def _publish_siem_event(log: LogEntry) -> None:
     r = await _get_redis()
     if r is None:
         return
     try:
+        severity = SEVERITY_MAP.get((log.level or "").lower(), "info")
         event = {
             "id": log.id,
             "timestamp": log.timestamp.isoformat() if log.timestamp else None,
             "level": log.level,
+            "severity": severity,
             "source": log.source_name,
             "message": log.message,
             "ip_address": log.ip_address,
@@ -89,6 +101,7 @@ async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogE
     await db.commit()
 
     asyncio.ensure_future(_publish_siem_event(log))
+    asyncio.ensure_future(forward_to_ueba(log))
 
     return log
 

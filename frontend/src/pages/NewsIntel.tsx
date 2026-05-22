@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FiGlobe, FiShield, FiAlertTriangle, FiExternalLink, FiClock, FiTag } from 'react-icons/fi'
 import axios from 'axios'

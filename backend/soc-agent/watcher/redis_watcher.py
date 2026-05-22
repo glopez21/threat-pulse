@@ -52,7 +52,7 @@ class AlertWatcher:
                 except json.JSONDecodeError:
                     logger.warning(f"Invalid JSON in Redis message: {message['data']}")
                     continue
-                severity = data.get("severity", "info").lower()
+                severity = (data.get("severity") or data.get("level") or "info").lower()
                 if SEVERITY_ORDER.get(severity, 0) < SEVERITY_ORDER["medium"]:
                     continue
                 alert_id = data.get("alert_id") or data.get("id", "unknown")

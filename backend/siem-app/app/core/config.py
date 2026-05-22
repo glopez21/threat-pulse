@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     LOG_RETENTION_DAYS: int = 90
     CORRELATION_CHANNEL: str = "siem:events"
     WEBHOOK_SECRET: str = ""
+    UEBA_SERVICE_URL: str = "http://ueba-service:8000"
 
     class Config:
         env_file = ".env"

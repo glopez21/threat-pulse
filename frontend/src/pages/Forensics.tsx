@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { FiFolder, FiShield, FiClock, FiCheckCircle, FiAlertCircle, FiSearch, FiDownload } from 'react-icons/fi'
+import { FiFolder, FiShield, FiClock, FiCheckCircle, FiAlertCircle, FiSearch, FiDownload, FiPlay } from 'react-icons/fi'
 import axios from 'axios'
 
 const FORENSICS_BASE = import.meta.env.VITE_FORENSICS_URL || '/api/forensics'
@@ -29,11 +29,6 @@ export default function Forensics() {
   const { data: checklists } = useQuery({
     queryKey: ['checklists'],
     queryFn: () => api.get('/api/v1/checklists').then(r => r.data),
-  })
-
-  const { data: evidenceTypes } = useQuery({
-    queryKey: ['evidence-types'],
-    queryFn: () => api.get('/api/v1/evidence/types/list').then(r => r.data),
   })
 
   const executeCollection = useMutation({

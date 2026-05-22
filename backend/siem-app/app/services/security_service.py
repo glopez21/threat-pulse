@@ -194,15 +194,26 @@ def _get_redis_client() -> redis.Redis:
     return redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
+_SEVERITY_MAP = {
+    "critical": "critical", "crit": "critical",
+    "error": "high", "err": "high",
+    "warning": "medium", "warn": "medium",
+    "info": "low", "informational": "low",
+    "debug": "info", "trace": "info",
+}
+
+
 def _publish_to_correlation(log: LogEntry):
     try:
         r = _get_redis_client()
+        severity = _SEVERITY_MAP.get((log.level or "").lower(), "info")
         event_data = {
             "timestamp": log.timestamp.isoformat()
             if log.timestamp
             else datetime.utcnow().isoformat(),
             "source": log.source_name,
             "level": log.level,
+            "severity": severity,
             "message": log.message,
             "source_ip": log.ip_address,
             "user": log.user,

@@ -18,11 +18,10 @@ router = APIRouter()
 def _verify_signature(body: bytes, signature: str) -> bool:
     secret = settings.WEBHOOK_SECRET
     if not secret:
-        # No secret configured – accept all
         return True
-    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     if not signature:
         return False
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
 
 

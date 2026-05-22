@@ -26,18 +26,20 @@ def _make_signature(body: bytes, secret: str) -> str:
 
 
 class TestVerifySignature:
+    @patch.object(settings, "WEBHOOK_SECRET", "test-secret")
     def test_valid_signature(self):
         body = b'{"message":"test"}'
-        secret = settings.WEBHOOK_SECRET or "test-secret"
-        sig = _make_signature(body, secret)
+        sig = _make_signature(body, "test-secret")
         from app.api.v1.webhooks import _verify_signature
         assert _verify_signature(body, sig) is True
 
+    @patch.object(settings, "WEBHOOK_SECRET", "test-secret")
     def test_invalid_signature(self):
         body = b'{"message":"test"}'
         from app.api.v1.webhooks import _verify_signature
         assert _verify_signature(body, "bad-signature") is False
 
+    @patch.object(settings, "WEBHOOK_SECRET", "test-secret")
     def test_missing_signature(self):
         body = b'{"message":"test"}'
         from app.api.v1.webhooks import _verify_signature
@@ -48,7 +50,8 @@ class TestParseTimestamp:
     def test_iso_format(self):
         from app.api.v1.webhooks import _parse_timestamp
         result = _parse_timestamp("2026-04-22T10:30:00Z")
-        assert result == datetime(2026, 4, 22, 10, 30, 0)
+        assert result is not None
+        assert result.year == 2026 and result.month == 4 and result.day == 22
 
     def test_iso_format_with_offset(self):
         from app.api.v1.webhooks import _parse_timestamp

@@ -3,6 +3,20 @@ from typing import Any
 
 from pydantic import BaseModel
 
+NODE_LABELS = [
+    "Node", "Asset", "Host", "IP", "SourceIP", "DestIP",
+    "User", "Process", "Event", "Threat",
+    "Vulnerability", "Alert",
+    "ThreatGroup", "Malware", "CVE", "Indicator", "Technique", "Sector",
+]
+
+EDGE_TYPES = [
+    "FROM_SOURCE", "CONNECTS_TO", "ASSOCIATED_WITH", "LOGGED_INTO",
+    "RUNS", "TRIGGERED_THREAT",
+    "COMMUNICATES", "HAS_VULN", "LOGGED_IN", "TRIGGERED",
+    "USES", "DEVELOPS", "TARGETS", "HAS_INDICATOR", "COMMUNICATES_WITH",
+]
+
 
 class GraphNode(BaseModel):
     id: str
