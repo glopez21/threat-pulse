@@ -1,9 +1,11 @@
+
+import os
+import sys
+from typing import Any
+
+import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
-import numpy as np
-import sys
-import os
 
 sys.path.insert(
     0,
@@ -11,11 +13,18 @@ sys.path.insert(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ),
 )
+from app.services.ml_pipeline import (
+    delete_model,
+    list_saved_models,
+    load_model,
+    ml_pipeline,
+    save_model,
+)
 from models.anomaly_detector import AnomalyDetector
 
 router = APIRouter()
 
-detector_instance: Optional[AnomalyDetector] = None
+detector_instance: AnomalyDetector | None = None
 
 
 def get_detector():
@@ -53,12 +62,19 @@ class UserActivitySample(BaseModel):
 
 class TrainRequest(BaseModel):
     data_type: str
-    samples: List[Dict[str, Any]]
+    samples: list[dict[str, Any]]
 
 
 class AnomalyRequest(BaseModel):
     data_type: str
-    sample: Dict[str, Any]
+    sample: dict[str, Any]
+
+
+class AutoTrainRequest(BaseModel):
+    data_type: str = "network"
+    hours: int = 24
+    contamination: float = 0.1
+    save: bool = True
 
 
 @router.post("/train")
@@ -85,6 +101,45 @@ async def train_baseline(request: TrainRequest):
             "data_type": request.data_type,
             "samples_trained": stats.get("samples_trained", len(request.samples)),
             "features_used": stats.get("features_used", []),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/auto-train")
+async def auto_train(request: AutoTrainRequest):
+    detector = get_detector()
+    detector.contamination = request.contamination
+    df = ml_pipeline.get_training_data(request.data_type, hours=request.hours)
+
+    if df.empty or len(df) < 10:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Not enough data collected ({len(df)} samples). Need at least 10.",
+        )
+
+    try:
+        if request.data_type == "network":
+            stats = detector.train_network_baseline(df)
+        elif request.data_type == "user":
+            stats = detector.train_user_baseline(df)
+        elif request.data_type == "process":
+            stats = detector.train_process_baseline(df)
+        else:
+            raise HTTPException(
+                status_code=400, detail=f"Unknown data type: {request.data_type}"
+            )
+
+        saved_path = None
+        if request.save:
+            saved_path = save_model(detector)
+
+        return {
+            "status": "trained",
+            "data_type": request.data_type,
+            "samples_trained": stats.get("samples_trained", len(df)),
+            "features_used": stats.get("features_used", []),
+            "saved_to": saved_path,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -185,6 +240,49 @@ async def get_detector_status():
         "models_loaded": list(detector.models.keys()),
         "baselines_trained": list(detector.baselines.keys()),
         "available_models": ["network", "user", "process"],
+        "collected_events": ml_pipeline.get_collected_count(),
+        "saved_models": len(list_saved_models()),
+    }
+
+
+@router.post("/save")
+async def save_current_model(name: str = "anomaly_detector"):
+    detector = get_detector()
+    if not detector.models:
+        raise HTTPException(status_code=400, detail="No models trained to save")
+    path = save_model(detector, name)
+    return {"status": "saved", "path": path}
+
+
+@router.post("/load")
+async def load_saved_model(name: str = "anomaly_detector"):
+    detector = get_detector()
+    if load_model(detector, name):
+        return {
+            "status": "loaded",
+            "models": list(detector.models.keys()),
+        }
+    raise HTTPException(status_code=404, detail=f"No saved model '{name}' found")
+
+
+@router.get("/models")
+async def list_models():
+    return {"models": list_saved_models()}
+
+
+@router.delete("/models/{name}")
+async def remove_model(name: str):
+    if delete_model(name):
+        return {"status": "deleted", "name": name}
+    raise HTTPException(status_code=404, detail=f"Model '{name}' not found")
+
+
+@router.get("/collected-data")
+async def get_collected_data_info():
+    return {
+        "count": ml_pipeline.get_collected_count(),
+        "stats": ml_pipeline.get_collected_stats(),
+        "pipeline_running": ml_pipeline._running,
     }
 
 

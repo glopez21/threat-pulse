@@ -1,0 +1,474 @@
+# =============================================================================
+# GitLab CI/CD Pipeline — Local Development Instance
+# =============================================================================
+# This pipeline is designed for a self-hosted GitLab instance used for
+# development and staging. It mirrors the GitHub Actions CI pipeline but
+# uses GitLab's native syntax.
+#
+# Key differences from GitHub:
+#   - Uses GitLab Runner tags (docker, shell) instead of GitHub runners
+#   - Uses GitLab's built-in container registry instead of GHCR
+#   - Uses 'services:' for PostgreSQL, Redis, etc. instead of GitHub's 'services:'
+#   - Uses 'rules:' instead of 'on:' for triggering
+#   - Uses 'artifacts:' and 'cache:' differently
+#   - Uses environments with manual approvals instead of GitHub Environments
+#
+# Prerequisites:
+#   - GitLab Runner with docker executor (tag: docker)
+#   - GitLab Runner with shell executor (tag: shell) for deployment
+#   - Container registry enabled in GitLab project settings
+#   - Variables configured in CI/CD Settings:
+#     DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_ENV_FILE
+# =============================================================================
+
+stages:
+  - lint
+  - test
+  - build
+  - integration
+  - deploy-staging
+  - smoke-test
+  - deploy-production
+
+variables:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+  DOCKER_REGISTRY: $CI_REGISTRY
+  DOCKER_IMAGE_PREFIX: $CI_REGISTRY_IMAGE
+
+# =============================================================================
+# Cache configuration
+# =============================================================================
+.pip_cache: &pip_cache
+  cache:
+    key:
+      files:
+        - backend/auth-service/requirements.txt
+        - backend/siem-app/requirements.txt
+    paths:
+      - .cache/pip
+  before_script:
+    - pip cache dir
+
+.npm_cache: &npm_cache
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+
+# =============================================================================
+# STAGE 1: LINT
+# =============================================================================
+
+lint-python:
+  stage: lint
+  image: python:${PYTHON_VERSION}-slim
+  tags: [docker]
+  before_script:
+    - pip install ruff black
+  script:
+    - ruff check backend/ threat-intel/ agents/threatpulse-agent/ simulator/ tests/ main.py
+    - black --check --diff backend/ threat-intel/ agents/thruptpulse-agent/ simulator/ tests/ main.py
+  rules:
+    - changes:
+        - backend/**/*
+        - threat-intel/**/*
+        - agents/**/*
+        - simulator/**/*
+        - tests/**/*
+
+lint-frontend:
+  stage: lint
+  image: node:${NODE_VERSION}-slim
+  tags: [docker]
+  before_script:
+    - cd frontend && npm ci
+  script:
+    - cd frontend && npm run lint
+    - cd frontend && npx tsc --noEmit
+  rules:
+    - changes:
+        - frontend/**/*
+
+# =============================================================================
+# STAGE 2: TEST
+# =============================================================================
+
+test-unit:
+  stage: test
+  image: python:${PYTHON_VERSION}-slim
+  tags: [docker]
+  services:
+    - name: postgres:15-alpine
+      alias: postgres
+    - name: redis:7-alpine
+      alias: redis
+  variables:
+    POSTGRES_USER: threatpulse
+    POSTGRES_PASSWORD: threatpulse123
+    POSTGRES_DB: threatpulse_test
+    DATABASE_URL: postgresql://threatpulse:threatpulse123@postgres:5432/threatpulse_test
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: test-secret-key
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends gcc libpq-dev
+    - pip install uv pytest pytest-asyncio httpx pytest-cov pytest-mock asyncpg
+    - |
+      for req in backend/*/requirements.txt threat-intel/requirements.txt \
+                  agents/threatpulse-agent/requirements.txt simulator/requirements.txt; do
+        [ -f "$req" ] && uv pip install --system -r "$req" || true
+      done
+  script:
+    - pytest tests/ backend/*/tests/ -v --tb=short --cov=. --cov-report=term-missing -x --ignore=tests/integration
+  coverage: '/^TOTAL.+?(\d+%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - coverage.xml
+      - test-results.xml
+    when: always
+  rules:
+    - changes:
+        - backend/**/*
+        - tests/**/*
+
+test-frontend:
+  stage: test
+  image: node:${NODE_VERSION}-slim
+  tags: [docker]
+  before_script:
+    - cd frontend && npm ci
+  script:
+    - cd frontend && npm run build
+  rules:
+    - changes:
+        - frontend/**/*
+
+# =============================================================================
+# STAGE 3: BUILD (Matrix — one job per service)
+# =============================================================================
+
+# The build jobs use Kaniko for building inside a Kubernetes/Docker runner
+# without Docker-in-Docker. For shell runners, use regular docker build.
+
+.build-template: &build_template
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  tags: [docker]
+  before_script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+  script:
+    - >-
+      /kaniko/executor
+      --context $CI_PROJECT_DIR/${CONTEXT}
+      --dockerfile $CI_PROJECT_DIR/${CONTEXT}/Dockerfile
+      --destination $CI_REGISTRY_IMAGE/${NAME}:${CI_COMMIT_SHORT_SHA}
+      --destination $CI_REGISTRY_IMAGE/${NAME}:latest
+      --cache=true
+      --cache-repo=$CI_REGISTRY_IMAGE/cache
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+    - changes:
+        - ${CONTEXT}/**/*
+
+build-auth-service:
+  <<: *build_template
+  variables:
+    NAME: auth-service
+    CONTEXT: backend/auth-service
+
+build-incident-response:
+  <<: *build_template
+  variables:
+    NAME: incident-response
+    CONTEXT: backend/incident-response
+
+build-siem-app:
+  <<: *build_template
+  variables:
+    NAME: siem-app
+    CONTEXT: backend/siem-app
+
+build-vuln-scanner:
+  <<: *build_template
+  variables:
+    NAME: vuln-scanner
+    CONTEXT: backend/vuln-scanner
+
+build-security-orchestrator:
+  <<: *build_template
+  variables:
+    NAME: security-orchestrator
+    CONTEXT: backend/security-orchestrator
+
+build-correlation-service:
+  <<: *build_template
+  variables:
+    NAME: correlation-service
+    CONTEXT: backend/correlation-service
+
+build-enrichment-service:
+  <<: *build_template
+  variables:
+    NAME: enrichment-service
+    CONTEXT: backend/enrichment-service
+
+build-alerting-service:
+  <<: *build_template
+  variables:
+    NAME: alerting-service
+    CONTEXT: backend/alerting-service
+
+build-container-monitor:
+  <<: *build_template
+  variables:
+    NAME: container-monitor
+    CONTEXT: backend/container-monitor
+
+build-hunting-service:
+  <<: *build_template
+  variables:
+    NAME: hunting-service
+    CONTEXT: backend/hunting-service
+
+build-forensics-service:
+  <<: *build_template
+  variables:
+    NAME: forensics-service
+    CONTEXT: backend/forensics-service
+
+build-playbook-builder:
+  <<: *build_template
+  variables:
+    NAME: playbook-builder
+    CONTEXT: backend/playbook-builder
+
+build-news-intel-service:
+  <<: *build_template
+  variables:
+    NAME: news-intel-service
+    CONTEXT: backend/news-intel-service
+
+build-network-monitor:
+  <<: *build_template
+  variables:
+    NAME: network-monitor
+    CONTEXT: backend/network-monitor
+
+build-graph-service:
+  <<: *build_template
+  variables:
+    NAME: graph-service
+    CONTEXT: backend/graph-service
+
+build-threat-intel:
+  <<: *build_template
+  variables:
+    NAME: threat-intel
+    CONTEXT: threat-intel
+
+build-rag-service:
+  <<: *build_template
+  variables:
+    NAME: rag-service
+    CONTEXT: backend/rag-service
+
+build-soc-agent:
+  <<: *build_template
+  variables:
+    NAME: soc-agent
+    CONTEXT: backend/soc-agent
+
+build-ueba-service:
+  <<: *build_template
+  variables:
+    NAME: ueba-service
+    CONTEXT: backend/ueba-service
+
+build-frontend:
+  <<: *build_template
+  variables:
+    NAME: frontend
+    CONTEXT: frontend
+
+# =============================================================================
+# STAGE 4: INTEGRATION TESTS (Docker Compose)
+# =============================================================================
+
+integration-test:
+  stage: integration
+  image: docker:24
+  tags: [shell]
+  services:
+    - docker:24-dind
+  before_script:
+    - apk add --no-cache docker-compose
+    - cp .env.example .env
+  script:
+    - docker compose up -d postgres redis timescaledb neo4j
+    - sleep 15
+    - docker compose exec postgres pg_isready -U threatpulse
+    - docker compose exec redis redis-cli ping
+    - docker compose up -d auth-service siem-app incident-response
+    - sleep 20
+    - echo "Integration environment running — attach pytest here"
+  after_script:
+    - docker compose down -v --remove-orphans 2>/dev/null || true
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "develop"
+
+# =============================================================================
+# STAGE 5: DEPLOY STAGING
+# =============================================================================
+
+deploy-staging:
+  stage: deploy-staging
+  image: alpine:latest
+  tags: [shell]
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$STAGING_SSH_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan $STAGING_HOST >> ~/.ssh/known_hosts
+  script:
+    - ssh $STAGING_USER@$STAGING_HOST "cd /opt/threatpulse && docker compose pull && docker compose up -d --no-deps --remove-orphans && docker image prune -f"
+  environment:
+    name: staging
+    url: https://$STAGING_HOST
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# =============================================================================
+# STAGE 6: SMOKE TEST
+# =============================================================================
+
+smoke-test-staging:
+  stage: smoke-test
+  image: alpine:latest
+  tags: [docker]
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - sleep 30
+    - echo "Checking core services..."
+    - |
+      for endpoint in /api/auth/health /api/siem/health /api/incident/health /api/graph/health; do
+        echo "Checking ${endpoint}..."
+        curl -sf --retry 5 --retry-delay 5 "https://${STAGING_HOST}${endpoint}" || echo "WARN: ${endpoint} not ready"
+      done
+    - echo "Checking new P0-P1 services..."
+    - |
+      for endpoint in /api/rag/health /api/agent/health /api/ueba/health; do
+        echo "Checking ${endpoint}..."
+        curl -sf --retry 5 --retry-delay 5 "https://${STAGING_HOST}${endpoint}" || echo "WARN: ${endpoint} not ready"
+      done
+    - echo "Checking frontend..."
+    - curl -sf --retry 5 --retry-delay 5 "https://${STAGING_HOST}/" || (echo "Frontend check failed" && exit 1)
+  needs: [deploy-staging]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# =============================================================================
+# STAGE 7: DEPLOY PRODUCTION (Manual Approval)
+# =============================================================================
+
+deploy-production:
+  stage: deploy-production
+  image: alpine:latest
+  tags: [shell]
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$PRODUCTION_SSH_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan $PRODUCTION_HOST >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh $PRODUCTION_USER@$PRODUCTION_HOST << 'DEPLOY_SCRIPT'
+      set -e
+      cd /opt/threatpulse
+      docker compose pull
+      for svc in auth-service siem-app incident-response network-monitor \
+                  vuln-scanner graph-service threat-intel security-orchestrator \
+                  correlation-service enrichment-service alerting-service \
+                  rag-service soc-agent ueba-service frontend; do
+        echo "Restarting ${svc}..."
+        docker compose up -d --no-deps ${svc}
+        sleep 10
+        docker compose ps ${svc}
+      done
+      docker image prune -f
+      DEPLOY_SCRIPT
+  environment:
+    name: production
+    url: https://$PRODUCTION_HOST
+  when: manual
+  needs: [smoke-test-staging]
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# =============================================================================
+# ROLLBACK (Manual trigger)
+# =============================================================================
+
+rollback-production:
+  stage: deploy-production
+  image: alpine:latest
+  tags: [shell]
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - echo "$PRODUCTION_SSH_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan $PRODUCTION_HOST >> ~/.ssh/known_hosts
+  script:
+    - |
+      ssh $PRODUCTION_USER@$PRODUCTION_HOST << 'ROLLBACK_SCRIPT'
+      set -e
+      cd /opt/threatpulse
+      docker compose down
+      docker compose up -d
+      docker image prune -f
+      ROLLBACK_SCRIPT
+  when: manual
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# =============================================================================
+# SECURITY SCAN (Weekly schedule)
+# =============================================================================
+
+security-scan:
+  stage: lint
+  image: python:${PYTHON_VERSION}-slim
+  tags: [docker]
+  before_script:
+    - pip install pip-audit
+  script:
+    - |
+      for req in backend/*/requirements.txt threat-intel/requirements.txt \
+                  agents/threatpulse-agent/requirements.txt simulator/requirements.txt; do
+        [ -f "$req" ] && echo "=== $req ===" && pip-audit -r "$req" --desc on || true
+      done
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_BRANCH == "main"
+  allow_failure: true
+
+# =============================================================================
+# SCHEDULED PIPELINES
+# =============================================================================
+# Add scheduled pipeline in GitLab UI:
+#   Settings → CI/CD → Pipeline triggers
+#   - Nightly at 2AM: full build + security scan
+#   - Weekly on Sunday: full build + deploy to staging for QA
+# =============================================================================

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import init_db, close_db
 from app.api.v1.enrich import router as enrich_router
+from app.services.enrichment_subscriber import enrichment_subscriber
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -19,7 +20,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.app_name}...")
     await init_db()
+    await enrichment_subscriber.start()
     yield
+    await enrichment_subscriber.stop()
     await close_db()
     logger.info("Shutdown complete")
 

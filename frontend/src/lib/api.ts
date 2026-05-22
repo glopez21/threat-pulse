@@ -305,6 +305,26 @@ alertingApi.interceptors.response.use(
 
 const AUTOMATION_BASE = import.meta.env.VITE_AUTOMATION_URL || '/api/automation'
 
+export const orchestratorApi = axios.create({
+  baseURL: import.meta.env.VITE_ORCHESTRATOR_URL || '/api/orchestrator',
+  headers: { 'Content-Type': 'application/json' },
+})
+orchestratorApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+orchestratorApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/'
+    }
+    return Promise.reject(error)
+  }
+)
+
 export const automationApi = axios.create({
   baseURL: AUTOMATION_BASE,
   headers: { 'Content-Type': 'application/json' },

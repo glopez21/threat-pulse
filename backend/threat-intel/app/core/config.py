@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     hybrid_analysis_api_key: str = ""
     ipinfo_api_key: str = ""
 
+    redis_channel_siem_events: str = "siem:events"
+    redis_channel_threatintel_hits: str = "threatintel:hits"
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

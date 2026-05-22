@@ -13,6 +13,7 @@ volumes:
   alertmanager-data:
   n8n-data:
   letsencrypt:
+  neo4j-data:
 
 services:
   # ============================================
@@ -653,6 +654,63 @@ services:
       - "traefik.http.routers.newsintel.middlewares=newsintel-stripprefix"
 
   # ============================================
+  # NEO4J - Graph Database
+  # ============================================
+
+  neo4j:
+    image: neo4j:5-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-threatpulse123}
+      NEO4J_dbms_memory_heap_initial__size: 512m
+      NEO4J_dbms_memory_heap_max__size: 1g
+    volumes:
+      - neo4j-data:/data
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${NEO4J_PASSWORD:-threatpulse123}", "RETURN 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # GRAPH SERVICE - Real-Time Network Graph
+  # ============================================
+
+  graph-service:
+    build:
+      context: ./backend/graph-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-threatpulse123}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.graph.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/graph`)"
+      - "traefik.http.services.graph.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.graph-stripprefix.stripprefix.prefixes=/api/graph"
+      - "traefik.http.routers.graph.middlewares=graph-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
+
+  # ============================================
   # FRONTEND
   # ============================================
 
@@ -676,6 +734,10 @@ services:
       VITE_HUNTING_URL: "/api/hunting"
       VITE_FORENSICS_URL: "/api/forensics"
       VITE_NEWSINTEL_URL: "/api/newsintel"
+      VITE_GRAPH_URL: "/api/graph"
+      VITE_RAG_URL: "/api/rag"
+      VITE_AGENT_URL: "/api/agent"
+      VITE_UEBA_URL: "/api/ueba"
     networks:
       - threat-pulse-net
     labels:
@@ -717,5 +779,114 @@ services:
       - siem-app
       - network-monitor
       - vuln-scanner
-    profiles:
-      - simulator
+profiles:
+       - simulator
+
+  # ============================================
+  # RAG THREAT INTEL Q&A SERVICE
+  # ============================================
+
+  rag-service:
+    build:
+      context: ./backend/rag-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-threatpulse123}
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.rag.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/rag`)"
+      - "traefik.http.services.rag.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.rag-stripprefix.stripprefix.prefixes=/api/rag"
+      - "traefik.http.routers.rag.middlewares=rag-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+
+  # ============================================
+  # SOC ANALYST AGENT SERVICE
+  # ============================================
+
+  soc-agent:
+    build:
+      context: ./backend/soc-agent
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      AGENT_MAX_TURNS: "20"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.agent.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/agent`)"
+      - "traefik.http.services.agent.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.agent-stripprefix.stripprefix.prefixes=/api/agent"
+      - "traefik.http.routers.agent.middlewares=agent-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+
+  # ============================================
+  # UEBA SERVICE
+  # ============================================
+
+  ueba-service:
+    build:
+      context: ./backend/ueba-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      SCORE_THRESHOLD_LOW: "0.3"
+      SCORE_THRESHOLD_MEDIUM: "0.6"
+      SCORE_THRESHOLD_HIGH: "0.8"
+      BASELINE_DAYS: "30"
+      RETRAIN_INTERVAL_HOURS: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ueba.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/ueba`)"
+      - "traefik.http.services.ueba.loadbalancer.server.port=8000"
+      - "traefik.http.middlewares.ueba-stripprefix.stripprefix.prefixes=/api/ueba"
+      - "traefik.http.routers.ueba.middlewares=ueba-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"

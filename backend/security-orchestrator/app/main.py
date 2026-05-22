@@ -1,16 +1,20 @@
+import os
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import sys
-import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.core.config import settings
-from app.api.v1 import anomaly_router, orchestrator_router, automation_router
+from models.anomaly_detector import AnomalyDetector
 from orchestrator.automation import AutomationEngine
 from orchestrator.workflows.manager import WorkflowManager
+
+from app.api.v1 import anomaly_router, automation_router, orchestrator_router
+from app.core.config import settings
+from app.services.ml_pipeline import load_model, ml_pipeline
 
 
 @asynccontextmanager
@@ -24,9 +28,15 @@ async def lifespan(app: FastAPI):
     app.state.automation_engine = automation_engine
     app.state.workflow_manager = workflow_manager
 
+    await ml_pipeline.start()
+    detector = AnomalyDetector()
+    load_model(detector)
+    app.state.anomaly_detector = detector
+
     try:
         yield
     finally:
+        await ml_pipeline.stop()
         await workflow_manager.stop_scheduler()
 
 

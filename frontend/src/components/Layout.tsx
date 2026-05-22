@@ -4,7 +4,7 @@ import {
   FiShield, FiAlertTriangle, FiActivity, FiGlobe, 
   FiSearch, FiDatabase, FiBook, FiFileText, FiSettings,
   FiLogOut, FiUser, FiBell, FiGrid, FiZap, FiClipboard, FiBox, FiUsers,
-  FiTarget, FiFolder,
+  FiTarget, FiFolder, FiShare2, FiTrendingUp, FiMessageSquare, FiCpu,
 } from 'react-icons/fi'
 import { useAuthStore } from '../stores/auth'
 
@@ -25,10 +25,14 @@ export default function Layout() {
     { to: '/vulnerabilities', label: 'Vulnerabilities', icon: FiSearch },
     { to: '/threat-intel', label: 'Threat Intel', icon: FiShield },
     { to: '/alerts', label: 'Alerts', icon: FiBell },
+    { to: '/anomaly', label: 'Anomaly Detection', icon: FiTrendingUp },
+    { to: '/agent-activity', label: 'SOC Agent', icon: FiCpu },
+    { to: '/threat-qa', label: 'Threat Q&A', icon: FiMessageSquare },
     { to: '/automation', label: 'Automation', icon: FiZap },
     { to: '/playbooks', label: 'Playbooks', icon: FiBook },
     { to: '/hunting', label: 'Hunting', icon: FiTarget },
     { to: '/forensics', label: 'Forensics', icon: FiFolder },
+    { to: '/network-graph', label: 'Network Graph', icon: FiShare2 },
     { to: '/news', label: 'News Intel', icon: FiGlobe },
     { to: '/reports', label: 'Reports', icon: FiFileText },
     { to: '/settings', label: 'Settings', icon: FiSettings },

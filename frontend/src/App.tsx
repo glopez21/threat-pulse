@@ -21,6 +21,10 @@ import Automation from './pages/Automation'
 import Hunting from './pages/Hunting'
 import Forensics from './pages/Forensics'
 import NewsIntel from './pages/NewsIntel'
+import NetworkGraph from './pages/NetworkGraph'
+import AnomalyDetection from './pages/AnomalyDetection'
+import ThreatQA from './pages/ThreatQA'
+import AgentActivity from './pages/AgentActivity'
 
 function App() {
   return (
@@ -56,6 +60,10 @@ function App() {
           <Route path="/hunting" element={<Hunting />} />
           <Route path="/forensics" element={<Forensics />} />
           <Route path="/news" element={<NewsIntel />} />
+          <Route path="/network-graph" element={<NetworkGraph />} />
+          <Route path="/anomaly" element={<AnomalyDetection />} />
+          <Route path="/threat-qa" element={<ThreatQA />} />
+          <Route path="/agent-activity" element={<AgentActivity />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

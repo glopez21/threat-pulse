@@ -1,10 +1,16 @@
+import asyncio
+import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from datetime import datetime, timedelta
 
+import redis.asyncio as redis
+
 from app.core.database import get_db
+from app.core.config import settings
 from app.schemas.siem import (
     LogEntryCreate,
     LogEntryResponse,
@@ -14,7 +20,46 @@ from app.schemas.siem import (
 from app.models.security import LogEntry
 from app.services.security_service import LogProcessor, ThreatDetector
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
+
+_redis_pool: Optional[redis.Redis] = None
+
+
+async def _get_redis() -> redis.Redis:
+    global _redis_pool
+    if _redis_pool is None:
+        try:
+            _redis_pool = redis.from_url(
+                settings.REDIS_URL, encoding="utf-8", decode_responses=True
+            )
+            await _redis_pool.ping()
+        except Exception as e:
+            logger.warning("Redis not available for event publishing: %s", e)
+            return None
+    return _redis_pool
+
+
+async def _publish_siem_event(log: LogEntry) -> None:
+    r = await _get_redis()
+    if r is None:
+        return
+    try:
+        event = {
+            "id": log.id,
+            "timestamp": log.timestamp.isoformat() if log.timestamp else None,
+            "level": log.level,
+            "source": log.source_name,
+            "message": log.message,
+            "ip_address": log.ip_address,
+            "user": log.user,
+            "category": log.category,
+            "raw_data": log.raw_data,
+            "normalized_data": log.normalized_data,
+        }
+        await r.publish(settings.CORRELATION_CHANNEL, json.dumps(event))
+    except Exception as e:
+        logger.debug("Failed to publish event to Redis: %s", e)
 
 
 async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogEntry:
@@ -42,6 +87,8 @@ async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogE
     for alert in alerts:
         db.add(alert)
     await db.commit()
+
+    asyncio.ensure_future(_publish_siem_event(log))
 
     return log
 

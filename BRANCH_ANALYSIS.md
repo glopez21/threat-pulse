@@ -1,99 +1,37 @@
-# Branch Analysis: modularization vs d3v
+# Branch Analysis (Historical)
 
-## Overview
+> **Status:** SUPERSEDED — `d3v` has been merged into `main` and `modularization` has been deleted.
+> This file is kept for historical reference. See `NEXT_SESSION.md` for current roadmap.
 
-| Branch | Commit | Status | Purpose |
-|--------|--------|--------|---------|
-| `main` | a7e3598 | Stable | Production branch |
-| `modularization` | a7e3598 | Clean | Original modularization work |
-| `d3v` | a7e3598 + changes | Working copy | Integration layer (s3cIntegrate) |
+## Current Git State (2026-05-17)
 
-Both `modularization` and `d3v` point to the same commit (`a7e3598`). The differences exist only as **unstaged local changes** in `d3v`.
+| Branch | Commit | Status | Notes |
+|--------|--------|--------|-------|
+| `main` | 31bb3c1 | Active | All changes merged, ahead of origin/main by 4 commits |
+| `d3v` | d4955f3 | Active | Fully merged into main, 0 commits ahead of main |
+| `modularization` | — | **Deleted** | Was at a7e3598; deleted after merge |
 
----
+## What Happened
 
-## Key Differences
+1. `modularization` (at `a7e3598`) was the original modularization branch
+2. `d3v` was created from `modularization` and accumulated ~25 files of async migration + auth refactor + new services
+3. `d3v` was merged into `main` via `--no-ff` (commit `3fb96b9`)
+4. `modularization` was deleted (`git branch -d modularization`) — it was identical to `d3v` minus one commit
 
-### New Files in d3v
+## Key Changes Merged
 
-| File/Directory | Description |
-|----------------|-------------|
-| `backend/alerting-service/` | New alerting microservice |
-| `backend/correlation-service/` | New correlation microservice |
-| `backend/enrichment-service/` | New enrichment microservice |
-| `backend/security-orchestrator/app/api/v1/automation.py` | Automation API endpoints |
-| `backend/security-orchestrator/orchestrator/automation.py` | Automation core logic |
-| `backend/security-orchestrator/orchestrator/workflows/` | Playbook workflows |
-| `backend/siem-app/app/api/v1/webhooks.py` | Webhook receiver |
-| `backend/siem-app/app/services/rule_catalog.py` | Detection rule catalog |
-| `tests/` | Unit tests |
-| `demo_integration.py` | Integration demo script |
-| `docs/API.md` | API documentation |
-| `docs/ARCHITECTURE.md` | Architecture docs |
-| `docs/IMPLEMENTATION.md` | Implementation docs |
-| `docs/_archived/` | Archived documentation |
-| `frontend/src/pages/Alerts.tsx` | Alerts UI page |
-| `frontend/src/pages/Automation.tsx` | Automation UI page |
-| `MODULARIZATION_STRATEGY.md` | Strategy document |
-| `NEXT_SESSION.md` | Session notes |
-| `work_summary_2026-04-16.md` | Work summary |
+- **Async SQLAlchemy migration** — all 12 services with database.py migrated to async
+- **Auth-service refactor** — monolithic 463-line main.py → modular structure
+- **Threat-intel FastAPI wrapper** — new persistent backend replacing in-memory fake_threat_db
+- **New services added** — forensics, hunting, news-intel, playbook-builder (previously untracked)
+- **CI/CD pipelines** — `.github/workflows/ci.yml` + `cd.yml`
+- **Makefile** — local dev automation
+- **Repository hygiene** — node_modules untracked, .gitignore updated
 
-### Modified Files in d3v
+## Current Diff Summary (main vs origin/main)
 
-| File | Changes |
-|------|---------|
-| `backend/auth-service/app/main.py` | Added service account authentication |
-| `backend/siem-app/app/api/v1/logs.py` | Added batch log ingestion endpoint |
-| `backend/siem-app/app/core/config.py` | Added WEBHOOK_SECRET config |
-| `backend/siem-app/app/schemas/siem.py` | Added batch log schema |
-| `backend/siem-app/app/services/security_service.py` | Updated security logic |
-| `docker-compose.yml` | Added new services |
-| `frontend/src/lib/api.ts` | Updated API client |
-| `frontend/src/types/api.ts` | Added TypeScript types |
-| `frontend/src/pages/SIEM.tsx` | Enhanced SIEM page |
-| `docs/ROADMAP.md` | Updated roadmap |
-
-### Deleted in d3v
-
-| File |
-|------|
-| `DEVELOPMENT_PLAN.md` |
-
----
-
-## d3v Features (Integration Layer)
-
-The `d3v` branch adds the **s3cIntegrate** integration layer for connecting external security tools:
-
-1. **Service Account Auth** - Machine-to-machine authentication via API keys
-2. **Webhook Receiver** - Generic webhook endpoint for inbound events
-3. **Batch Log Ingestion** - High-volume log submission endpoint
-4. **New Microservices** - Alerting, Correlation, Enrichment services
-
----
-
-## Current State
-
-```
-On branch d3v
-Changes not staged for commit:
-  20 files modified
-  ~25 untracked files
-```
-
-To commit these changes:
-```bash
-git add -A
-git commit -m "Add s3cIntegrate: service accounts, webhooks, batch ingestion, new services"
-```
-
-To discard and return to modularization state:
-```bash
-git checkout -- .
-git clean -fd
-```
-
----
+- `main` is 4 commits ahead of `origin/main`
+- Waiting to push: async migration commit, CI/CD files, merge commit, 1 more
 
 ## Related Projects
 

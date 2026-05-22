@@ -1,8 +1,8 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
-import sys
 import os
+import sys
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 sys.path.insert(
     0,
@@ -10,12 +10,22 @@ sys.path.insert(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ),
 )
-from orchestrator.runner import OrchestratorRunner
+from ai_agent.playbook_generator import PlaybookGenerator
+from app.core.config import settings
 from orchestrator.config import OrchestratorConfig
+from orchestrator.runner import OrchestratorRunner
 
 router = APIRouter()
 
-runner_instance: Optional[OrchestratorRunner] = None
+runner_instance: OrchestratorRunner | None = None
+_generator: PlaybookGenerator | None = None
+
+
+def get_generator() -> PlaybookGenerator:
+    global _generator
+    if _generator is None:
+        _generator = PlaybookGenerator(ollama_host=settings.ollama_host)
+    return _generator
 
 
 def get_runner():
@@ -35,8 +45,8 @@ class AssessmentRequest(BaseModel):
 
 class AnalysisRequest(BaseModel):
     description: str
-    cvss: Optional[float] = 5.0
-    cwe: Optional[str] = None
+    cvss: float | None = 5.0
+    cwe: str | None = None
 
 
 @router.post("/assess")
@@ -106,6 +116,37 @@ async def get_orchestrator_status():
         "custom_model_loaded": runner.custom_model is not None,
         "results_count": len(runner.results),
         "scripts_dir": runner.config.get("scripts_dir"),
+    }
+
+
+@router.post("/generate-playbook")
+async def generate_playbook(
+    description: str = Query(..., min_length=10, max_length=2000),
+    incident_type: str | None = Query(None),
+):
+    generator = get_generator()
+    if generator.is_available():
+        if incident_type:
+            result = generator.generate_from_template(
+                incident_type, {"description": description}
+            )
+        else:
+            result = generator.generate(description)
+    else:
+        result = generator.fallback_playbook(description)
+
+    if not result:
+        result = generator.fallback_playbook(description)
+
+    return {"status": "generated", "llm_used": generator.is_available(), "playbook": result}
+
+
+@router.get("/generator-status")
+async def generator_status():
+    generator = get_generator()
+    return {
+        "ollama_available": generator.is_available(),
+        "models": generator.client.list_models() if generator.is_available() else [],
     }
 
 

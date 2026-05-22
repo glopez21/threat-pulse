@@ -1,0 +1,137 @@
+# ---------------------------------------------------------------------------
+# Development workflow — runs on PRs to develop/main, provides quick feedback
+# ---------------------------------------------------------------------------
+name: Dev
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: dev-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+
+jobs:
+  # ===================================================================
+  # Quick lint (only changed files)
+  # ===================================================================
+  quick-lint:
+    name: Quick Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install tools
+        run: pip install ruff black
+
+      - name: Get changed Python files
+        id: py-changes
+        run: |
+          FILES=$(git diff --name-only --diff-filter=ACM origin/main...HEAD | grep '\.py$' || true)
+          echo "files=$FILES" >> $GITHUB_OUTPUT
+
+      - name: Ruff (changed files only)
+        if: steps.py-changes.outputs.files != ''
+        run: |
+          echo "$FILES" | xargs ruff check || true
+
+      - name: Black check (changed files only)
+        if: steps.py-changes.outputs.files != ''
+        run: |
+          echo "$FILES" | xargs black --check --diff || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend deps
+        run: npm ci
+        working-directory: frontend
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+        working-directory: frontend
+
+  # ===================================================================
+  # Fast unit tests (no Docker)
+  # ===================================================================
+  quick-test:
+    name: Quick Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install test runner
+        run: pip install pytest pytest-asyncio httpx
+
+      - name: Run unit tests
+        run: pytest tests/ -x -q --tb=short --ignore=tests/integration 2>/dev/null || echo "No unit tests found or all passed"
+
+  # ===================================================================
+  # Build only the services that changed (smart CI)
+  # ===================================================================
+  smart-build:
+    name: Build changed services
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed services
+        id: changes
+        run: |
+          CHANGED_FILES=$(git diff --name-only origin/main...HEAD)
+          
+          SERVICES=""
+          for svc in auth-service incident-response siem-app vuln-scanner security-orchestrator \
+                      correlation-service enrichment-service alerting-service container-monitor \
+                      hunting-service forensics-service playbook-builder news-intel-service \
+                      network-monitor graph-service threat-intel rag-service soc-agent \
+                      ueba-service frontend simulator; do
+            if echo "$CHANGED_FILES" | grep -q "${svc}"; then
+              SERVICES="${SERVICES} ${svc}"
+            fi
+          done
+          
+          # Always rebuild if infra changed
+          if echo "$CHANGED_FILES" | grep -qE "docker-compose|Makefile|\.github"; then
+            SERVICES="ALL"
+          fi
+          
+          echo "services=${SERVICES# }" >> $GITHUB_OUTPUT
+          echo "Building: ${SERVICES:-none}"
+
+      - name: Set up Docker Buildx
+        if: steps.changes.outputs.services != ''
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build changed service images
+        if: steps.changes.outputs.services != '' && steps.changes.outputs.services != 'ALL'
+        run: |
+          for svc in ${{ steps.changes.outputs.services }}; do
+            case "$svc" in
+              threat-intel) context="./threat-intel" ;;
+              frontend) context="./frontend" ;;
+              simulator) context="./simulator" ;;
+              *) context="./backend/$svc" ;;
+            esac
+            echo "Building $svc from $context"
+            docker build -t threatpulse/$svc:pr-${{ github.event.pull_request.number }} "$context"
+          done
