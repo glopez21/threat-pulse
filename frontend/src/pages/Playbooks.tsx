@@ -35,11 +35,11 @@ const quickTemplates = [
 ]
 
 export default function Playbooks() {
-  const { data: playbooks, isLoading, refetch } = useQuery<Playbook[]>({
+  const { data: playbooks, isLoading, isError, refetch } = useQuery<Playbook[]>({
     queryKey: ['playbooks'],
     queryFn: async () => {
       const res = await api.get('/api/incidents/playbooks')
-      return res.data
+      return Array.isArray(res.data) ? res.data : []
     },
   })
 
@@ -87,7 +87,9 @@ export default function Playbooks() {
       <div className="space-y-4">
         {isLoading ? (
           <div className="text-center py-8 text-gray-500">Loading...</div>
-        ) : playbooks?.length === 0 ? (
+        ) : isError ? (
+          <div className="text-center py-8 text-gray-500">Unable to load playbooks</div>
+        ) : !playbooks?.length ? (
           <div className="text-center py-8 text-gray-500">No playbooks found</div>
         ) : (
           playbooks?.map((playbook) => (

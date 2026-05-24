@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
-from ueba_service.models.base import BaseAnomalyModel
+from models.base import BaseAnomalyModel
 
 
 class IsolationForestModel(BaseAnomalyModel):

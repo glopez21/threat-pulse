@@ -5,8 +5,8 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 from sklearn.neighbors import LocalOutlierFactor
 
-from ueba_service.models.isolation_forest import IsolationForestModel
-from ueba_service.models.zscore import ZScoreModel
+from models.isolation_forest import IsolationForestModel
+from models.zscore import ZScoreModel
 
 
 class EnsembleScorer:

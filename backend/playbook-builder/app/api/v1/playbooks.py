@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.playbook import Playbook
 from app.models.step import PlaybookStep

@@ -3,7 +3,7 @@ import math
 from collections import deque
 from typing import Any, Dict, List, Optional
 
-from ueba_service.models.base import BaseAnomalyModel
+from models.base import BaseAnomalyModel
 
 
 class ZScoreModel(BaseAnomalyModel):

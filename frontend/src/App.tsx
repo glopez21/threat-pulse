@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import Layout from './components/Layout'
 import AuthGuard from './components/AuthGuard'
+import ErrorBoundary from './components/ErrorBoundary'
 import Landing from './pages/Landing'
 import Dashboard from './pages/Dashboard'
 import Incidents from './pages/Incidents'
@@ -42,28 +43,28 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route element={<AuthGuard><Layout /></AuthGuard>}>
-          <Route path="/incidents" element={<Incidents />} />
-          <Route path="/siem" element={<SIEM />} />
-          <Route path="/network" element={<NetworkMonitor />} />
-          <Route path="/vulnerabilities" element={<Vulnerabilities />} />
-          <Route path="/threat-intel" element={<ThreatIntel />} />
-          <Route path="/alerts" element={<Alerts />} />
-          <Route path="/automation" element={<Automation />} />
-          <Route path="/playbooks" element={<Playbooks />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/system-status" element={<SystemStatus />} />
-          <Route path="/activity-log" element={<ActivityLog />} />
-          <Route path="/containers" element={<Containers />} />
-          <Route path="/users" element={<UserManagement />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/hunting" element={<Hunting />} />
-          <Route path="/forensics" element={<Forensics />} />
-          <Route path="/news" element={<NewsIntel />} />
-          <Route path="/network-graph" element={<NetworkGraph />} />
-          <Route path="/anomaly" element={<AnomalyDetection />} />
-          <Route path="/threat-qa" element={<ThreatQA />} />
-          <Route path="/agent-activity" element={<AgentActivity />} />
+          <Route path="/incidents" element={<ErrorBoundary><Incidents /></ErrorBoundary>} />
+          <Route path="/siem" element={<ErrorBoundary><SIEM /></ErrorBoundary>} />
+          <Route path="/network" element={<ErrorBoundary><NetworkMonitor /></ErrorBoundary>} />
+          <Route path="/vulnerabilities" element={<ErrorBoundary><Vulnerabilities /></ErrorBoundary>} />
+          <Route path="/threat-intel" element={<ErrorBoundary><ThreatIntel /></ErrorBoundary>} />
+          <Route path="/alerts" element={<ErrorBoundary><Alerts /></ErrorBoundary>} />
+          <Route path="/automation" element={<ErrorBoundary><Automation /></ErrorBoundary>} />
+          <Route path="/playbooks" element={<ErrorBoundary><Playbooks /></ErrorBoundary>} />
+          <Route path="/reports" element={<ErrorBoundary><Reports /></ErrorBoundary>} />
+          <Route path="/system-status" element={<ErrorBoundary><SystemStatus /></ErrorBoundary>} />
+          <Route path="/activity-log" element={<ErrorBoundary><ActivityLog /></ErrorBoundary>} />
+          <Route path="/containers" element={<ErrorBoundary><Containers /></ErrorBoundary>} />
+          <Route path="/users" element={<ErrorBoundary><UserManagement /></ErrorBoundary>} />
+          <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+          <Route path="/dashboard" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+          <Route path="/hunting" element={<ErrorBoundary><Hunting /></ErrorBoundary>} />
+          <Route path="/forensics" element={<ErrorBoundary><Forensics /></ErrorBoundary>} />
+          <Route path="/news" element={<ErrorBoundary><NewsIntel /></ErrorBoundary>} />
+          <Route path="/network-graph" element={<ErrorBoundary><NetworkGraph /></ErrorBoundary>} />
+          <Route path="/anomaly" element={<ErrorBoundary><AnomalyDetection /></ErrorBoundary>} />
+          <Route path="/threat-qa" element={<ErrorBoundary><ThreatQA /></ErrorBoundary>} />
+          <Route path="/agent-activity" element={<ErrorBoundary><AgentActivity /></ErrorBoundary>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

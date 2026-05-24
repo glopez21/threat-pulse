@@ -3,10 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from ueba_service.alerting.publisher import close_redis, init_redis
-from ueba_service.api.router import router
-from ueba_service.config import settings
-from ueba_service.db.database import init_db
+from alerting.publisher import close_redis, init_redis
+from api.router import router
+from config import settings
+from db.database import init_db
 
 
 @asynccontextmanager

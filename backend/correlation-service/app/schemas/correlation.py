@@ -57,7 +57,7 @@ class CorrelationAlertBase(BaseModel):
     risk_score: float = 0.0
     confidence: float = 0.0
     matched_events: List[Dict[str, Any]] = Field(default_factory=list)
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    alert_metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 class CorrelationAlertResponse(CorrelationAlertBase):

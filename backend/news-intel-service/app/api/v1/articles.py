@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.article import Article
 from app.models.cve_mention import CVEMention

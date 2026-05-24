@@ -95,7 +95,7 @@ async def create_alert(
         source=record.source,
         source_ip=record.source_ip,
         user=record.user,
-        metadata=record.metadata,
+        metadata=record.alert_metadata,
         created_at=record.created_at,
     )
 
@@ -178,7 +178,7 @@ async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
         source=record.source,
         source_ip=record.source_ip,
         user=record.user,
-        metadata=record.metadata,
+        metadata=record.alert_metadata,
         created_at=record.created_at,
     )
 

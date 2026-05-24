@@ -2,8 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from ueba_service.db.models import AuthEvent
-from ueba_service.ingestion.consumer import BaseEventConsumer
+from db.models import AuthEvent
+from ingestion.consumer import BaseEventConsumer
 
 
 class AuthEventConsumer(BaseEventConsumer):

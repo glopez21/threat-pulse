@@ -7,8 +7,8 @@ from uuid import UUID
 import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ueba_service.alerting.publisher import redis_client
-from ueba_service.config import settings
+from alerting.publisher import redis_client
+from config import settings
 
 
 class BaseEventConsumer(ABC):

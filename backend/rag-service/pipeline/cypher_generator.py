@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from llm.client import OllamaClient
-from neo4j.schema import SchemaProvider
+from neo4j_client.schema import SchemaProvider
 
 
 class CypherQueryGenerator:

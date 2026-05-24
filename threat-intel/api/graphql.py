@@ -105,4 +105,3 @@ rate_limiter_instance = RateLimiter(
     requests_per_minute=int(__import__("os").getenv("RATE_LIMIT", "60")),
     burst=int(__import__("os").getenv("RATE_BURST", "10")),
 )
-)

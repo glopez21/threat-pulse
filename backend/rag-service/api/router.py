@@ -85,7 +85,7 @@ async def delete_session(request: Request, session_id: str) -> dict:
 
 @router.get("/schema", response_model=SchemaResponse)
 async def get_schema(request: Request) -> SchemaResponse:
-    from neo4j.client import Neo4jClient
+    from neo4j_client.client import Neo4jClient
     from config import settings
 
     client = Neo4jClient()

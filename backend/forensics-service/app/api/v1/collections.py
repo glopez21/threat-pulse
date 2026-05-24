@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from typing import list
 
 from app.database import get_db
 from app.models.collection_task import CollectionTask

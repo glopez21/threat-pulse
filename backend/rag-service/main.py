@@ -9,8 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.router import router
 from config import settings
 from llm.client import OllamaClient
-from neo4j.client import Neo4jClient
-from neo4j.schema import SchemaProvider
+from neo4j_client.client import Neo4jClient
+from neo4j_client.schema import SchemaProvider
 from pipeline.answer_synthesizer import AnswerSynthesizer
 from pipeline.cypher_generator import CypherQueryGenerator
 from pipeline.neo4j_executor import Neo4jExecutor

@@ -4,6 +4,7 @@ Alerting Service Configuration
 Loads configuration from environment variables with sensible defaults.
 """
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from typing import Optional
 
@@ -21,7 +22,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
 
     # Database
-    database_url: str = "postgresql://threatpulse:threatpulse123@postgres:5432/threatpulse"
+    database_url: str = "postgresql+asyncpg://threatpulse:threatpulse123@postgres:5432/threatpulse"
     db_pool_size: int = 10
     db_max_overflow: int = 20
 
@@ -66,11 +67,25 @@ class Settings(BaseSettings):
 
     # Alert routing rules
     # Severity thresholds for auto-routing to different channels
-    routing_critical_channels: list = ["pagerduty", "slack", "email"]
-    routing_high_channels: list = ["slack", "email"]
-    routing_medium_channels: list = ["slack"]
-    routing_low_channels: list = ["email"]
-    routing_info_channels: list = []
+    routing_critical_channels: list[str] = ["pagerduty", "slack", "email"]
+    routing_high_channels: list[str] = ["slack", "email"]
+    routing_medium_channels: list[str] = ["slack"]
+    routing_low_channels: list[str] = ["email"]
+    routing_info_channels: list[str] = []
+
+    @field_validator(
+        "routing_critical_channels",
+        "routing_high_channels",
+        "routing_medium_channels",
+        "routing_low_channels",
+        "routing_info_channels",
+        mode="before",
+    )
+    @classmethod
+    def parse_comma_separated(cls, v):
+        if isinstance(v, str):
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v
 
     class Config:
         env_file = ".env"

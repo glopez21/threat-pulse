@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.checklist import IRChecklist
 from app.schemas.checklists import IRChecklistCreate, IRChecklistResponse

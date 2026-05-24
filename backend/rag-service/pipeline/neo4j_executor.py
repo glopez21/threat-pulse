@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from neo4j.client import Neo4jClient
+from neo4j_client.client import Neo4jClient
 
 
 class Neo4jExecutor:

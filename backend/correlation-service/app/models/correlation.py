@@ -51,7 +51,7 @@ class CorrelationAlert(Base):
     confidence = Column(Float, default=0.0)
     matched_events = Column(JSON, default=[])
     status = Column(String(20), default="open", index=True)
-    metadata = Column(JSON, default={})
+    alert_metadata = Column("metadata", JSON, default={})
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     rule = relationship("CorrelationRule", back_populates="alerts")

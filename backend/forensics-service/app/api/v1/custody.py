@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.custody_record import CustodyRecord
 from app.schemas.evidence import CustodyRecordCreate, CustodyRecordResponse

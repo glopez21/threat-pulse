@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.extracted_ioc import ExtractedIOC
 from app.schemas.iocs import IOCFeedResponse, IOCResponse

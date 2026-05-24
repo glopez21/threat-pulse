@@ -130,7 +130,7 @@ class AlertRouter:
                     source=alert.source,
                     source_ip=alert.source_ip,
                     user=alert.user,
-                    metadata=alert.metadata,
+                    alert_metadata=alert.metadata,
                     incident_id=alert.metadata.get("incident_id"),
                 )
                 session.add(record)

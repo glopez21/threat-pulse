@@ -2,8 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from ueba_service.db.models import ProcEvent
-from ueba_service.ingestion.consumer import BaseEventConsumer
+from db.models import ProcEvent
+from ingestion.consumer import BaseEventConsumer
 
 
 class ProcEventConsumer(BaseEventConsumer):

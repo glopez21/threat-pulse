@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     app_name: str = "ThreatPulse Hunting Service"
     debug: bool = False
     api_prefix: str = "/api/v1"
-    database_url: str = "postgresql://threatpulse:threatpulse123@postgres:5432/threatpulse"
+    database_url: str = "postgresql+asyncpg://threatpulse:threatpulse123@postgres:5432/threatpulse"
     db_pool_size: int = 10
     db_max_overflow: int = 20
     redis_url: str = "redis://redis:6379"

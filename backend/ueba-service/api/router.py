@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ueba_service.api.schemas import (
+from api.schemas import (
     AlertListResponse,
     AlertStatusUpdate,
     AuthEventPayload,
@@ -19,12 +19,12 @@ from ueba_service.api.schemas import (
     UebaAlertResponse,
     UserScoreResponse,
 )
-from ueba_service.db.database import async_session_factory
-from ueba_service.db.models import AuthEvent, DataEvent, NetEvent, ProcEvent, UebaAlert, UserScore
-from ueba_service.ingestion.auth_consumer import AuthEventConsumer
-from ueba_service.ingestion.data_consumer import DataEventConsumer
-from ueba_service.ingestion.net_consumer import NetEventConsumer
-from ueba_service.ingestion.proc_consumer import ProcEventConsumer
+from db.database import async_session_factory
+from db.models import AuthEvent, DataEvent, NetEvent, ProcEvent, UebaAlert, UserScore
+from ingestion.auth_consumer import AuthEventConsumer
+from ingestion.data_consumer import DataEventConsumer
+from ingestion.net_consumer import NetEventConsumer
+from ingestion.proc_consumer import ProcEventConsumer
 
 router = APIRouter()
 
@@ -106,7 +106,7 @@ async def get_user_timeline(
     result = await db.execute(stmt)
     scores = result.scalars().all()
 
-    from ueba_service.api.schemas import ScoreTimelinePoint
+    from api.schemas import ScoreTimelinePoint
 
     return ScoreTimelineResponse(
         user_id=user_id,

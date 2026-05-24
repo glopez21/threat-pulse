@@ -146,7 +146,7 @@ class AlertRecord(Base):
     source = Column(String(100), nullable=True)
     source_ip = Column(String(45), nullable=True)
     user = Column(String(100), nullable=True)
-    metadata = Column(JSON, default=dict)
+    alert_metadata = Column(JSON, default=dict)
     incident_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 

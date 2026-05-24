@@ -6,8 +6,8 @@ from typing import Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ueba_service.db.database import async_session_factory
-from ueba_service.db.models import AuthEvent
+from db.database import async_session_factory
+from db.models import AuthEvent
 
 
 class AuthFeatureEngine:

@@ -1,5 +1,3 @@
-from typing import list
-
 from app.database import get_db
 from app.models.evidence_item import EvidenceItem
 from app.schemas.evidence import EvidenceItemCreate, EvidenceItemResponse

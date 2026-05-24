@@ -38,14 +38,14 @@ export default function Incidents() {
   const [search, setSearch] = useState('')
   const queryClient = useQueryClient()
 
-  const { data: incidents, isLoading } = useQuery<PaginatedResponse<Incident>>({
+  const { data: incidents, isLoading, isError } = useQuery<PaginatedResponse<Incident>>({
     queryKey: ['incidents', page, severity, status],
     queryFn: async () => {
       const params = new URLSearchParams({ page: page.toString(), per_page: '10' })
       if (severity) params.append('severity', severity)
       if (status) params.append('status', status)
       const res = await api.get(`/api/incidents?${params}`)
-      return res.data
+      return res.data?.data ? res.data : { data: [], total: 0, page, per_page: 10 }
     },
   })
 
@@ -138,7 +138,13 @@ export default function Incidents() {
                   Loading...
                 </td>
               </tr>
-            ) : incidents?.data.length === 0 ? (
+            ) : isError ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-gray-500">
+                  Unable to load incidents
+                </td>
+              </tr>
+            ) : !incidents?.data.length ? (
               <tr>
                 <td colSpan={9} className="px-4 py-8 text-center text-gray-500">
                   No incidents found

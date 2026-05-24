@@ -4,7 +4,7 @@ from typing import Any, Optional
 
 import redis.asyncio as aioredis
 
-from ueba_service.config import settings
+from config import settings
 
 redis_client: Optional[aioredis.Redis] = None
 

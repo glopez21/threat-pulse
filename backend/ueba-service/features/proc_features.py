@@ -6,8 +6,8 @@ from typing import Dict, List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ueba_service.db.database import async_session_factory
-from ueba_service.db.models import ProcEvent
+from db.database import async_session_factory
+from db.models import ProcEvent
 
 
 class ProcessFeatureEngine:

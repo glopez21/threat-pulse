@@ -54,18 +54,39 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md) for detailed module specifications.
 **Focus**: AI/ML enhancements, visualization, malware analysis
 
 ### 2.1 Advanced AI/ML
-- [ ] LLM-powered incident analysis (expand Ollama)
+- [x] LLM-powered threat intel Q&A (RAG service with Neo4j + Cypher generation)
 - [ ] Automated threat hunting queries
 - [ ] Predictive analytics (breach likelihood)
 - [ ] Natural language search for logs
 - [ ] AI-generated incident summaries
 
 ### 2.2 Visualization Enhancements
-- [ ] Attack chain visualization
+- [x] Attack chain visualization (NetworkGraph.tsx with blast radius)
+- [x] Real-time attack graph with blast radius computation
 - [ ] Interactive network topology map
 - [ ] Threat landscape dashboards
 - [ ] Geographic IP mapping
 - [ ] Real-time incident timeline
+
+### 2.2b Autonomous SOC Agent
+- [x] ReAct agent loop with 11 platform tools
+- [x] Real-time alert ingestion via Redis pub/sub
+- [x] Human-approval workflow for destructive actions
+- [x] Streaming event output (thinking, tool calls, conclusions)
+- [ ] Multi-agent specialization (SIEM agent, Forensics agent, Intel agent)
+- [ ] Commander agent orchestration
+
+### 2.2c Multi-Modal UEBA
+- [x] Auth behavior baseline (logon times, locations, devices)
+- [x] Data access behavior baseline (file downloads, sensitive access)
+- [x] Network behavior baseline (connection patterns, beaconing detection)
+- [x] Process execution baseline (parent/child, command lines)
+- [x] Impossible travel detection
+- [x] Data hoarding detection
+- [x] C2 beaconing detection
+- [x] Cross-axis anomaly fusion
+- [ ] Physical access correlation (badge data)
+- [ ] Concept drift detection and model retraining
 
 ### 2.3 Malware Analysis
 - [ ] Sandbox integration (Cuckoo/CAPEv2)
@@ -121,8 +142,12 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md) for detailed module specifications.
 
 | Feature | Impact | Effort | Priority |
 |---------|--------|--------|----------|
-| alerting-service | High | Medium | P0 |
+| alerting-service | High | Medium | P0 ✅ |
 | hunting-service | High | Medium | P0 |
+| RAG Threat Intel Q&A | High | Medium | P0 ✅ |
+| SOC Analyst Agent | High | High | P0 ✅ |
+| Attack Graph / Blast Radius | High | Medium | P1 ✅ |
+| UEBA Service | High | High | P1 ✅ |
 | forensics-service | Medium | Medium | P1 |
 | playbook-builder | High | High | P1 |
 | news-intel-service | Medium | Medium | P2 |
@@ -138,18 +163,26 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md) for detailed module specifications.
 ## Technical Debt
 
 ### Frontend
-- [ ] Migrate from JavaScript to TypeScript (partial)
+- [x] Migrate from JavaScript to TypeScript (completed)
+- [x] ESLint configuration (.eslintrc.cjs)
 - [ ] Add unit tests (Jest/Vitest)
 - [ ] E2E tests (Playwright)
 - [ ] Component library standardization
 
 ### Backend
-- [ ] Add comprehensive test coverage
+- [x] SIEM → Redis → SOC Agent event pipeline with severity mapping
+- [x] SIEM → UEBA event forwarding (auth/network/data categories)
+- [x] Neo4j seed data for graph, blast radius, and RAG features
+- [x] NODE_LABELS/EDGE_TYPES constants in graph-service
+- [ ] Comprehensive test coverage
 - [ ] API versioning strategy
 - [ ] Deprecation roadmap
 - [ ] Performance profiling
 
 ### Infrastructure
+- [x] GitHub Actions CI/CD (lint, test, build, security audit, deploy)
+- [x] GitLab CI/CD (Kaniko builds, staging, manual prod)
+- [x] CI/CD reference documentation
 - [ ] Prometheus metrics standardization
 - [ ] Structured logging
 - [ ] Distributed tracing (Jaeger)
@@ -177,6 +210,9 @@ These are small improvements that can be done in a day each:
 4. **Deploy Grafana dashboards** from `soc-automation/dashboards/` → `threat-pulse/monitoring/grafana/`
 5. **Add password tools** to `threat-pulse/tools/password-tools/`
 6. **Fill empty placeholders** in `threat-pulse/tools/network-scanner/`
+7. ✅ **Seed Neo4j graph data** — `backend/graph-service/seed.cypher`
+8. ✅ **Wire SIEM → SOC Agent** — severity mapping on Redis `siem:events` channel
+9. ✅ **Wire SIEM → UEBA** — category-based event forwarding to ingestion endpoints
 
 ---
 
@@ -186,5 +222,5 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup instructions.
 
 ---
 
-*Last Updated: April 16, 2026*
+*Last Updated: May 22, 2026*
 *Review Quarterly*

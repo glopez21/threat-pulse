@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     BASELINE_DAYS: int = 30
     RETRAIN_INTERVAL_HOURS: int = 1
 
-    model_config = {"env_prefix": "UEBA_"}
+    model_config = {"extra": "ignore"}
 
 
 settings = Settings()

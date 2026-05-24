@@ -541,37 +541,37 @@ Continuous adversarial training loop:
 
 # PRIORITY RECOMMENDATION MATRIX
 
-| # | Feature | Impact | Effort | Risk | Recommendation |
-|---|---------|--------|--------|------|----------------|
-| 1 | Autonomous SOC Analyst Agent | ★★★ | 4 | 🟡 | **START HERE** |
-| 3 | RAG Threat Intel Q&A | ★★★ | 3 | 🟢 | **QUICK WIN** |
-| 4 | Real-Time Attack Graph | ★★★ | 3 | 🟡 | **HIGH VALUE** |
-| 12 | Multi-Modal UEBA | ★★★ | 4 | 🟡 | **STRONG INVESTMENT** |
-| 15 | Automated Adversary Emulation | ★★★ | 3 | 🟡 | **MILESTONE** |
-| 9 | Automated Forensics Pipeline | ★★★ | 4 | 🔴 | Phase 2 |
-| 5 | Predictive Threat Modeling | ★★ | 3 | 🟡 | Phase 2 |
-| 13 | Custom ML on PCAPs | ★★★ | 4 | 🟡 | Phase 2 |
-| 16 | CSPM | ★★★ | 3 | 🟡 | Phase 2 |
-| 17 | ITDR | ★★★ | 3 | 🟡 | Phase 2 |
-| 10 | Self-Healing Infrastructure | ★★★ | 4 | 🔴 | Phase 3 |
-| 7 | AI vs AI SOC | ★★★ | 5 | 🔴 | Phase 3 |
-| 8 | Adaptive Honeypot Farm | ★★ | 4 | 🟡 | Phase 3 |
-| 6 | GNN Next-Move Prediction | ★★★ | 5 | 🔴 | Research |
-| 14 | Federated Threat Intel | ★★ | 5 | 🔴 | Research |
-| 19-21 | Truly Unhinged | ★–★★★ | 4-5 | 🔴 | Research / Hobby |
+| # | Feature | Impact | Effort | Risk | Recommendation | Status |
+|---|---------|--------|--------|------|----------------|--------|
+| 1 | Autonomous SOC Analyst Agent | ★★★ | 4 | 🟡 | **START HERE** | ✅ P1 implemented |
+| 3 | RAG Threat Intel Q&A | ★★★ | 3 | 🟢 | **QUICK WIN** | ✅ implemented |
+| 4 | Real-Time Attack Graph | ★★★ | 3 | 🟡 | **HIGH VALUE** | ✅ P0 implemented |
+| 12 | Multi-Modal UEBA | ★★★ | 4 | 🟡 | **STRONG INVESTMENT** | ✅ P1 implemented |
+| 15 | Automated Adversary Emulation | ★★★ | 3 | 🟡 | **MILESTONE** | |
+| 9 | Automated Forensics Pipeline | ★★★ | 4 | 🔴 | Phase 2 | |
+| 5 | Predictive Threat Modeling | ★★ | 3 | 🟡 | Phase 2 | |
+| 13 | Custom ML on PCAPs | ★★★ | 4 | 🟡 | Phase 2 | |
+| 16 | CSPM | ★★★ | 3 | 🟡 | Phase 2 | |
+| 17 | ITDR | ★★★ | 3 | 🟡 | Phase 2 | |
+| 10 | Self-Healing Infrastructure | ★★★ | 4 | 🔴 | Phase 3 | |
+| 7 | AI vs AI SOC | ★★★ | 5 | 🔴 | Phase 3 | |
+| 8 | Adaptive Honeypot Farm | ★★ | 4 | 🟡 | Phase 3 | |
+| 6 | GNN Next-Move Prediction | ★★★ | 5 | 🔴 | Research | |
+| 14 | Federated Threat Intel | ★★ | 5 | 🔴 | Research | |
+| 19-21 | Truly Unhinged | ★–★★★ | 4-5 | 🔴 | Research / Hobby | |
 
 ---
 
 # STARTING POINTS
 
 **Immediate (weeks)**
-1. **RAG Threat Intel Q&A** (#3) — Neo4j + LLM = done
+1. ✅ **RAG Threat Intel Q&A** (#3) — LLM Cypher generation + Neo4j + streaming chat
 2. **Automated Adversary Emulation** (#15) — Caldera integration
-3. **Real-Time Attack Graph** (#4) — Neo4j + network-monitor data
+3. ✅ **Real-Time Attack Graph** (#4) — Neo4j + network-monitor data + blast radius + risk scoring
 
 **Near-term (1-2 months)**
-4. **Autonomous SOC Analyst Agent** (#1) — single-alert triage first
-5. **Multi-Modal UEBA** (#12) — auth + data access baselines
+4. ✅ **Autonomous SOC Analyst Agent** (#1) — ReAct loop with 11 tools, Redis watcher, approval workflow
+5. ✅ **Multi-Modal UEBA** (#12) — 4 feature engines, 3 anomaly models, 5 detection rules
 
 **Medium-term (3-6 months)**
 6. **CSPM + ITDR** (#16, #17) — cloud and identity
