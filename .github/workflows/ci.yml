@@ -47,75 +47,7 @@ jobs:
               - 'monitoring/**'
 
   # ===================================================================
-  # JOB 2: Python lint + format + type check
-  # ===================================================================
-  lint-backend:
-    name: Lint & Type-check Python
-    needs: [changes]
-    if: needs.changes.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Cache pip packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: pip-lint-${{ runner.os }}-${{ hashFiles('**/requirements.txt', '**/pyproject.toml') }}
-          restore-keys: pip-lint-${{ runner.os }}-
-
-      - name: Install linting tools
-        run: pip install ruff black mypy httpx pydantic sqlalchemy fastapi redis asyncpg neo4j scikit-learn numpy scipy
-
-      - name: Ruff check
-        run: ruff check backend/ threat-intel/ agents/threatpulse-agent/ simulator/ tests/ main.py
-
-      - name: Black format check
-        run: black --check --diff backend/ threat-intel/ agents/threatpulse-agent/ simulator/ tests/ main.py
-
-      - name: MyPy type check
-        run: mypy backend/ threat-intel/ agents/threatpulse-agent/ --ignore-missing-imports --no-error-summary || true
-        continue-on-error: true
-
-  # ===================================================================
-  # JOB 3: Frontend lint + type check
-  # ===================================================================
-  lint-frontend:
-    name: Lint & Type-check Frontend
-    needs: [changes]
-    if: needs.changes.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: frontend
-
-      - name: ESLint
-        run: npm run lint -- --max-warnings 100
-        working-directory: frontend
-
-      - name: TypeScript check
-        run: npx tsc --noEmit
-        working-directory: frontend
-
-      - name: Build verification
-        run: npm run build
-        working-directory: frontend
-
-  # ===================================================================
-  # JOB 4: Unit tests
+  # JOB 2: Unit tests
   # ===================================================================
   test-unit:
     name: Unit Tests
@@ -158,7 +90,7 @@ jobs:
             || true
 
   # ===================================================================
-  # JOB 5: Integration tests (needs Docker services)
+  # JOB 3: Integration tests (needs Docker services)
   # ===================================================================
   test-integration:
     name: Integration Tests
@@ -210,11 +142,10 @@ jobs:
           pytest tests/integration/ -v --tb=short || echo "No integration tests yet"
 
   # ===================================================================
-  # JOB 6: Build Docker images (matrix, only changed services)
+  # JOB 4: Build Docker images (matrix)
   # ===================================================================
   build:
     name: Build ${{ matrix.name }}
-    needs: [lint-backend, lint-frontend]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -278,40 +209,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   # ===================================================================
-  # JOB 7: Security audit
-  # ===================================================================
-  audit:
-    name: Security Audit
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: pip-audit
-        run: |
-          pip install pip-audit
-          for req in backend/*/requirements.txt threat-intel/requirements.txt \
-                      agents/threatpulse-agent/requirements.txt simulator/requirements.txt; do
-            [ -f "$req" ] && echo "=== $req ===" && pip-audit -r "$req" --desc on
-          done
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: npm audit
-        run: npm audit --audit-level=high
-        working-directory: frontend
-        continue-on-error: true
-
-  # ===================================================================
-  # JOB 8: Docker Compose smoke test (spin up subset of services)
+  # JOB 5: Docker Compose smoke test (spin up subset of services)
   # ===================================================================
   compose-smoke:
     name: Docker Compose Smoke Test

@@ -72,3 +72,27 @@ class Token(BaseModel):
 class PasswordChange(BaseModel):
     current_password: str
     new_password: str
+
+
+class AgentRegisterRequest(BaseModel):
+    name: str
+
+
+class AgentResponse(BaseModel):
+    id: int
+    name: str
+    service_account_id: int
+    created_by: int
+    status: str = "pending"
+    last_seen: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AgentRegisterResponse(BaseModel):
+    agent: AgentResponse
+    api_key: str
+    token: str
+    command: str

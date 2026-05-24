@@ -10,6 +10,7 @@ from app.core.database import init_db, close_db, async_session_factory
 from app.core.security import get_password_hash
 from app.models.user import UserModel
 from app.api.v1.auth_routes import router as auth_router
+from app.api.v1.agents import router as agents_router
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -72,6 +73,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(agents_router)
 
 
 @app.get("/health")
