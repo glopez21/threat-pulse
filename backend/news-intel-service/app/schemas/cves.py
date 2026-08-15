@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class CVEResponse(BaseModel):
@@ -13,5 +13,4 @@ class CVEResponse(BaseModel):
     affected_products: str
     mentioned_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

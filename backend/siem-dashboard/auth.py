@@ -18,7 +18,7 @@ from config import USERS
 def hash_password(password):
     """
     Hash a password using SHA256.
-    
+
     Note: In production, use bcrypt or argon2 instead!
     """
     return hashlib.sha256(password.encode()).hexdigest()
@@ -83,7 +83,7 @@ def require_auth(f):
 def require_role(role):
     """
     Decorator to require specific role for a route.
-    
+
     Usage:
         @require_role('admin')
         def admin_only_route():
@@ -95,15 +95,15 @@ def require_role(role):
             user = get_current_user()
             if not user:
                 return jsonify({'error': 'Authentication required'}), 401
-            
+
             user_data = USERS.get(user)
             if not user_data:
                 return jsonify({'error': 'User not found'}), 403
-            
+
             # Check if user has required role
             if user_data['role'] not in ['admin', role]:
                 return jsonify({'error': 'Insufficient permissions'}), 403
-            
+
             return f(*args, **kwargs)
         return decorated_function
     return decorator
@@ -116,17 +116,17 @@ def require_role(role):
 def authenticate_user(username, password):
     """
     Authenticate a user with username and password.
-    
+
     Returns:
         dict: User info if successful, None if failed
     """
     user_data = USERS.get(username)
     if not user_data:
         return None
-    
+
     if not verify_password(password, user_data['password_hash']):
         return None
-    
+
     return {
         'username': username,
         'role': user_data['role'],

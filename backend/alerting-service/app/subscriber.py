@@ -9,6 +9,7 @@ import json
 import logging
 from typing import Optional
 
+import httpx
 import redis.asyncio as redis
 
 from app.config import settings
@@ -96,13 +97,13 @@ class AlertSubscriber:
 
             return AlertEvent(
                 title=data.get("title", "Untitled Alert"),
-                message=data.get("message", ""),
+                message=data.get("message") or data.get("description") or data.get("title", "Untitled Alert"),
                 severity=severity,
                 source=data.get("source", "unknown"),
                 source_ip=data.get("source_ip"),
                 user=data.get("user"),
                 metadata=data.get("metadata", {}),
-                alert_id=data.get("id") or data.get("alert_id"),
+                alert_id=str(data.get("id") or data.get("alert_id")) if data.get("id") or data.get("alert_id") else None,
                 correlation_id=data.get("correlation_id"),
                 mitre_techniques=data.get("mitre_techniques"),
                 kill_chain_stage=data.get("kill_chain_stage"),
@@ -111,6 +112,59 @@ class AlertSubscriber:
         except Exception as e:
             logger.error(f"Error parsing alert: {e}")
             return None
+
+    async def _create_incident(self, alert) -> bool:
+        """
+        Create an incident in the incident-response service for high/critical alerts.
+        """
+        min_severity = SeverityLevel(settings.incident_min_severity)
+        rank = {
+            SeverityLevel.INFO: 0,
+            SeverityLevel.LOW: 1,
+            SeverityLevel.MEDIUM: 2,
+            SeverityLevel.HIGH: 3,
+            SeverityLevel.CRITICAL: 4,
+        }
+        if rank.get(alert.severity, 0) < rank.get(min_severity, 3):
+            return False
+        try:
+            description = alert.message
+            if alert.source_ip:
+                description += f"\nSource IP: {alert.source_ip}"
+            if alert.alert_id:
+                description += f"\nSIEM Alert ID: {alert.alert_id}"
+            payload = {
+                "title": alert.title[:500],
+                "description": description,
+                "severity": alert.severity.value,
+                "source": "alerting-bridge",
+            }
+            async with httpx.AsyncClient(timeout=10) as client:
+                existing = await client.get(
+                    f"{settings.incident_service_url}/api/v1/incidents",
+                    params={"status": "open", "limit": 200},
+                )
+                if existing.status_code == 200:
+                    for inc in existing.json():
+                        if inc.get("title") == alert.title[:500]:
+                            logger.info(
+                                f"Open incident already exists for alert {alert.alert_id}: {alert.title[:50]}"
+                            )
+                            return False
+                resp = await client.post(
+                    f"{settings.incident_service_url}/api/v1/incidents",
+                    json=payload,
+                )
+            if resp.status_code in (200, 201):
+                logger.info(f"Created incident for alert {alert.alert_id}: {alert.title[:50]}")
+                return True
+            logger.warning(
+                f"Failed to create incident (HTTP {resp.status_code}): {resp.text[:200]}"
+            )
+            return False
+        except Exception as e:
+            logger.error(f"Error creating incident: {e}")
+            return False
 
     async def _handle_message(self, channel: str, message: str) -> None:
         """
@@ -147,6 +201,9 @@ class AlertSubscriber:
                 logger.info(f"Alert sent via: {', '.join(successful)}")
             if failed:
                 logger.warning(f"Alert failed via: {', '.join(failed)}")
+
+            if alert.severity in (SeverityLevel.HIGH, SeverityLevel.CRITICAL):
+                await self._create_incident(alert)
 
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON in message from {channel}: {e}")

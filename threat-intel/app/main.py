@@ -1,3 +1,4 @@
+from collections import defaultdict
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -169,12 +170,15 @@ async def lookup_ioc(ioc: str, use_feeds: bool = True):
 
 @app.get("/api/threatintel/enrich/{ioc}")
 async def enrich_ioc(ioc: str):
-    result = await aggregator.query(ioc)
-    return (
-        result.to_dict()
-        if result
-        else {"value": ioc, "results": [], "sources_queried": 0, "sources_matched": 0}
-    )
+    try:
+        result = await aggregator.query(ioc)
+        return (
+            result.to_dict()
+            if result
+            else {"value": ioc, "results": [], "sources_queried": 0, "sources_matched": 0}
+        )
+    except Exception:
+        return {"value": ioc, "results": [], "sources_queried": 0, "sources_matched": 0}
 
 
 @app.post("/api/threatintel/notify")
@@ -192,18 +196,15 @@ async def receive_threat_notification(entry: dict):
 
 @app.get("/api/threatintel/stats")
 async def get_stats():
+    by_type = defaultdict(int)
+    by_source = defaultdict(int)
+    for e in fake_threat_db:
+        by_type[e.get("type", "unknown")] += 1
+        by_source[e.get("source", "unknown")] += 1
     return {
         "total_entries": len(fake_threat_db),
-        "by_type": {
-            "ip": len([e for e in fake_threat_db if e["type"] == "ip"]),
-            "domain": len([e for e in fake_threat_db if e["type"] == "domain"]),
-            "hash": len([e for e in fake_threat_db if e["type"] == "hash"]),
-        },
-        "by_source": {
-            "MISP": len([e for e in fake_threat_db if e["source"] == "MISP"]),
-            "VirusTotal": len([e for e in fake_threat_db if e["source"] == "VirusTotal"]),
-            "ThreatFox": len([e for e in fake_threat_db if e["source"] == "ThreatFox"]),
-        },
+        "by_type": dict(by_type),
+        "by_source": dict(by_source),
     }
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
 import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlus, FiPlay, FiAlertCircle, FiExternalLink, FiMonitor, FiLock, FiDownload, FiGlobe, FiSearch } from 'react-icons/fi'
@@ -12,22 +12,6 @@ const severityColors = {
   high: '#ff6b35',
   critical: '#ff3366',
 }
-
-const incidentData = [
-  { time: '00:00', incidents: 2 },
-  { time: '04:00', incidents: 1 },
-  { time: '08:00', incidents: 4 },
-  { time: '12:00', incidents: 3 },
-  { time: '16:00', incidents: 5 },
-  { time: '20:00', incidents: 2 },
-]
-
-const severityData = [
-  { name: 'Low', value: 35, color: severityColors.low },
-  { name: 'Medium', value: 28, color: severityColors.medium },
-  { name: 'High', value: 22, color: severityColors.high },
-  { name: 'Critical', value: 15, color: severityColors.critical },
-]
 
 const topAttackers = [
   { ip: '192.168.1.100', attacks: 145, type: 'Port Scan' },
@@ -78,6 +62,102 @@ export default function Dashboard() {
     },
     refetchInterval: 30000,
   })
+
+  const { data: activity } = useQuery<any[]>({
+    queryKey: ['recent-activity'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/siem/api/v1/logs?limit=10')
+        return res.data
+      } catch {
+        return []
+      }
+    },
+    refetchInterval: 30000,
+  })
+
+  const { data: news } = useQuery<any[]>({
+    queryKey: ['security-news'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/twn/api/articles?limit=5')
+        return res.data
+      } catch {
+        return []
+      }
+    },
+    refetchInterval: 600000,
+  })
+
+  const { data: incidents } = useQuery<any[]>({
+    queryKey: ['incidents'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/incidents')
+        return res.data
+      } catch {
+        return []
+      }
+    },
+    refetchInterval: 30000,
+  })
+
+  const { data: incidentStats } = useQuery<any>({
+    queryKey: ['incident-stats'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/api/incidents/stats')
+        return res.data
+      } catch {
+        return { by_severity: {} }
+      }
+    },
+    refetchInterval: 30000,
+  })
+
+  const incidentData = useMemo(() => {
+    const buckets: { time: string; incidents: number }[] = []
+    const now = Date.now()
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    for (let h = 0; h < 24; h++) {
+      buckets.push({ time: `${String(h).padStart(2, '0')}:00`, incidents: 0 })
+    }
+    ;(incidents || []).forEach((inc) => {
+      const t = new Date(inc.created_at)
+      if (t.getTime() >= today.getTime() && t.getTime() <= now) {
+        buckets[t.getHours()].incidents += 1
+      }
+    })
+    return buckets
+  }, [incidents])
+
+  const severityData = useMemo(() => {
+    const by = incidentStats?.by_severity || {}
+    return [
+      { name: 'Critical', value: by.critical || 0, color: severityColors.critical },
+      { name: 'High', value: by.high || 0, color: severityColors.high },
+      { name: 'Medium', value: by.medium || 0, color: severityColors.medium },
+      { name: 'Low', value: by.low || 0, color: severityColors.low },
+    ]
+  }, [incidentStats])
+
+  const timeAgo = (iso: string) => {
+    const diff = Math.max(0, Date.now() - new Date(iso).getTime())
+    const mins = Math.floor(diff / 60000)
+    if (mins < 1) return 'just now'
+    if (mins < 60) return `${mins} min ago`
+    const hrs = Math.floor(mins / 60)
+    if (hrs < 24) return `${hrs}h ago`
+    return `${Math.floor(hrs / 24)}d ago`
+  }
+
+  const levelColor = (level: string) => {
+    const l = (level || '').toLowerCase()
+    if (l === 'error' || l === 'critical') return 'bg-cyber-danger'
+    if (l === 'warn' || l === 'warning') return 'bg-cyber-warning'
+    return 'bg-cyber-secondary'
+  }
 
   const quickActions = [
     { label: 'Create Incident', icon: FiPlus, action: () => navigate('/incidents'), color: 'bg-cyber-primary hover:bg-cyber-primary/80' },
@@ -245,23 +325,17 @@ export default function Dashboard() {
       <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
         <h3 className="text-lg font-semibold text-gray-200 mb-4">Recent Activity</h3>
         <div className="space-y-3">
-          {[
-            { time: '2 min ago', event: 'Port scan detected from 192.168.1.100', severity: 'high' },
-            { time: '5 min ago', event: 'New vulnerability found: CVE-2024-1234', severity: 'critical' },
-            { time: '12 min ago', event: 'Incident #1234 assigned to John Doe', severity: 'info' },
-            { time: '18 min ago', event: 'Threat intel match: Malicious IP detected', severity: 'high' },
-            { time: '25 min ago', event: 'Playbook "Brute Force Response" executed', severity: 'success' },
-          ].map((activity, idx) => (
+          {(activity || []).map((item, idx) => (
             <div key={idx} className="flex items-center gap-4 text-sm">
-              <span className="text-gray-500 w-24">{activity.time}</span>
-              <span className={`w-2 h-2 rounded-full ${
-                activity.severity === 'critical' ? 'bg-cyber-danger' :
-                activity.severity === 'high' ? 'bg-cyber-warning' :
-                activity.severity === 'success' ? 'bg-cyber-primary' : 'bg-cyber-secondary'
-              }`} />
-              <span className="text-gray-300">{activity.event}</span>
+              <span className="text-gray-500 w-24">{timeAgo(item.timestamp)}</span>
+              <span className={`w-2 h-2 rounded-full ${levelColor(item.level)}`} />
+              <span className="text-gray-400 font-mono text-xs w-20">{item.source}</span>
+              <span className="text-gray-300 truncate">{item.message}</span>
             </div>
           ))}
+          {!activity?.length && (
+            <p className="text-center text-gray-500 text-sm py-2">No activity yet</p>
+          )}
         </div>
       </div>
 
@@ -269,28 +343,34 @@ export default function Dashboard() {
       <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-gray-200">Security News</h3>
-          <span className="text-xs text-gray-500">Coming Soon</span>
+          <a href="http://192.168.1.33:28000" target="_blank" rel="noreferrer" className="text-xs text-gray-500 hover:text-cyber-primary flex items-center gap-1">
+            ThreatWireNews <FiExternalLink className="inline" />
+          </a>
         </div>
         <div className="space-y-3">
-          {[
-            { title: 'Critical vulnerability in popular framework discovered', source: 'SecurityWeek', time: '2h ago' },
-            { title: 'New ransomware campaign targeting enterprises', source: 'BleepingComputer', time: '4h ago' },
-            { title: 'Major cloud provider announces security updates', source: 'Krebs on Security', time: '6h ago' },
-          ].map((news, idx) => (
-            <div key={idx} className="flex items-start gap-3 p-3 rounded-lg bg-cyber-dark border border-cyber-primary/10 hover:border-cyber-primary/30 cursor-pointer transition-colors">
+          {(news || []).map((item, idx) => (
+            <a
+              key={idx}
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-start gap-3 p-3 rounded-lg bg-cyber-dark border border-cyber-primary/10 hover:border-cyber-primary/30 cursor-pointer transition-colors"
+            >
               <div className="flex-1">
-                <p className="text-gray-200 text-sm">{news.title}</p>
+                <p className="text-gray-200 text-sm">{item.title}</p>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-cyber-primary">{news.source}</span>
-                  <span className="text-xs text-gray-500">• {news.time}</span>
+                  <span className="text-xs text-cyber-primary">{item.source}</span>
+                  <span className="text-xs text-gray-500">• {item.date}</span>
                 </div>
               </div>
               <FiExternalLink className="text-gray-400" />
-            </div>
+            </a>
           ))}
-          <p className="text-center text-gray-500 text-sm py-2">
-            Integrate your cybersecurity news app here when complete
-          </p>
+          {!news?.length && (
+            <p className="text-center text-gray-500 text-sm py-2">
+              No news available
+            </p>
+          )}
         </div>
       </div>
 

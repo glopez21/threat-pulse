@@ -1,6 +1,6 @@
 [project]
 name = "threatpulse-agent"
-version = "1.0.0"
+version = "2.0.0"
 description = "Lightweight connector for sending system logs and telemetry to ThreatPulse SOC platform"
 requires-python = ">=3.10"
 license = "MIT"
@@ -30,6 +30,16 @@ dependencies = [
     "pyyaml>=6.0",
 ]
 
+[project.optional-dependencies]
+docker = ["docker>=7.0.0"]
+windows = ["pywin32>=306"]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.0.0",
+    "ruff>=0.1.0",
+]
+
 [project.scripts]
 threatpulse-agent = "threatpulse_agent.__main__:main"
 
@@ -39,3 +49,11 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

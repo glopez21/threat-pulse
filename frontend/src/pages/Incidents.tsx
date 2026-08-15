@@ -171,11 +171,11 @@ export default function Incidents() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {(incident as any).sla_status ? (
+                    {incident.sla_status ? (
                       <div className="flex items-center gap-1">
-                        <FiClock className={`text-xs ${slaColors[(incident as any).sla_status] || 'text-gray-400'}`} />
-                        <span className={`text-xs capitalize ${slaColors[(incident as any).sla_status] || 'text-gray-400'}`}>
-                          {(incident as any).sla_status.replace('_', ' ')}
+                        <FiClock className={`text-xs ${slaColors[incident.sla_status] || 'text-gray-400'}`} />
+                        <span className={`text-xs capitalize ${slaColors[incident.sla_status] || 'text-gray-400'}`}>
+                          {incident.sla_status.replace('_', ' ')}
                         </span>
                       </div>
                     ) : (

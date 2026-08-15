@@ -62,6 +62,7 @@
 | No unit tests | Medium | No Vitest/Jest test suite exists yet |
 | No E2E tests | Medium | No Playwright/Cypress setup |
 | `tsconfig.json` `noUnusedLocals: false` | Low | Relaxed to suppress pre-existing unused variable warnings |
+| Agents page lacks real-time status | Low | Agent `last_seen` is not updated by actual agent heartbeat yet; status stays "pending" until manually implemented |
 
 ### Backend
 

@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 import httpx
@@ -54,7 +54,7 @@ async def forward_to_ueba(log) -> None:
 def _build_auth_event(log) -> Dict[str, Any]:
     return {
         "user_id": log.user or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.utcnow().isoformat(),
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
         "event_type": "login" if "login" in (log.message or "").lower() else log.category or "login",
         "source_ip": log.ip_address,
         "success": "fail" not in (log.message or "").lower(),
@@ -68,7 +68,7 @@ def _build_net_event(log) -> Dict[str, Any]:
     raw = log.raw_data or {}
     return {
         "host_id": log.source_name or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.utcnow().isoformat(),
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
         "src_ip": log.ip_address,
         "dst_ip": raw.get("dest_ip"),
         "dst_port": raw.get("dest_port"),
@@ -85,7 +85,7 @@ def _build_data_event(log) -> Dict[str, Any]:
     raw = log.raw_data or {}
     return {
         "user_id": log.user or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.utcnow().isoformat(),
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
         "resource_path": raw.get("resource_path"),
         "resource_type": raw.get("resource_type"),
         "operation": raw.get("operation", "read"),

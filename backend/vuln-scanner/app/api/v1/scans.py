@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.core.database import get_db
 from app.schemas.vulnerability import (
@@ -68,7 +68,7 @@ async def scan_target(
         target_id=target_id,
         scan_type=scan_type,
         status="running",
-        start_time=datetime.utcnow(),
+        start_time=datetime.now(timezone.utc),
     )
     db.add(scan)
     await db.commit()
@@ -92,12 +92,12 @@ async def scan_target(
             db.add(vulnerability)
 
     scan.status = "completed"
-    scan.end_time = datetime.utcnow()
+    scan.end_time = datetime.now(timezone.utc)
     scan.hosts_scanned = len(results["hosts"])
     scan.vulnerabilities_found = results["total_vulnerabilities"]
     scan.results = results
 
-    target.last_scan_at = datetime.utcnow()
+    target.last_scan_at = datetime.now(timezone.utc)
 
     await db.commit()
     await db.refresh(scan)

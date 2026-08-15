@@ -11,10 +11,9 @@ from sqlalchemy import (
     Text,
     ForeignKey,
     JSON,
-    Enum as SQLEnum,
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime
+from datetime import datetime, timezone
 import enum
 
 from app.database import Base
@@ -70,8 +69,8 @@ class ChannelConfig(Base):
     config = Column(JSON, nullable=False)  # Channel-specific config (webhook URLs, tokens, etc.)
     enabled = Column(Boolean, default=True)
     severity_min = Column(String(20), default="low")  # Minimum severity for this channel
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     # Relationship to notification logs
     notifications = relationship("NotificationLog", back_populates="channel_config")
@@ -95,7 +94,7 @@ class NotificationLog(Base):
     channel_config_id = Column(Integer, ForeignKey("alerting_channel_configs.id"), nullable=True)
     status = Column(String(20), default="pending", index=True)
     error_message = Column(Text, nullable=True)
-    sent_at = Column(DateTime, default=datetime.utcnow, index=True)
+    sent_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
 
     # Relationship to channel config
     channel_config = relationship("ChannelConfig", back_populates="notifications")
@@ -122,8 +121,8 @@ class AlertSubscription(Base):
     channels = Column(JSON, nullable=False)  # List of channel types
     filters = Column(JSON, default=dict)  # Optional filters (source, category, etc.)
     enabled = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     def __repr__(self):
         return f"<AlertSubscription(id={self.id}, user_id={self.user_id})>"
@@ -148,7 +147,7 @@ class AlertRecord(Base):
     user = Column(String(100), nullable=True)
     alert_metadata = Column(JSON, default=dict)
     incident_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
 
     # Relationship to notifications
     notifications = relationship("NotificationLog", back_populates="alert_record")

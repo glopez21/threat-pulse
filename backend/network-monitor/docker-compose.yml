@@ -22,7 +22,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/networkdb
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/networkdb
       PCAP_STORAGE_PATH: /app/pcaps
       ALERT_THRESHOLD_RATE: 100
     depends_on:

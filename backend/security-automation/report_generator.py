@@ -72,7 +72,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <div class="stat-label">Low</div>
                 </div>
             </div>
-            
+
             <div class="section">
                 <h2>Findings</h2>
                 {findings_html}
@@ -84,19 +84,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 def generate_report(data, format='html'):
     """Generate a security report from scan data."""
-    
+
     if isinstance(data, str):
         with open(data, 'r') as f:
             data = json.load(f)
-    
+
     findings = data.get('findings', [])
     target = data.get('target', 'Unknown')
     timestamp = data.get('timestamp', datetime.now().isoformat())
-    
+
     counts = {'high': 0, 'medium': 0, 'low': 0, 'info': 0}
     for f in findings:
         counts[f.get('severity', 'info')] = counts.get(f.get('severity', 'info'), 0) + 1
-    
+
     if format == 'html':
         findings_html = []
         for f in findings:
@@ -110,7 +110,7 @@ def generate_report(data, format='html'):
                     <div class="detail">{f.get('detail', 'No details')}</div>
                 </div>
             ''')
-        
+
         html = HTML_TEMPLATE.format(
             target=target,
             timestamp=datetime.fromisoformat(timestamp).strftime('%Y-%m-%d %H:%M:%S'),
@@ -121,7 +121,7 @@ def generate_report(data, format='html'):
             findings_html=''.join(findings_html) or '<p>No findings.</p>'
         )
         return html
-    
+
     elif format == 'json':
         return json.dumps({
             'target': target,
@@ -129,7 +129,7 @@ def generate_report(data, format='html'):
             'summary': counts,
             'findings': findings
         }, indent=2)
-    
+
     elif format == 'markdown':
         md = f"""# Security Report
 
@@ -151,9 +151,9 @@ def generate_report(data, format='html'):
         for f in findings:
             md += f"### [{f.get('severity', 'info').upper()}] {f.get('vuln', 'Unknown')}\n\n"
             md += f"{f.get('detail', 'No details')}\n\n"
-        
+
         return md
-    
+
     return str(data)
 
 def main():
@@ -162,11 +162,11 @@ def main():
     parser.add_argument('--output', '-o', help='Output file')
     parser.add_argument('--format', '-f', choices=['html', 'json', 'markdown'], default='html', help='Output format')
     args = parser.parse_args()
-    
+
     print(f"[*] Generating {args.format} report...")
-    
+
     report = generate_report(args.input, args.format)
-    
+
     if args.output:
         with open(args.output, 'w') as f:
             f.write(report)

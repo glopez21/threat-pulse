@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,10 +10,10 @@ from app.core.security import (
     serialize_permissions,
     generate_api_key,
     create_access_token,
-    get_current_user,
     require_admin,
+    get_agent_from_token,
 )
-from app.models.user import UserModel, ServiceAccountModel, AgentModel
+from app.models.user import ServiceAccountModel, AgentModel
 from app.schemas.auth import (
     User,
     AgentRegisterRequest,
@@ -106,3 +108,16 @@ async def delete_agent(
     db.add(agent)
     await db.commit()
     return {"status": "revoked"}
+
+
+@router.post("/api/auth/agents/heartbeat")
+async def agent_heartbeat(
+    agent: AgentModel = Depends(get_agent_from_token),
+    db: AsyncSession = Depends(get_db),
+):
+    agent.last_seen = datetime.now(timezone.utc)
+    if agent.status == "pending":
+        agent.status = "active"
+    db.add(agent)
+    await db.commit()
+    return {"status": agent.status, "last_seen": agent.last_seen.isoformat()}

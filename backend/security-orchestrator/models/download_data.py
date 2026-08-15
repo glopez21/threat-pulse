@@ -10,7 +10,6 @@ Saves to data/ folder.
 """
 
 import json
-import os
 from pathlib import Path
 
 print("=" * 60)

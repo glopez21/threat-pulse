@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, Float, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase
 
@@ -14,7 +14,7 @@ class AuthEvent(Base):
     __tablename__ = "ueba_auth_events"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     user_id = Column(String(255), nullable=False, index=True)
     event_type = Column(String(50), nullable=False)
     source_ip = Column(String(45), nullable=True)
@@ -34,7 +34,7 @@ class NetEvent(Base):
     __tablename__ = "ueba_net_events"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     host_id = Column(String(255), nullable=False, index=True)
     src_ip = Column(String(45), nullable=True)
     dst_ip = Column(String(45), nullable=True)
@@ -52,7 +52,7 @@ class DataEvent(Base):
     __tablename__ = "ueba_data_events"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     user_id = Column(String(255), nullable=False, index=True)
     resource_path = Column(String(1024), nullable=True)
     resource_type = Column(String(50), nullable=True)
@@ -69,7 +69,7 @@ class ProcEvent(Base):
     __tablename__ = "ueba_proc_events"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     host_id = Column(String(255), nullable=False, index=True)
     process_name = Column(String(512), nullable=True)
     process_path = Column(String(1024), nullable=True)
@@ -89,7 +89,7 @@ class UserScore(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(String(255), nullable=False, index=True)
     axis = Column(String(50), nullable=False)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     score = Column(Float, nullable=False, default=0.0)
     features = Column(JSONB, nullable=True)
     model_version = Column(String(50), nullable=True)
@@ -100,7 +100,7 @@ class UebaAlert(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(String(255), nullable=False, index=True)
-    timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
+    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     score = Column(Float, nullable=False, default=0.0)
     severity = Column(String(20), nullable=False, default="low")
     title = Column(String(255), nullable=False)

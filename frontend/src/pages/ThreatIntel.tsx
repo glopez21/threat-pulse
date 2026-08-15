@@ -106,7 +106,7 @@ export default function ThreatIntel() {
         confidence: data.overall_confidence ?? 0,
         sources_queried: data.sources_queried ?? 0,
         sources_matched: data.sources_matched ?? 0,
-        results: (data.results || []).map((r: any) => ({
+        results: (data.results || []).map((r: { source?: string; confidence?: number; threat_type?: string; threat_level?: string }) => ({
           source: r.source || 'Unknown',
           confidence: r.confidence ?? 0,
           threat_type: r.threat_type || '',

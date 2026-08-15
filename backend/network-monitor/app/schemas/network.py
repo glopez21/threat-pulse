@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -34,8 +34,7 @@ class FlowResponse(BaseModel):
     start_time: datetime
     end_time: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TrafficStats(BaseModel):
@@ -77,8 +76,7 @@ class SignatureResponse(SignatureBase):
     is_enabled: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class IntrusionAlertResponse(BaseModel):
@@ -94,8 +92,7 @@ class IntrusionAlertResponse(BaseModel):
     acknowledged_at: Optional[datetime]
     resolved_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PortScanResponse(BaseModel):
@@ -109,8 +106,7 @@ class PortScanResponse(BaseModel):
     status: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class NetworkDashboard(BaseModel):

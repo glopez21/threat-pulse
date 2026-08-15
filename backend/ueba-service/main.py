@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from alerting.publisher import close_redis, init_redis
 from api.router import router
-from config import settings
 from db.database import init_db
 
 

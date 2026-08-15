@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from neo4j import AsyncGraphDatabase, AsyncDriver, AsyncManagedTransaction, Record
+from neo4j import AsyncGraphDatabase, AsyncDriver, Record
 
 from config import settings
 

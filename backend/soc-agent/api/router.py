@@ -1,16 +1,16 @@
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
 from db.database import get_db, async_session_factory
-from db.models import AgentSession, AgentTurn, ApprovalRequest
+from db.models import AgentSession, ApprovalRequest
 from api.schemas import TriageRequest, TriageResponse, SessionResponse, SessionTurn
 from agent.loop import ReActAgentLoop
 from agent.prompt import PromptBuilder
@@ -111,7 +111,7 @@ async def approve_action(session_id: str, action_id: int = Query(...), decision_
 
     approval.status = "approved"
     approval.decision_by = decision_by
-    approval.decision_at = __import__("datetime").datetime.utcnow()
+    approval.decision_at = datetime.now(timezone.utc)
     await db.commit()
 
     return {"status": "approved", "action_id": action_id, "action": approval.action}
@@ -133,7 +133,7 @@ async def deny_action(session_id: str, action_id: int = Query(...), decision_by:
 
     approval.status = "denied"
     approval.decision_by = decision_by
-    approval.decision_at = __import__("datetime").datetime.utcnow()
+    approval.decision_at = datetime.now(timezone.utc)
     await db.commit()
 
     return {"status": "denied", "action_id": action_id, "action": approval.action}

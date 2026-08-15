@@ -5,7 +5,7 @@ Sends formatted Slack messages with rich formatting and attachments.
 """
 
 import logging
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 import httpx
 
 from app.channels.base import BaseChannel

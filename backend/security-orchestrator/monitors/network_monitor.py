@@ -17,12 +17,10 @@ This module monitors network traffic and detects:
 
 import sys
 import signal
-import time
 from datetime import datetime
 from collections import defaultdict
-from typing import Dict, List, Set, Optional
 
-from scapy.all import sniff, IP, TCP, UDP, ICMP, DNS, wrpcap, get_if_list, conf
+from scapy.all import sniff, IP, TCP, UDP, ICMP, DNS, get_if_list, conf
 
 from rich.console import Console
 

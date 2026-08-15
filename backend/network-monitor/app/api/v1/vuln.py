@@ -1,10 +1,10 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 import socket
 
-from app.scanners.vuln_scanner import VulnScanner, VulnResult, COMMON_VULNS
+from app.scanners.vuln_scanner import VulnScanner, COMMON_VULNS
 
 router = APIRouter()
 

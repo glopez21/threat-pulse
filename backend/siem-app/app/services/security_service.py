@@ -1,6 +1,6 @@
 import re
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,7 +81,7 @@ class LogProcessor:
             }
 
             return {
-                "timestamp": datetime.utcnow(),
+                "timestamp": datetime.now(timezone.utc),
                 "level": level_map.get(severity, "INFO"),
                 "source": host,
                 "message": content,
@@ -173,7 +173,7 @@ class AlertManager:
         if alert:
             alert.status = "acknowledged"
             alert.acknowledged_by = username
-            alert.acknowledged_at = datetime.utcnow()
+            alert.acknowledged_at = datetime.now(timezone.utc)
             await db.commit()
             await db.refresh(alert)
         return alert
@@ -210,7 +210,7 @@ def _publish_to_correlation(log: LogEntry):
         event_data = {
             "timestamp": log.timestamp.isoformat()
             if log.timestamp
-            else datetime.utcnow().isoformat(),
+            else datetime.now(timezone.utc).isoformat(),
             "source": log.source_name,
             "level": log.level,
             "severity": severity,

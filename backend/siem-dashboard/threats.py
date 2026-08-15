@@ -16,10 +16,10 @@ from config import THREAT_PATTERNS, SEVERITY_LEVELS
 def check_threats(message):
     """
     Analyze a log message for known threat patterns.
-    
+
     Args:
         message: Log message string to analyze
-        
+
     Returns:
         List of detected threats with details
     """

@@ -23,7 +23,7 @@ from threats import get_severity_config
 def create_alert(log_entry, threat, socketio=None):
     """
     Create an alert in the database.
-    
+
     Args:
         log_entry: Dictionary containing log data
         threat: Dictionary containing threat details
@@ -38,14 +38,14 @@ def create_alert(log_entry, threat, socketio=None):
         source_name=log_entry.get('source', 'unknown'),
         raw_log_id=log_entry.get('log_id')
     )
-    
+
     # Get severity config for this alert
     severity_config = get_severity_config(threat['severity'])
-    
+
     # Send notifications if auto-alert is enabled for this severity
     if severity_config.get('auto_alert', False):
         send_notifications(alert_id, threat, log_entry)
-    
+
     # Emit WebSocket event for real-time updates
     if socketio:
         socketio.emit('new_alert', {
@@ -56,7 +56,7 @@ def create_alert(log_entry, threat, socketio=None):
             'timestamp': log_entry['timestamp'],
             'source_ip': log_entry.get('source_ip', 'unknown')
         })
-    
+
     return alert_id
 
 
@@ -67,7 +67,7 @@ def create_alert(log_entry, threat, socketio=None):
 def send_notifications(alert_id, threat, log_entry):
     """
     Send alert notifications via configured channels (email, Slack).
-    
+
     This runs in a background thread to not block the main request.
     """
     def _send():
@@ -78,7 +78,7 @@ def send_notifications(alert_id, threat, log_entry):
                 print(f"[*] Email alert sent for alert {alert_id}")
             except Exception as e:
                 print(f"[!] Failed to send email: {e}")
-        
+
         # Send Slack notification
         if SLACK_CONFIG['enabled']:
             try:
@@ -86,7 +86,7 @@ def send_notifications(alert_id, threat, log_entry):
                 print(f"[*] Slack alert sent for alert {alert_id}")
             except Exception as e:
                 print(f"[!] Failed to send Slack message: {e}")
-    
+
     # Run in background thread
     thread = threading.Thread(target=_send)
     thread.daemon = True
@@ -99,13 +99,13 @@ def send_email_alert(alert_id, threat, log_entry):
     """
     if not EMAIL_CONFIG['enabled']:
         return
-    
+
     # Create email message
     msg = MIMEMultipart('alternative')
     msg['Subject'] = f"[{threat['severity'].upper()}] SIEM Alert: {threat['name']}"
     msg['From'] = EMAIL_CONFIG['from_email']
     msg['To'] = ', '.join(EMAIL_CONFIG['recipients'])
-    
+
     # Plain text version
     text_content = f"""
 SIEM Alert Notification
@@ -125,7 +125,7 @@ Original Message:
 
 Action Required: {threat.get('action', 'Investigate')}
     """
-    
+
     # HTML version
     html_content = f"""
     <html>
@@ -150,16 +150,16 @@ Action Required: {threat.get('action', 'Investigate')}
     </body>
     </html>
     """
-    
+
     msg.attach(MIMEText(text_content, 'plain'))
     msg.attach(MIMEText(html_content, 'html'))
-    
+
     # Send email
     with smtplib.SMTP(EMAIL_CONFIG['smtp_server'], EMAIL_CONFIG['smtp_port']) as server:
         server.starttls()
         server.login(EMAIL_CONFIG['smtp_user'], EMAIL_CONFIG['smtp_password'])
         server.send_message(msg)
-    
+
     # Log notification
     log_notification(alert_id, 'email', ','.join(EMAIL_CONFIG['recipients']), 'sent')
 
@@ -170,9 +170,9 @@ def send_slack_alert(alert_id, threat, log_entry):
     """
     if not SLACK_CONFIG['enabled']:
         return
-    
+
     import requests
-    
+
     # Determine color based on severity
     color_map = {
         'critical': '#ff0000',
@@ -181,7 +181,7 @@ def send_slack_alert(alert_id, threat, log_entry):
         'low': '#00cc00',
         'info': '#0099ff'
     }
-    
+
     payload = {
         'channel': SLACK_CONFIG['channel'],
         'username': SLACK_CONFIG['username'],
@@ -199,9 +199,9 @@ def send_slack_alert(alert_id, threat, log_entry):
             'ts': int(datetime.now().timestamp())
         }]
     }
-    
+
     requests.post(SLACK_CONFIG['webhook_url'], json=payload)
-    
+
     log_notification(alert_id, 'slack', SLACK_CONFIG['channel'], 'sent')
 
 

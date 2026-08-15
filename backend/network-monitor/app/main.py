@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import init_db, close_db
@@ -46,3 +46,9 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy", "service": "network-monitor"}
+
+
+@app.get("/metrics")
+async def metrics():
+    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

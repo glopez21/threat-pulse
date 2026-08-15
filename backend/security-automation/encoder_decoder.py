@@ -24,19 +24,18 @@ import base64
 import urllib.parse
 import html
 import binascii
-import string
 
 
 def encode_base64(data):
     """
     Encode data to Base64.
-    
+
     BASE64 CONCEPT:
     - Converts binary to ASCII using 64 characters (A-Z, a-z, 0-9, +, /)
     - Every 3 bytes becomes 4 Base64 characters
     - Padding with '=' to ensure length is multiple of 4
     - Used in: email, URLs (modified), data URLs, certificate files
-    
+
     Example: "Hello" -> "SGVsbG8="
     """
     if isinstance(data, str):
@@ -47,7 +46,7 @@ def encode_base64(data):
 def decode_base64(data):
     """
     Decode Base64 to original data.
-    
+
     WARNING: Can decode anything - doesn't mean it's Base64!
     """
     try:
@@ -61,13 +60,13 @@ def decode_base64(data):
 def encode_url(data):
     """
     URL encode (percent encoding).
-    
+
     URL ENCODING CONCEPT:
     - Characters outside ASCII are percent-encoded
     - Spaces become %20
     - Special chars like ? & = are encoded
     - Used in query strings and form data
-    
+
     RFC 3986 standard
     """
     return urllib.parse.quote(data, safe='')
@@ -83,12 +82,12 @@ def decode_url(data):
 def encode_hex(data):
     """
     Encode to hexadecimal.
-    
+
     HEX CONCEPT:
     - Base 16: uses 0-9 and A-F
     - Each byte becomes 2 hex chars
     - Common in: malware analysis, memory addresses, debugging
-    
+
     Example: "Hi" -> "4869"
     """
     if isinstance(data, str):
@@ -109,14 +108,14 @@ def decode_hex(data):
 def encode_html(data):
     """
     Encode HTML entities.
-    
+
     HTML ENTITY CONCEPT:
     - < becomes &lt;
     - > becomes &gt;
     - " becomes &quot;
     - & becomes &amp;
     - Used to prevent XSS and display special chars
-    
+
     Essential for: preventing XSS, displaying user input
     """
     return html.escape(data)
@@ -132,13 +131,13 @@ def decode_html(data):
 def encode_rot13(data):
     """
     ROT13 cipher - letter substitution.
-    
+
     ROT13 CONCEPT:
     - Each letter replaced with one 13 positions away
     - Self-inverse: ROT13(ROT13(x)) = x
     - NOT security - just obfuscation
     - Sometimes used in CTF challenges
-    
+
     Caesar cipher with shift of 13
     """
     result = []
@@ -156,7 +155,7 @@ def encode_rot13(data):
 def binary_to_text(binary):
     """
     Convert binary string to text.
-    
+
     Example: "01001000 01101001" -> "Hi"
     """
     try:
@@ -171,7 +170,7 @@ def binary_to_text(binary):
 def text_to_binary(text):
     """
     Convert text to binary string.
-    
+
     Example: "Hi" -> "01001000 01101001"
     """
     return ' '.join(format(ord(c), '08b') for c in text)
@@ -180,18 +179,18 @@ def text_to_binary(text):
 def detect_encoding(data):
     """
     Attempt to detect what encoding was used.
-    
+
     NOTE: This is heuristic and may not be accurate!
     """
     results = []
-    
+
     # Try Base64
     if len(data) >= 4:
         # Base64 uses only specific characters
         base64_chars = set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=')
         if all(c in base64_chars or c.isspace() for c in data.strip()):
             results.append("Possible Base64")
-    
+
     # Try Hex
     if len(data) >= 2:
         try:
@@ -199,15 +198,15 @@ def detect_encoding(data):
             results.append("Possible Hex")
         except ValueError:
             pass
-    
+
     # Try URL encoded
     if '%' in data and len(data) >= 3:
         results.append("Possible URL encoded")
-    
+
     # Try HTML entities
     if '&' in data and ';' in data:
         results.append("Possible HTML entities")
-    
+
     return results if results else ["Unknown encoding"]
 
 
@@ -232,14 +231,14 @@ def interactive_menu():
         print("11. Detect Encoding")
         print("0. Exit")
         print("=" * 50)
-        
+
         choice = input("\nSelect option: ").strip()
-        
+
         if choice == '0':
             break
-        
+
         data = input("Enter data: ").strip()
-        
+
         try:
             if choice == '1':
                 print(f"Result: {encode_base64(data)}")
@@ -265,7 +264,7 @@ def interactive_menu():
                 print(f"Possible encodings: {detect_encoding(data)}")
         except Exception as e:
             print(f"Error: {e}")
-        
+
         input("\nPress Enter to continue...")
 
 

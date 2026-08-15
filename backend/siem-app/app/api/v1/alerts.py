@@ -1,10 +1,9 @@
 import re
-from collections import Counter
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
 from app.core.database import get_db
@@ -70,7 +69,7 @@ async def list_alerts(
 async def get_alert_stats(
     hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
 ):
-    start_time = datetime.utcnow() - timedelta(hours=hours)
+    start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
 
     result = await db.execute(select(Alert).where(Alert.created_at >= start_time))
     alerts = result.scalars().all()
@@ -124,7 +123,7 @@ async def similar_alerts(
     target_tokens = _tokenize(target.title + " " + (target.description or ""))
 
     similar = []
-    cutoff = datetime.utcnow() - timedelta(days=days)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     all_alerts = await db.execute(
         select(Alert).where(
             Alert.id != alert_id,

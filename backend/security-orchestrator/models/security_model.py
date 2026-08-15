@@ -21,7 +21,7 @@ This is a learning exercise to understand how AI models work under the hood.
 import numpy as np
 import json
 import os
-from typing import List, Dict, Tuple, Optional
+from typing import List, Dict, Optional
 
 
 class SimpleNeuralNetwork:

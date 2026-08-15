@@ -2,7 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from config import settings
 from db.database import init_db, close_db
 from watcher.redis_watcher import AlertWatcher
 from api.router import router

@@ -75,19 +75,20 @@ jobs:
                       agents/threatpulse-agent/requirements.txt simulator/requirements.txt; do
             [ -f "$req" ] && echo "Installing $req" && uv pip install --system -r "$req"
           done
+          # Install agent with test deps
+          cd agents/threatpulse-agent && pip install -e ".[dev]" && cd ../..
 
       - name: Run unit tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/backend/siem-app:${{ github.workspace }}/backend/auth-service:${{ github.workspace }}/backend/incident-response:${{ github.workspace }}/backend/threat-intel
+          PYTHONPATH: ${{ github.workspace }}/backend/siem-app:${{ github.workspace }}/backend/auth-service:${{ github.workspace }}/backend/incident-response:${{ github.workspace }}/backend/threat-intel:${{ github.workspace }}/backend/correlation-service
         run: |
-          pytest tests/ backend/*/tests/ \
+          pytest tests/ backend/*/tests/ agents/threatpulse-agent/tests/ \
             -v --tb=short \
             --cov=. \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
             --junitxml=test-results.xml \
-            --ignore=tests/integration \
-            || true
+            --ignore=tests/integration
 
   # ===================================================================
   # JOB 3: Integration tests (needs Docker services)
@@ -135,7 +136,7 @@ jobs:
 
       - name: Run integration tests
         env:
-          DATABASE_URL: postgresql://threatpulse:threatpulse123@localhost:5432/threatpulse_test
+          DATABASE_URL: postgresql+asyncpg://threatpulse:threatpulse123@localhost:5432/threatpulse_test
           REDIS_URL: redis://localhost:6379
           JWT_SECRET: test-secret-key
         run: |

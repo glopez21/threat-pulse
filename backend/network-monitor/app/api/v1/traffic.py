@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.database import get_db
 from app.schemas.network import FlowIngest, FlowResponse, TrafficStats
@@ -75,7 +75,7 @@ async def get_flows(
 async def get_traffic_stats(hours: int = 24, db: AsyncSession = Depends(get_db)):
     stats = await TrafficAnalyzer.calculate_stats(db, hours)
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     start = now - timedelta(hours=hours)
 
     return TrafficStats(

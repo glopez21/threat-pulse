@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import SettingsConfigDict, BaseSettings
 
 
 class Settings(BaseSettings):
@@ -10,12 +10,10 @@ class Settings(BaseSettings):
     ALERT_WEBHOOK_URL: str = ""
     LOG_RETENTION_DAYS: int = 90
     CORRELATION_CHANNEL: str = "siem:events"
+    ALERT_CHANNEL: str = "alert:new"
     WEBHOOK_SECRET: str = ""
     UEBA_SERVICE_URL: str = "http://ueba-service:8000"
+    SYSLOG_PORT: int = 5514
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
-
-
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 settings = Settings()

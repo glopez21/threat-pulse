@@ -41,9 +41,9 @@ import axios from 'axios'
  * ```
  */
 
-export async function graphql<T = any>(
+export async function graphql<T = unknown>(
   query: string,
-  variables?: Record<string, any>,
+  variables?: Record<string, unknown>,
   operationName?: string
 ): Promise<T> {
   const response = await api.post('/api/graphql', {
@@ -65,7 +65,7 @@ export async function graphql<T = any>(
  * 
  * Helper to build queries with proper formatting.
  */
-export function gql(strings: TemplateStringsArray, ...args: any[]): string {
+export function gql(strings: TemplateStringsArray, ...args: unknown[]): string {
   return strings.reduce((result, str, i) => {
     return result + str + (args[i] ?? '')
   }, '')

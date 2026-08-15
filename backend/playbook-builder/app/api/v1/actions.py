@@ -19,5 +19,5 @@ async def get_action_detail(action_name: str):
 
 @router.post("/{action_name}/test")
 async def test_action(action_name: str, parameters: dict = {}):
-    result = execute_action(action_name, parameters)
+    result = await execute_action(action_name, parameters)
     return result

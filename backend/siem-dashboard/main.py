@@ -75,7 +75,7 @@ def handle_subscribe(data):
 if __name__ == '__main__':
     # Initialize database
     init_db()
-    
+
     print("\n" + "="*60)
     print("SIEM Dashboard Started")
     print("="*60)
@@ -87,6 +87,6 @@ if __name__ == '__main__':
     print(f"  {API_TOKENS['docker-collector']}")
     print("\nOpen http://localhost:5000 in your browser")
     print("="*60 + "\n")
-    
+
     # Run with WebSocket support
     socketio.run(app, debug=True, port=5000, allow_unsafe_werkzeug=True)

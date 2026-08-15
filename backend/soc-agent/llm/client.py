@@ -1,6 +1,5 @@
 import json
 import logging
-import asyncio
 import httpx
 from config import settings
 

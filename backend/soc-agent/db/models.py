@@ -1,5 +1,5 @@
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, Boolean, ForeignKey
+from datetime import datetime, timezone
+from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import relationship
 
 from db.database import Base
@@ -15,8 +15,8 @@ class AgentSession(Base):
     status = Column(String(20), default="running")
     conclusion = Column(Text, nullable=True)
     turn_count = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
     turns = relationship("AgentTurn", back_populates="session", cascade="all, delete-orphan")
     approvals = relationship("ApprovalRequest", back_populates="session", cascade="all, delete-orphan")
@@ -35,7 +35,7 @@ class AgentTurn(Base):
     action = Column(String(100), nullable=True)
     action_input = Column(JSON, nullable=True)
     observation = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     session = relationship("AgentSession", back_populates="turns")
 
@@ -54,7 +54,7 @@ class ApprovalRequest(Base):
     status = Column(String(20), default="pending")
     decision_by = Column(String(100), nullable=True)
     decision_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     session = relationship("AgentSession", back_populates="approvals")
 

@@ -61,7 +61,7 @@ export default function UserManagement() {
   })
 
   const updateUser = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: Record<string, any> }) => {
+    mutationFn: async ({ id, data }: { id: number; data: Record<string, unknown> }) => {
       const res = await api.patch(`/api/auth/users/${id}`, data)
       return res.data
     },
@@ -246,7 +246,7 @@ export default function UserManagement() {
             </div>
             <form onSubmit={(e) => {
               e.preventDefault()
-              const data: Record<string, any> = { email: editEmail, role: editRole, is_active: editActive }
+              const data: Record<string, unknown> = { email: editEmail, role: editRole, is_active: editActive }
               if (editPassword) data.password = editPassword
               updateUser.mutate({ id: editingUser.id, data })
             }} className="p-6 space-y-4">

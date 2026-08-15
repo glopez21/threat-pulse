@@ -128,7 +128,7 @@ export default function NetworkMonitor() {
       try {
         const res = await api.get(`${NET_API}/dashboard/summary`)
         return res.data
-      } catch { return null as any }
+      } catch { return null as unknown as DashboardSummary }
     },
     refetchInterval: 15000,
   })
@@ -139,12 +139,12 @@ export default function NetworkMonitor() {
       try {
         const res = await api.get(`${NET_API}/traffic/stats?hours=24`)
         return res.data
-      } catch { return null as any }
+      } catch { return null as unknown as TrafficStats }
     },
     refetchInterval: 15000,
   })
 
-  const { data: flows, isLoading, refetch: refetchFlows } = useQuery<{ data: any[]; total: number }>({
+  const { data: flows, isLoading, refetch: refetchFlows } = useQuery<{ data: Record<string, unknown>[]; total: number }>({
     queryKey: ['network-flows'],
     queryFn: async () => {
       try {
@@ -209,7 +209,7 @@ export default function NetworkMonitor() {
     try {
       const res = await api.post(`${NET_API}/scanner/scan`, { host: scanHost, quick: true })
       setPortResults(res.data)
-    } catch (err: any) { setScanError(err.response?.data?.detail || 'Port scan failed') }
+    } catch (err) { setScanError((err as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'Port scan failed') }
     finally { setScanLoading(false) }
   }
 
@@ -219,7 +219,7 @@ export default function NetworkMonitor() {
     try {
       const res = await api.post(`${NET_API}/vuln/scan`, { host: scanHost, port: 443 })
       setVulnResults(res.data)
-    } catch (err: any) { setScanError(err.response?.data?.detail || 'Vulnerability scan failed') }
+    } catch (err) { setScanError((err as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'Vulnerability scan failed') }
     finally { setScanLoading(false) }
   }
 
@@ -238,7 +238,7 @@ export default function NetworkMonitor() {
       } else if (!res.data?.detected) {
         setScanError('No threats detected in the provided input')
       }
-    } catch (err: any) { setScanError(err.response?.data?.detail || 'Threat analysis failed') }
+    } catch (err) { setScanError((err as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'Threat analysis failed') }
     finally { setScanLoading(false) }
   }
 
@@ -247,7 +247,7 @@ export default function NetworkMonitor() {
     try {
       const res = await api.post(`${NET_API}/wifi/scan`)
       setWifiResults(res.data)
-    } catch (err: any) { setScanError(err.response?.data?.detail || 'WiFi scan failed') }
+    } catch (err) { setScanError((err as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'WiFi scan failed') }
     finally { setScanLoading(false) }
   }
 
@@ -257,7 +257,7 @@ export default function NetworkMonitor() {
     try {
       const res = await api.post(`${NET_API}/siem/correlate`, { indicator: siemIndicator, indicator_type: 'ip' })
       setSiemResults(res.data)
-    } catch (err: any) { setScanError(err.response?.data?.detail || 'SIEM correlation failed') }
+    } catch (err) { setScanError((err as { response?: { data?: { detail?: string } } }).response?.data?.detail || 'SIEM correlation failed') }
     finally { setScanLoading(false) }
   }
 
@@ -657,7 +657,7 @@ export default function NetworkMonitor() {
             {isLoading ? (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-500">Loading...</td></tr>
             ) : flows?.data?.length ? (
-              flows.data.map((flow: any, i: number) => (
+              flows.data.map((flow: Record<string, any>, i: number) => (
                 <tr key={i} className="border-b border-cyber-primary/5 hover:bg-cyber-primary/5">
                   <td className="px-4 py-2 text-gray-400">{flow.timestamp ? new Date(flow.timestamp).toLocaleTimeString() : '—'}</td>
                   <td className="px-4 py-2 text-cyber-secondary">{flow.source_ip}{flow.source_port ? `:${flow.source_port}` : ''}</td>

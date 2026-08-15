@@ -22,7 +22,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/vulndb
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/vulndb
       SCAN_TIMEOUT: 300
       MAX_CONCURRENT_SCANS: 5
     depends_on:

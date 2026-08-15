@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, ConfigDict
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -18,8 +18,7 @@ class AnalystResponse(AnalystBase):
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class IncidentBase(BaseModel):
@@ -45,8 +44,7 @@ class IncidentResponse(IncidentBase):
     created_at: datetime
     updated_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class IncidentStats(BaseModel):
@@ -73,8 +71,7 @@ class PlaybookResponse(PlaybookBase):
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PlaybookExecutionResponse(BaseModel):
@@ -88,8 +85,7 @@ class PlaybookExecutionResponse(BaseModel):
     completed_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class EvidenceBase(BaseModel):
@@ -108,8 +104,7 @@ class EvidenceResponse(EvidenceBase):
     chain_of_custody: Optional[Dict[str, Any]]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TimelineEntryBase(BaseModel):
@@ -129,8 +124,7 @@ class TimelineEntryResponse(TimelineEntryBase):
     created_by: Optional[int]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ResponseActionBase(BaseModel):
@@ -148,5 +142,4 @@ class ResponseActionResponse(ResponseActionBase):
     executed_at: Optional[datetime]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

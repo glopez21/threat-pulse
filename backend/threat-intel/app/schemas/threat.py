@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class ThreatEnrichRequest(BaseModel):
@@ -17,8 +17,7 @@ class ThreatEnrichResponse(BaseModel):
     threat_names: List[str]
     recommendations: List[str]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ThreatHistoryResponse(BaseModel):
@@ -31,5 +30,4 @@ class ThreatHistoryResponse(BaseModel):
     threat_names: List[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

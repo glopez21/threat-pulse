@@ -1,9 +1,9 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import List
 from datetime import datetime
 
-from app.scanners.wifi_scanner import WiFiScanner, WiFiNetwork
+from app.scanners.wifi_scanner import WiFiScanner
 
 router = APIRouter()
 

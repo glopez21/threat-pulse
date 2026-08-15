@@ -6,14 +6,14 @@ Provides REST endpoints for viewing notification history.
 
 import logging
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, func
 
 from app.database import get_db
-from app.schemas.alerts import NotificationLogResponse, NotificationStatus, ChannelType
+from app.schemas.alerts import NotificationLogResponse
 from app.models.alert import NotificationLog
 
 
@@ -94,7 +94,7 @@ async def get_notification_stats(
     Returns:
         Statistics including counts by channel and status
     """
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
 
     # Total count
     total_result = await db.execute(

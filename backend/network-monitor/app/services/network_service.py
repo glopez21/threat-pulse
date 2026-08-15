@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -34,7 +34,7 @@ class TrafficAnalyzer:
 
     @staticmethod
     async def calculate_stats(db: AsyncSession, hours: int = 24) -> Dict[str, Any]:
-        start_time = datetime.utcnow() - timedelta(hours=hours)
+        start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
 
         result = await db.execute(
             select(NetworkFlow).where(NetworkFlow.start_time >= start_time)
@@ -78,7 +78,7 @@ class IntrusionDetector:
     async def detect_port_scan(
         db: AsyncSession, source_ip: str, target_ips: List[str], ports: List[int]
     ) -> Optional[PortScanDetection]:
-        recent_time = datetime.utcnow() - timedelta(minutes=5)
+        recent_time = datetime.now(timezone.utc) - timedelta(minutes=5)
 
         result = await db.execute(
             select(PortScanDetection).where(

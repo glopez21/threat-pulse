@@ -1,4 +1,14 @@
 
+# ============================================
+# THREATPULSE - Full Stack Deployment
+# ============================================
+# WARNING: Default secrets are for DEVELOPMENT ONLY.
+# Before production:
+#   1. Copy .env.example to .env
+#   2. Generate strong random secrets for ALL passwords/keys
+#   3. Never run with defaults in prod
+# ============================================
+
 networks:
   threat-pulse-net:
     external: true
@@ -110,6 +120,11 @@ services:
       - '--web.enable-lifecycle'
     ports:
       - "9090:9090"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
@@ -133,6 +148,11 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     depends_on:
@@ -155,6 +175,11 @@ services:
       - '--storage.path=/alertmanager'
     ports:
       - "9093:9093"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
 
@@ -168,6 +193,11 @@ services:
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
 
@@ -242,12 +272,17 @@ services:
       dockerfile: Dockerfile
     network_mode: host
     environment:
-      DATABASE_URL: postgresql://threatpulse:${DB_PASSWORD:-threatpulse123}@127.0.0.1:5432/threatpulse
+      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@127.0.0.1:5432/threatpulse
       REDIS_URL: redis://127.0.0.1:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
       SCAN_TIMEOUT: ${SCAN_TIMEOUT:-3.0}
     volumes:
       - ./data/pcaps:/app/pcaps
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
 
   siem-app:
     build:
@@ -255,7 +290,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://siem:${SIEM_DB_PASSWORD:-siem123}@timescaledb:5432/siem_logs
+      DATABASE_URL: postgresql+asyncpg://siem:${SIEM_DB_PASSWORD:-siem123}@timescaledb:5432/siem_logs
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
       UEBA_SERVICE_URL: http://ueba-service:8000
@@ -350,6 +385,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
       CORRELATION_CHANNEL: siem:events
       ALERT_CHANNEL: correlation:alerts
+      ENABLE_ENRICHMENT: "true"
+      ENABLE_GEOIP: "true"
+      ENABLE_DNS: "true"
+      ENABLE_THREAT_INTEL: "true"
+      IPINFO_TOKEN: ${IPINFO_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -370,8 +410,11 @@ services:
           cpus: "0.5"
 
   # ============================================
-  # ENRICHMENT SERVICE (Phase 1)
+  # ENRICHMENT SERVICE (FOLDED INTO correlation-service)
   # ============================================
+  # DEPRECATED: Enrichment logic moved to backend/correlation-service/app/services/enrichment.py
+  # Frontend proxy now routes /api/enrichment → correlation-service:8000/api/v1
+  # Kept for backward compatibility during migration.
 
   enrichment-service:
     build:
@@ -513,6 +556,11 @@ services:
       - n8n-data:/home/node/.n8n
     ports:
       - "5678:5678"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     depends_on:
@@ -528,6 +576,13 @@ services:
   # ============================================
   # CONTAINER MONITOR
   # ============================================
+
+  # ============================================
+  # CONTAINER MONITOR (FOLDED INTO threatpulse-agent)
+  # ============================================
+  # DEPRECATED: Stats collection moved to agents/threatpulse-agent/collectors/docker_stats.py
+  # Agent's DockerStatsCollector handles container resource monitoring.
+  # Kept for backward compatibility during migration.
 
   container-monitor:
     build:
@@ -568,6 +623,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
@@ -592,6 +652,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
@@ -616,6 +681,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
@@ -640,6 +710,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
@@ -658,13 +733,22 @@ services:
     restart: unless-stopped
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-threatpulse123}
-      NEO4J_dbms_memory_heap_initial__size: 512m
-      NEO4J_dbms_memory_heap_max__size: 1g
+      NEO4J_dbms_memory_heap_initial__size: 128m
+      NEO4J_dbms_memory_heap_max__size: 256m
+      NEO4J_dbms_memory_pagecache_size: 128m
+      NEO4J_server_memory_heap_initial__size: 128m
+      NEO4J_server_memory_heap_max__size: 256m
+      NEO4J_server_memory_pagecache_size: 128m
     volumes:
       - neo4j-data:/data
     ports:
       - "7474:7474"
       - "7687:7687"
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1.0"
     networks:
       - threat-pulse-net
     healthcheck:
@@ -716,7 +800,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "8081:80"
     environment:
       VITE_API_URL: ""
       VITE_AUTH_URL: "/api/auth"
@@ -736,24 +820,21 @@ services:
       VITE_RAG_URL: "/api/rag"
       VITE_AGENT_URL: "/api/agent"
       VITE_UEBA_URL: "/api/ueba"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.frontend.rule=Host(`${FRONTEND_HOST:-home.local}`)"
-      - "traefik.http.routers.frontend.priority=1"
-      - "traefik.http.services.frontend.loadbalancer.server.port=80"
-      # HTTPS Router for ${FRONTEND_HOST:-home.local}
-      - "traefik.http.routers.frontend-secure.rule=Host(`${FRONTEND_HOST:-home.local}`)"
-      - "traefik.http.routers.frontend-secure.tls=true"
-      - "traefik.http.routers.frontend-secure.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.frontend-secure.entrypoints=websecure"
-      # HTTP to HTTPS redirect for ${FRONTEND_HOST:-home.local}
-      - "traefik.http.routers.frontend-redirect.rule=Host(`${FRONTEND_HOST:-home.local}`)"
-      - "traefik.http.routers.frontend-redirect.entrypoints=web"
-      - "traefik.http.routers.frontend-redirect.middlewares=redirect-https"
-      - "traefik.http.middlewares.redirect-https.redirectscheme.scheme=https"
-      - "traefik.http.middlewares.redirect-https.redirectscheme.permanent=true"
+      - "traefik.http.routers.threatpulse.rule=Host(`threatpulse.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.threatpulse.entrypoints=websecure"
+      - "traefik.http.routers.threatpulse.tls=true"
+      - "traefik.http.routers.threatpulse.tls.certresolver=cloudflare"
+      - "traefik.http.services.threatpulse.loadbalancer.server.port=80"
+      - "traefik.http.routers.threatpulse.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
 
   # ============================================
   # DATA SIMULATOR (Optional -for practice)
@@ -769,6 +850,11 @@ services:
       SIMULATION_RATE: "1.0"
       ENABLE_ATTACKS: "true"
       ATTACK_FREQUENCY: "medium"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
     networks:
       - threat-pulse-net
     depends_on:

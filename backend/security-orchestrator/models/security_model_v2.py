@@ -18,11 +18,9 @@ Architecture:
 """
 
 import numpy as np
-import json
-import os
 import pickle
 import re
-from typing import List, Dict, Tuple, Optional, Any
+from typing import List, Dict, Tuple, Any
 from collections import Counter
 
 
@@ -1238,14 +1236,13 @@ class SecurityModelV2:
     def save(self, filepath: str):
         """
         Save model to file.
-        
+
         Uses a dictionary with numpy arrays to avoid pickle issues.
-        
+
         Args:
             filepath: Path to save
         """
-        import copy
-        
+
         # Save network weights as numpy arrays (not pickle)
         network_data = []
         for i in range(len(self.network.weights)):
@@ -1254,7 +1251,7 @@ class SecurityModelV2:
                 'biases': self.network.biases[i],
             }
             network_data.append(layer_data)
-        
+
         # Save vectorizer vocabulary and IDF
         vectorizer_data = {
             'vocabulary': self.vectorizer.vocabulary,
@@ -1263,7 +1260,7 @@ class SecurityModelV2:
             'ngram_range': self.vectorizer.ngram_range,
             'use_tfidf': self.vectorizer.use_tfidf,
         }
-        
+
         data = {
             'network': network_data,
             'vectorizer': vectorizer_data,
@@ -1274,7 +1271,7 @@ class SecurityModelV2:
             'learning_rate': self.learning_rate,
             'is_trained': self.is_trained,
         }
-        
+
         with open(filepath, 'wb') as f:
             pickle.dump(data, f)
 

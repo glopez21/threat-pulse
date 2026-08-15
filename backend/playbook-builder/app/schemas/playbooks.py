@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class PlaybookCreate(BaseModel):
@@ -40,8 +40,7 @@ class PlaybookResponse(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PlaybookStepCreate(BaseModel):
@@ -71,5 +70,4 @@ class PlaybookStepResponse(BaseModel):
     auto_approve: bool
     timeout_seconds: int
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

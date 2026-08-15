@@ -153,12 +153,13 @@ export default function ThreatQA() {
           )
         )
       }
-    } catch (err: any) {
-      if (err.name !== 'AbortError') {
+    } catch (err) {
+      const error = err as Error
+      if (error.name !== 'AbortError') {
         setMessages(prev =>
           prev.map(m =>
             m.id === assistantMsg.id
-              ? { ...m, content: `Error: ${err.message || 'Failed to get response'}` }
+              ? { ...m, content: `Error: ${error.message || 'Failed to get response'}` }
               : m
           )
         )

@@ -18,7 +18,6 @@ Trained on historical incident data.
 
 import os
 import joblib
-import numpy as np
 from typing import Dict, List, Tuple, Optional, Any
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB

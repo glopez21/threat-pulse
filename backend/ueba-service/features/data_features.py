@@ -1,8 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.database import async_session_factory
 from db.models import DataEvent
@@ -10,7 +9,7 @@ from db.models import DataEvent
 
 class DataFeatureEngine:
     async def compute_features(self, user_id: str, window_hours: int = 1) -> Dict[str, float]:
-        since = datetime.utcnow() - timedelta(hours=window_hours)
+        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
         events = await self._fetch_events(user_id, since)
         return self._extract(events)
 

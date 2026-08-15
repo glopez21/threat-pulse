@@ -1,7 +1,6 @@
 import requests
 import random
 from datetime import datetime, timedelta
-import json
 
 BASE_URL = 'http://localhost:5000'
 
@@ -35,7 +34,7 @@ def generate_logs(count=50):
     for i in range(count):
         sample = random.choice(SAMPLE_MESSAGES)
         timestamp = now - timedelta(hours=random.randint(0, 168), minutes=random.randint(0, 59))
-        
+
         log = {
             'timestamp': timestamp.isoformat(),
             'source': sample['source'],

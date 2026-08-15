@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import SettingsConfigDict, BaseSettings
 from typing import Optional
 
 
@@ -14,8 +14,5 @@ class Settings(BaseSettings):
     workflow_file: str = "orchestrator/workflows/workflows.yaml"
     workflow_poll_seconds: int = 5
 
-    class Config:
-        env_file = ".env"
-
-
+    model_config = SettingsConfigDict(env_file=".env")
 settings = Settings()

@@ -1,9 +1,8 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Optional, List
-from datetime import datetime
 
-from app.scanners.threat_detector import ThreatDetector, THREAT_PATTERNS
+from app.scanners.threat_detector import ThreatDetector
 
 router = APIRouter()
 

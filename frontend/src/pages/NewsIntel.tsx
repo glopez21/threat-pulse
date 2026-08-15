@@ -88,7 +88,7 @@ export default function NewsIntel() {
 
       {activeTab === 'news' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {articles?.map((article: any) => (
+          {articles?.map((article: { id: string; source: string; published_at?: string; title: string; summary?: string; content?: string; tags: string[] }) => (
             <div key={article.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs text-cyber-primary">{article.source}</span>
@@ -110,7 +110,7 @@ export default function NewsIntel() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-white">Extracted IOCs</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {iocs?.map((ioc: any) => (
+            {iocs?.map((ioc: { id: string; ioc_type: string; severity: string; value: string; source: string }) => (
               <div key={ioc.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-3">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-xs font-mono text-cyber-primary">{ioc.ioc_type}</span>
@@ -132,7 +132,7 @@ export default function NewsIntel() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-white">CVE Mentions</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {cves?.map((cve: any) => (
+            {cves?.map((cve: { id: string; cve_id: string; severity: string; cvss_score?: number; description?: string }) => (
               <div key={cve.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-3">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-sm font-mono text-red-400 font-bold">{cve.cve_id}</span>

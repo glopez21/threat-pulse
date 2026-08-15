@@ -1,10 +1,10 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
 from datetime import datetime
 import socket
 
-from app.scanners.port_scanner import PortScanner, PortResult, COMMON_PORTS
+from app.scanners.port_scanner import PortScanner, COMMON_PORTS
 
 router = APIRouter()
 

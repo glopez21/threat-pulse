@@ -37,7 +37,7 @@ export default function Hunting() {
   })
 
   const createHunt = useMutation({
-    mutationFn: (data: any) => api.post('/api/v1/hunts', data),
+    mutationFn: (data: { name: string; description: string; hunt_type: string }) => api.post('/api/v1/hunts', data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['hunts'] }),
   })
 
@@ -82,7 +82,7 @@ export default function Hunting() {
           <div className="lg:col-span-2 space-y-4">
             <h2 className="text-lg font-semibold text-white">Hunt Sessions</h2>
             {hunts?.length === 0 && <p className="text-gray-500">No hunt sessions yet.</p>}
-            {hunts?.map((hunt: any) => (
+            {hunts?.map((hunt: { id: number; name: string; description: string; status: string; hunt_type: string; started_at?: string }) => (
               <div key={hunt.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -129,7 +129,7 @@ export default function Hunting() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-white">Sigma Rules ({sigmaRules?.length || 0})</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sigmaRules?.map((rule: any) => (
+            {sigmaRules?.map((rule: { id: string; name: string; severity: string; description: string; mitre_techniques: string[] }) => (
               <div key={rule.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-white font-medium text-sm truncate">{rule.name}</h3>
@@ -157,7 +157,7 @@ export default function Hunting() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-white">YARA Rules ({yaraRules?.length || 0})</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {yaraRules?.map((rule: any) => (
+            {yaraRules?.map((rule: { id: string; name: string; severity: string; category?: string; description?: string }) => (
               <div key={rule.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-white font-medium text-sm">{rule.name}</h3>
@@ -176,11 +176,11 @@ export default function Hunting() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-white">MITRE ATT&CK Coverage</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {mitreMatrix?.tactics && Object.entries(mitreMatrix.tactics).map(([tactic, techniques]: [string, any]) => (
+            {mitreMatrix?.tactics && Object.entries(mitreMatrix.tactics).map(([tactic, techniques]: [string, unknown]) => (
               <div key={tactic} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <h3 className="text-cyber-primary font-semibold text-sm mb-2">{tactic}</h3>
                 <div className="space-y-1">
-                  {techniques.slice(0, 4).map((tech: any) => (
+                  {(techniques as { id: string; name: string }[]).slice(0, 4).map((tech) => (
                     <div key={tech.id} className="flex items-center justify-between text-xs">
                       <span className="text-gray-300">{tech.name}</span>
                       <span className="text-gray-500">{tech.id}</span>

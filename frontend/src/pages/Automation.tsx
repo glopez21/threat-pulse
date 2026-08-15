@@ -6,8 +6,8 @@ type Workflow = {
   name: string
   description?: string
   schedule?: { interval_seconds?: number; interval_minutes?: number }
-  defaults?: Record<string, any>
-  steps?: Array<Record<string, any>>
+  defaults?: Record<string, unknown>
+  steps?: Array<Record<string, unknown>>
 }
 
 const ACTION_FIELDS: Record<string, { label: string; name: string; placeholder?: string }[]> = {
@@ -37,7 +37,7 @@ const actionOptions = Object.keys(ACTION_FIELDS)
 
 export default function Automation() {
   const [workflows, setWorkflows] = useState<Workflow[]>([])
-  const [history, setHistory] = useState<any[]>([])
+  const [history, setHistory] = useState<Record<string, unknown>[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedWorkflow, setSelectedWorkflow] = useState('')
   const [contextInput, setContextInput] = useState('{}')
@@ -104,7 +104,7 @@ export default function Automation() {
       }
     }
 
-    const payloadData: Record<string, any> = {}
+    const payloadData: Record<string, unknown> = {}
     fields.forEach((field) => {
       if (field.name === 'payload') {
         try {
@@ -151,7 +151,7 @@ export default function Automation() {
       return
     }
 
-    let context: Record<string, any> = {}
+    let context: Record<string, unknown> = {}
     try {
       context = JSON.parse(contextInput || '{}')
     } catch (error) {
@@ -180,7 +180,7 @@ export default function Automation() {
       toast.error('Workflow name is required')
       return
     }
-    let actionPayload: Record<string, any> = {}
+    let actionPayload: Record<string, unknown> = {}
     try {
       actionPayload = JSON.parse(newWorkflow.actionConfig || '{}')
     } catch (error) {
@@ -298,7 +298,7 @@ export default function Automation() {
                 .find((w) => w.name === selectedWorkflow)
                 ?.steps?.map((step, index) => (
                   <div key={index} className="border border-cyber-primary/10 rounded p-2">
-                    <div className="text-cyber-primary font-semibold">{index + 1}. {step.action}</div>
+                    <div className="text-cyber-primary font-semibold">{index + 1}. {String(step.action ?? '')}</div>
                     <pre className="text-xs text-gray-400 mt-1 overflow-auto">{JSON.stringify(step, null, 2)}</pre>
                   </div>
                 )) || <p className="text-gray-500">No steps defined</p>}
@@ -370,8 +370,8 @@ export default function Automation() {
             {history.map((item, index) => (
               <div key={index} className="border border-cyber-primary/10 rounded px-3 py-2 bg-cyber-dark/60">
                 <div className="flex justify-between text-gray-300">
-                  <span className="font-semibold text-cyber-primary">{item.action}</span>
-                  <span className="text-xs text-gray-500">{item.timestamp}</span>
+                  <span className="font-semibold text-cyber-primary">{String(item.action ?? '')}</span>
+                  <span className="text-xs text-gray-500">{String(item.timestamp ?? '')}</span>
                 </div>
                 <pre className="text-xs text-gray-400 overflow-auto mt-1">{JSON.stringify(item, null, 2)}</pre>
               </div>

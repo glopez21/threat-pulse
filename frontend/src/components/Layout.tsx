@@ -18,7 +18,10 @@ export default function Layout() {
     { to: '/system-status', label: 'System Status', icon: FiGrid },
     { to: '/containers', label: 'Containers', icon: FiBox },
     { to: '/activity-log', label: 'Activity Log', icon: FiClipboard },
-    ...(user?.role === 'admin' ? [{ to: '/users', label: 'Users', icon: FiUsers }] : []),
+    ...(user?.role === 'admin' ? [
+      { to: '/users', label: 'Users', icon: FiUsers },
+      { to: '/agents', label: 'Agents', icon: FiCpu },
+    ] : []),
     { to: '/incidents', label: 'Incidents', icon: FiAlertTriangle },
     { to: '/siem', label: 'SIEM Logs', icon: FiDatabase },
     { to: '/network', label: 'Network', icon: FiGlobe },

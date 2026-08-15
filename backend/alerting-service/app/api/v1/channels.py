@@ -5,7 +5,7 @@ Provides REST endpoints for managing notification channel configurations.
 """
 
 import logging
-from typing import List, Optional
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +18,6 @@ from app.schemas.alerts import (
     ChannelConfigResponse,
     ChannelTestRequest,
     ChannelType,
-    SeverityLevel,
 )
 from app.models.alert import ChannelConfig
 from app.channels import channel_registry, create_channel_from_config

@@ -1,0 +1,178 @@
+# clu5t3r deployment override — pull prebuilt images from the local registry,
+# strip host port bindings (Traefik routes to internal container ports over
+# proxy-net), and attach the frontend to proxy-net for ingress.
+#
+# Deploy:  docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d
+# Requires: threat-pulse-net network pre-created on clu5t3r.
+
+services:
+  alerting-service:
+    image: localhost:5122/threatpulse-alerting-service:latest
+    build: !reset null
+
+  auth-service:
+    image: localhost:5122/threatpulse-auth-service:latest
+    build: !reset null
+
+  container-monitor:
+    image: localhost:5122/threatpulse-container-monitor:latest
+    build: !reset null
+    ports: !reset []
+
+  correlation-service:
+    image: localhost:5122/threatpulse-correlation-service:latest
+    build: !reset null
+
+  enrichment-service:
+    image: localhost:5122/threatpulse-enrichment-service:latest
+    build: !reset null
+
+  forensics-service:
+    image: localhost:5122/threatpulse-forensics-service:latest
+    build: !reset null
+
+  frontend:
+    image: localhost:5122/threatpulse-frontend:latest
+    build: !reset null
+    ports: !reset []
+    networks:
+      - threat-pulse-net
+      - proxy-net
+    volumes:
+      - ./frontend/nginx.clu5t3r.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.threatpulse.rule=Host(`threatpulse.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.threatpulse.entrypoints=websecure"
+      - "traefik.http.routers.threatpulse.tls=true"
+      - "traefik.http.routers.threatpulse.tls.certresolver=cloudflare"
+      - "traefik.http.services.threatpulse.loadbalancer.server.port=80"
+      - "traefik.http.routers.threatpulse.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
+      - "traefik.docker.network=proxy-net"
+
+  graph-service:
+    image: localhost:5122/threatpulse-graph-service:latest
+    build: !reset null
+
+  hunting-service:
+    image: localhost:5122/threatpulse-hunting-service:latest
+    build: !reset null
+
+  incident-response:
+    image: localhost:5122/threatpulse-incident-response:latest
+    build: !reset null
+
+  network-monitor:
+    image: localhost:5122/threatpulse-network-monitor:latest
+    build: !reset null
+    network_mode: !reset null
+    environment:
+      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+    networks:
+      - threat-pulse-net
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8010"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8010/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  news-intel-service:
+    image: localhost:5122/threatpulse-news-intel-service:latest
+    build: !reset null
+
+  playbook-builder:
+    image: localhost:5122/threatpulse-playbook-builder:latest
+    build: !reset null
+
+  rag-service:
+    image: localhost:5122/threatpulse-rag-service:latest
+    build: !reset null
+
+  security-orchestrator:
+    image: localhost:5122/threatpulse-security-orchestrator:latest
+    build: !reset null
+
+  siem-app:
+    image: localhost:5122/threatpulse-siem-app:latest
+    build: !reset null
+
+  soc-agent:
+    image: localhost:5122/threatpulse-soc-agent:latest
+    build: !reset null
+
+  threatpulse-agent:
+    image: localhost:5122/threatpulse-agent:latest
+    build: !reset null
+    container_name: threatpulse-agent
+    restart: unless-stopped
+    ports: !reset []
+    user: root
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/log:/var/log:ro
+      - /run/log/journal:/run/log/journal:ro
+      - agent-queue:/var/lib/threatpulse-agent
+    networks:
+      - threat-pulse-net
+    environment:
+      THREATPULSE_API_URL: http://siem-app:8000
+      THREATPULSE_AUTH_URL: http://auth-service:8000/api/auth
+      THREATPULSE_SOURCE: clu5t3r
+      THREATPULSE_TOKEN: ${AGENT_TOKEN:-}
+      THREATPULSE_INTERVAL: "15"
+      THREATPULSE_COLLECTORS: '["file","journald","docker"]'
+      THREATPULSE_JOURNALD_UNITS: '["ssh","nginx","docker","traefik"]'
+      THREATPULSE_LOG_LEVEL: INFO
+
+  threat-intel:
+    image: localhost:5122/threatpulse-threat-intel:latest
+    build: !reset null
+
+  ueba-service:
+    image: localhost:5122/threatpulse-ueba-service:latest
+    build: !reset null
+
+  vuln-scanner:
+    image: localhost:5122/threatpulse-vuln-scanner:latest
+    build: !reset null
+
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  timescaledb:
+    ports: !reset []
+
+  prometheus:
+    ports: !reset []
+    networks:
+      - threat-pulse-net
+      - proxy-net
+
+  grafana:
+    ports: !reset []
+
+  alertmanager:
+    ports: !reset []
+
+  n8n:
+    ports: !reset []
+
+  neo4j:
+    ports: !reset []
+
+ 
+
+networks:
+  proxy-net:
+    name: proxy-net
+    external: true
+
+volumes:
+  agent-queue:

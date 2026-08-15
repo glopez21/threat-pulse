@@ -26,6 +26,7 @@ import NetworkGraph from './pages/NetworkGraph'
 import AnomalyDetection from './pages/AnomalyDetection'
 import ThreatQA from './pages/ThreatQA'
 import AgentActivity from './pages/AgentActivity'
+import Agents from './pages/Agents'
 
 function App() {
   return (
@@ -65,6 +66,7 @@ function App() {
           <Route path="/anomaly" element={<ErrorBoundary><AnomalyDetection /></ErrorBoundary>} />
           <Route path="/threat-qa" element={<ErrorBoundary><ThreatQA /></ErrorBoundary>} />
           <Route path="/agent-activity" element={<ErrorBoundary><AgentActivity /></ErrorBoundary>} />
+          <Route path="/agents" element={<ErrorBoundary><Agents /></ErrorBoundary>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

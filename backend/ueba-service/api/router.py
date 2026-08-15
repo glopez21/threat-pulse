@@ -1,5 +1,3 @@
-import uuid
-from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
@@ -20,7 +18,7 @@ from api.schemas import (
     UserScoreResponse,
 )
 from db.database import async_session_factory
-from db.models import AuthEvent, DataEvent, NetEvent, ProcEvent, UebaAlert, UserScore
+from db.models import UebaAlert, UserScore
 from ingestion.auth_consumer import AuthEventConsumer
 from ingestion.data_consumer import DataEventConsumer
 from ingestion.net_consumer import NetEventConsumer

@@ -85,5 +85,17 @@ class ThreatPulseAPIClient:
         except Exception:
             return False
 
+    async def send_heartbeat(self, auth_url: str) -> bool:
+        """Send heartbeat to the auth service to update last_seen and status."""
+        try:
+            resp = await self.client.post(f"{auth_url}/agents/heartbeat", timeout=10.0)
+            return resp.status_code == 200
+        except httpx.RequestError as e:
+            logger.warning("Heartbeat failed: %s", e)
+            return False
+        except Exception as e:
+            logger.warning("Heartbeat error: %s", e)
+            return False
+
     async def close(self):
         await self.client.aclose()

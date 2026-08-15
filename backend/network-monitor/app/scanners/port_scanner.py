@@ -1,8 +1,7 @@
 import socket
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 from dataclasses import dataclass
-from datetime import datetime
 
 
 COMMON_PORTS = {

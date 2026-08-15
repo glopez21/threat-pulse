@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from db.models import AuthEvent
@@ -28,7 +28,7 @@ class AuthEventConsumer(BaseEventConsumer):
     async def to_orm(self, payload: Any) -> AuthEvent:
         return AuthEvent(
             id=uuid.uuid4(),
-            timestamp=payload.timestamp or datetime.utcnow(),
+            timestamp=payload.timestamp or datetime.now(timezone.utc),
             user_id=payload.user_id,
             event_type=payload.event_type,
             source_ip=payload.source_ip,

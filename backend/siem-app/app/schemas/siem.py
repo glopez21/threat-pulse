@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -15,8 +15,7 @@ class LogSourceResponse(LogSourceBase):
     is_active: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LogEntryCreate(BaseModel):
@@ -43,15 +42,14 @@ class LogEntryResponse(BaseModel):
     category: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LogBatchRequest(BaseModel):
     logs: List[LogEntryCreate]
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "logs": [
                     {
@@ -64,6 +62,7 @@ class LogBatchRequest(BaseModel):
                 ]
             }
         }
+    )
 
 
 class LogStats(BaseModel):
@@ -93,8 +92,7 @@ class DetectionRuleResponse(DetectionRuleBase):
     created_at: datetime
     updated_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AlertBase(BaseModel):
@@ -119,8 +117,7 @@ class AlertResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AlertStats(BaseModel):

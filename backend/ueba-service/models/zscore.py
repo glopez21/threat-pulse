@@ -1,7 +1,7 @@
 import json
 import math
 from collections import deque
-from typing import Any, Dict, List, Optional
+from typing import Dict, List
 
 from models.base import BaseAnomalyModel
 

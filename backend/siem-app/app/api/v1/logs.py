@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import redis.asyncio as redis
 
@@ -74,9 +74,31 @@ async def _publish_siem_event(log: LogEntry) -> None:
         logger.debug("Failed to publish event to Redis: %s", e)
 
 
+async def _publish_alert(alert) -> None:
+    r = await _get_redis()
+    if r is None:
+        return
+    try:
+        event = {
+            "id": alert.id,
+            "title": alert.title,
+            "description": alert.description,
+            "severity": alert.severity,
+            "status": alert.status,
+            "source_ip": alert.source_ip,
+            "destination_ip": alert.destination_ip,
+            "rule_id": alert.rule_id,
+            "log_entry_id": alert.log_entry_id,
+            "created_at": alert.created_at.isoformat() if alert.created_at else None,
+        }
+        await r.publish(settings.ALERT_CHANNEL, json.dumps(event))
+    except Exception as e:
+        logger.debug("Failed to publish alert to Redis: %s", e)
+
+
 async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogEntry:
     if not log_data.timestamp:
-        log_data.timestamp = datetime.utcnow()
+        log_data.timestamp = datetime.now(timezone.utc)
 
     normalized = LogProcessor.normalize_log(log_data.model_dump(exclude_none=True))
 
@@ -99,6 +121,9 @@ async def _process_log_entry(log_data: LogEntryCreate, db: AsyncSession) -> LogE
     for alert in alerts:
         db.add(alert)
     await db.commit()
+
+    for alert in alerts:
+        asyncio.ensure_future(_publish_alert(alert))
 
     asyncio.ensure_future(_publish_siem_event(log))
     asyncio.ensure_future(forward_to_ueba(log))
@@ -164,7 +189,7 @@ async def search_logs(
 async def get_log_stats(
     hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
 ):
-    start_time = datetime.utcnow() - timedelta(hours=hours)
+    start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
 
     result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= start_time))
     logs = result.scalars().all()
@@ -184,7 +209,7 @@ async def get_log_stats(
         by_level=by_level,
         by_source=by_source,
         by_category=by_category,
-        time_range={"start": start_time, "end": datetime.utcnow()},
+        time_range={"start": start_time, "end": datetime.now(timezone.utc)},
     )
 
 

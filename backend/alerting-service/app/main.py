@@ -116,9 +116,9 @@ app = FastAPI(
     ThreatPulse Alerting Service provides multi-channel notifications
     for security alerts. Supports Email, Slack, Discord, Telegram,
     and PagerDuty with severity-based routing.
-    
+
     ## Features
-    
+
     - **Multi-channel notifications**: Send alerts to multiple channels simultaneously
     - **Severity-based routing**: Automatic channel selection based on severity
     - **Rate limiting**: Per-channel rate limiting to prevent notification spam

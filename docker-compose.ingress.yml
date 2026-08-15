@@ -1,0 +1,22 @@
+# Ingress override — expose ThreatPulse frontend behind Traefik on clu5t3r.
+# Deploy:  docker compose -f docker-compose.yml -f docker-compose.ingress.yml up -d
+# Requires: DOMAIN=4rch3.io (and Cloudflare creds set on Traefik's .env)
+#
+# The frontend nginx proxies /api/* to internal backends over threat-pulse-net,
+# so only the frontend needs to be reachable from proxy-net.
+
+services:
+  frontend:
+    networks:
+      - threat-pulse-net
+      - proxy-net
+
+  siem-app:
+    networks:
+      - threat-pulse-net
+      - proxy-net
+
+networks:
+  proxy-net:
+    name: proxy-net
+    external: true

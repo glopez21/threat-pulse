@@ -76,7 +76,7 @@ export default function Forensics() {
       {activeTab === 'evidence' && (
         <div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {evidence?.map((item: any) => (
+            {evidence?.map((item: { id: string; item_id: string; status: string; evidence_type: string; description: string; source_host: string; hash_sha256?: string }) => (
               <div key={item.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-mono text-gray-500">{item.item_id}</span>
@@ -101,7 +101,7 @@ export default function Forensics() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <h2 className="text-lg font-semibold text-white">Collection Tasks</h2>
-            {collections?.map((task: any) => (
+            {collections?.map((task: { id: number; target_host: string; case_id: string; status: string; evidence_types: string[] }) => (
               <div key={task.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -151,7 +151,7 @@ export default function Forensics() {
 
       {activeTab === 'checklists' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {checklists?.map((cl: any) => (
+          {checklists?.map((cl: { id: string; name: string; severity: string; description: string; steps: { title: string }[] }) => (
             <div key={cl.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-white font-medium">{cl.name}</h3>
@@ -163,7 +163,7 @@ export default function Forensics() {
               </div>
               <p className="text-gray-400 text-xs mb-2">{cl.description}</p>
               <div className="space-y-1">
-                {cl.steps?.map((step: any, i: number) => (
+                {cl.steps?.map((step: { title: string }, i: number) => (
                   <div key={i} className="flex items-start gap-2 text-xs">
                     <FiCheckCircle className="text-gray-600 mt-0.5" />
                     <span className="text-gray-400">{step.title}</span>

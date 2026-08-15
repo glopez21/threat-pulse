@@ -16,7 +16,7 @@ THREAT_RULES: List[Dict] = [
         "name": "SQL Injection Attempt",
         "description": "SQL Injection attempt detected",
         "severity": "critical",
-        "pattern": r"(\\b(SELECT|INSERT|UPDATE|DELETE|DROP|UNION)\\b|'|(--|#))",
+        "pattern": r"(\b(SELECT|INSERT|UPDATE|DELETE|DROP|UNION)\b|'|(--|#))",
         "rule_type": "pattern",
         "metadata": {
             "mitre_id": "T1190",
@@ -256,7 +256,7 @@ THREAT_RULES: List[Dict] = [
         "name": "Ransomware Indicator",
         "description": "Ransomware activity detected",
         "severity": "critical",
-        "pattern": r"(\\.locked|\\.encrypted|ransom|decrypt|your files|victim)",
+        "pattern": r"(\\.locked|\\.encrypted|ransom|decrypt your files|your files have been)",
         "rule_type": "pattern",
         "metadata": {
             "mitre_id": "T1486",
@@ -376,7 +376,7 @@ THREAT_RULES: List[Dict] = [
         "name": "LDAP Injection",
         "description": "LDAP injection attempt",
         "severity": "high",
-        "pattern": r"(\\*\\)|\\)\\(|\\(|\\|\\||\\bmod\\b)",
+        "pattern": r"(\*\)|\)\(|\(|\|\||\bmod\b)",
         "rule_type": "pattern",
         "metadata": {
             "mitre_id": "",

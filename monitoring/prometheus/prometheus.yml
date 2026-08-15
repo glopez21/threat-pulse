@@ -24,10 +24,10 @@ scrape_configs:
     static_configs:
       - targets: ['node_exporter:9100']
 
-  # Traefik metrics
+  # Traefik metrics (internal metrics entrypoint on proxy-net)
   - job_name: 'traefik'
     static_configs:
-      - targets: ['traefik:8080']
+      - targets: ['traefik:9090']
 
   # Auth service
   - job_name: 'auth-service'
@@ -35,34 +35,10 @@ scrape_configs:
       - targets: ['auth-service:8000']
     metrics_path: /metrics
 
-  # Incident Response
-  - job_name: 'incident-response'
-    static_configs:
-      - targets: ['incident-response:8000']
-    metrics_path: /metrics
-
   # Network Monitor
   - job_name: 'network-monitor'
     static_configs:
-      - targets: ['network-monitor:8000']
-    metrics_path: /metrics
-
-  # SIEM App
-  - job_name: 'siem-app'
-    static_configs:
-      - targets: ['siem-app:8000']
-    metrics_path: /metrics
-
-  # Vulnerability Scanner
-  - job_name: 'vuln-scanner'
-    static_configs:
-      - targets: ['vuln-scanner:8000']
-    metrics_path: /metrics
-
-  # Security Orchestrator
-  - job_name: 'security-orchestrator'
-    static_configs:
-      - targets: ['security-orchestrator:8000']
+      - targets: ['network-monitor:8010']
     metrics_path: /metrics
 
   # Threat Intel
@@ -71,12 +47,7 @@ scrape_configs:
       - targets: ['threat-intel:8000']
     metrics_path: /metrics
 
-  # Redis exporter
-  - job_name: 'redis'
-    static_configs:
-      - targets: ['redis:6379']
-
-  # PostgreSQL exporter
-  - job_name: 'postgres'
-    static_configs:
-      - targets: ['postgres:5432']
+  # Services that do not expose a /metrics endpoint yet are omitted to
+  # keep the target list clean:
+  #   incident-response, siem-app, vuln-scanner, security-orchestrator,
+  #   redis (no exporter), postgres (no exporter)

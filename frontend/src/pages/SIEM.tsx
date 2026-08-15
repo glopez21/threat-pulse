@@ -40,11 +40,18 @@ export default function SIEM() {
   const { data: logs, isLoading, refetch } = useQuery<PaginatedResponse<LogEntry>>({
     queryKey: ['logs', page, level, source],
     queryFn: async () => {
-      const params = new URLSearchParams({ page: page.toString(), per_page: '50' })
+      const params = new URLSearchParams({ skip: ((page - 1) * 50).toString(), limit: '50' })
       if (level) params.append('level', level)
       if (source) params.append('source', source)
       const res = await api.get(`/api/siem/logs?${params}`)
-      return res.data
+      const items: LogEntry[] = Array.isArray(res.data) ? res.data : []
+      return {
+        data: items,
+        total: items.length,
+        page,
+        per_page: 50,
+        total_pages: Math.ceil(items.length / 50) || 1,
+      }
     },
     refetchInterval: 5000,
   })
@@ -187,13 +194,13 @@ export default function SIEM() {
                       {new Date(log.timestamp).toLocaleString()}
                     </td>
                     <td className="px-4 py-2">
-                      <span className={`uppercase text-xs font-semibold ${levelColors[log.level]}`}>
+                      <span className={`uppercase text-xs font-semibold ${levelColors[log.level.toLowerCase() as keyof typeof levelColors] || 'text-gray-400'}`}>
                         {log.level}
                       </span>
                     </td>
                     <td className="px-4 py-2 text-gray-300">{log.source}</td>
                     <td className="px-4 py-2 text-gray-200">{log.message}</td>
-                    <td className="px-4 py-2 text-cyber-secondary">{log.source_ip || '-'}
+                    <td className="px-4 py-2 text-cyber-secondary">{log.ip_address || log.source_ip || '-'}
                     </td>
                   </tr>
                 ))

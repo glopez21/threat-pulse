@@ -1,8 +1,7 @@
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.database import async_session_factory
 from db.models import AgentSession, AgentTurn
@@ -51,7 +50,7 @@ class AgentMemory:
             )
             session.add(turn)
             agent_session.turn_count = turn_number
-            agent_session.updated_at = datetime.utcnow()
+            agent_session.updated_at = datetime.now(timezone.utc)
             await session.commit()
 
     async def load_history(self) -> list[dict]:
@@ -83,5 +82,5 @@ class AgentMemory:
             if agent_session:
                 agent_session.conclusion = conclusion
                 agent_session.status = "completed"
-                agent_session.updated_at = datetime.utcnow()
+                agent_session.updated_at = datetime.now(timezone.utc)
                 await session.commit()

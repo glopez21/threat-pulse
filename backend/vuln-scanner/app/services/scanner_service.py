@@ -1,7 +1,7 @@
 import socket
 import concurrent.futures
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 logging.basicConfig(level=logging.INFO)
@@ -96,7 +96,7 @@ class PortScanner:
             "ip": ip,
             "open_ports": open_ports,
             "port_count": len(open_ports),
-            "scan_time": datetime.utcnow().isoformat(),
+            "scan_time": datetime.now(timezone.utc).isoformat(),
         }
 
 
@@ -168,7 +168,7 @@ class ScanOrchestrator:
     @staticmethod
     def run_scan(target_ips: List[str], scan_type: str = "basic") -> Dict[str, Any]:
         results = {
-            "start_time": datetime.utcnow(),
+            "start_time": datetime.now(timezone.utc),
             "hosts": [],
             "total_vulnerabilities": 0,
             "vulnerabilities_by_severity": {
@@ -202,6 +202,6 @@ class ScanOrchestrator:
                 }
             )
 
-        results["end_time"] = datetime.utcnow()
+        results["end_time"] = datetime.now(timezone.utc)
 
         return results

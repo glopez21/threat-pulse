@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException
 
-from ..services.graph_builder import GraphBuilder
 from ..services.blast_radius import BlastRadiusEngine
 from ..models.graph import NODE_LABELS, EDGE_TYPES
 

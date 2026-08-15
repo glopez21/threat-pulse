@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.database import get_db
 from app.schemas.network import NetworkDashboard
@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.get("/summary", response_model=NetworkDashboard)
 async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     last_24h = now - timedelta(hours=24)
 
     result = await db.execute(

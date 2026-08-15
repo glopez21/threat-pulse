@@ -6,13 +6,18 @@ from app.core.database import init_db, close_db
 from app.api.v1 import logs, alerts, rules, dashboard
 from app.api.v1 import webhooks
 from app.services.rule_catalog import ensure_seed_rules
+from app.services.syslog_listener import SyslogListener
+
+_syslog_listener = SyslogListener()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     ensure_seed_rules()
+    await _syslog_listener.start()
     yield
+    await _syslog_listener.stop()
     await close_db()
 
 

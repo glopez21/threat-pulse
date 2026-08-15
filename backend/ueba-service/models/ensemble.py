@@ -1,6 +1,5 @@
 import json
-import math
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 from sklearn.neighbors import LocalOutlierFactor

@@ -1,6 +1,6 @@
 import json
-from datetime import datetime
-from typing import Any, Optional
+from datetime import datetime, timezone
+from typing import Optional
 
 import redis.asyncio as aioredis
 
@@ -47,6 +47,6 @@ class AlertPublisher:
             "recommended_action": recommended_action,
             "rule_name": rule_name,
             "axis": axis,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         await redis_client.publish(AlertPublisher.CHANNEL, json.dumps(alert, default=str))

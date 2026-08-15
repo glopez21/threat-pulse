@@ -1,5 +1,5 @@
 from typing import Dict, Any, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -57,7 +57,7 @@ class IncidentService:
         incident.status = status
 
         if status == "resolved":
-            incident.resolved_at = datetime.utcnow()
+            incident.resolved_at = datetime.now(timezone.utc)
 
         timeline = TimelineEntry(
             incident_id=incident.id,
@@ -208,7 +208,7 @@ class PlaybookService:
             playbook_id=playbook_id,
             executed_by=executed_by,
             status="running",
-            started_at=datetime.utcnow(),
+            started_at=datetime.now(timezone.utc),
         )
         db.add(execution)
 
@@ -236,7 +236,7 @@ class PlaybookService:
         execution.status = "completed"
         execution.current_step = len(playbook.steps)
         execution.results = results
-        execution.completed_at = datetime.utcnow()
+        execution.completed_at = datetime.now(timezone.utc)
 
         timeline = TimelineEntry(
             incident_id=incident_id,
@@ -261,7 +261,7 @@ class EvidenceService:
             {
                 "action": "collected",
                 "by": collected_by,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         ]
 
@@ -307,7 +307,7 @@ class EvidenceService:
             {
                 "action": action,
                 "by": user_id,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         )
         evidence.chain_of_custody = chain

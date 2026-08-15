@@ -16,13 +16,12 @@ UsesIsolation Forest algorithm for unsupervised anomaly detection.
 
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Tuple, Optional, Any
+from typing import Dict, List, Any
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler, RobustScaler
 from sklearn.decomposition import PCA
 import joblib
-import os
-from datetime import datetime, timedelta
+from datetime import datetime
 
 
 class AnomalyDetector:

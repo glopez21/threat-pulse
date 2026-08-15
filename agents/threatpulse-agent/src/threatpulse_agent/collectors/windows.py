@@ -41,10 +41,9 @@ class WindowsLogCollector:
                         "timestamp": event.TimeGenerated.isoformat() if hasattr(event.TimeGenerated, "isoformat") else str(event.TimeGenerated),
                         "level": self._map_level(event.EventType),
                         "source": self.source,
-                        "source_name": f"Windows/{log_name}",
                         "message": str(event.StringInserts or event.EventID)[:2000],
                         "category": "windows_event",
-                        "raw_data": f"EventID: {event.EventID} | Category: {event.EventCategory} | Type: {event.EventType}",
+                        "raw_data": {"event_id": event.EventID, "category": event.EventCategory, "type": event.EventType, "source": f"Windows/{log_name}"},
                     })
                 self._win32evtlog.CloseEventLog(hand)
             except Exception as e:

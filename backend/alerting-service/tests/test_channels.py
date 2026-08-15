@@ -3,10 +3,9 @@ Unit tests for the alerting service.
 """
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.schemas.alerts import AlertEvent, SeverityLevel, ChannelType
-from app.channels.base import BaseChannel, AlertMessage
+from app.schemas.alerts import AlertEvent, SeverityLevel
+from app.channels.base import BaseChannel
 from app.channels.email import EmailChannel
 from app.channels.slack import SlackChannel
 from app.channels.discord import DiscordChannel

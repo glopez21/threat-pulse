@@ -26,7 +26,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/incidentdb
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/incidentdb
       REDIS_URL: redis://redis:6379
       CELERY_BROKER_URL: redis://redis:6379
     depends_on:

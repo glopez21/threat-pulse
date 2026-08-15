@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 
 from fastapi import Depends, HTTPException, status
@@ -54,7 +54,7 @@ def generate_api_key() -> str:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
-    expire = datetime.utcnow() + (expires_delta or timedelta(hours=settings.jwt_expiration_hours))
+    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(hours=settings.jwt_expiration_hours))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
@@ -86,3 +86,38 @@ async def require_admin(current_user: User = Depends(get_current_user)):
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
+
+
+async def get_agent_from_token(
+    token: str = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db),
+):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate agent credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        token_type = payload.get("type")
+        username = payload.get("sub")
+        if token_type != "service_account" or not username or not username.startswith("service:agent-"):
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+
+    from app.models.user import ServiceAccountModel, AgentModel
+    from sqlalchemy import select
+
+    sa_name = username.split(":", 1)[1]
+    result = await db.execute(select(ServiceAccountModel).where(ServiceAccountModel.name == sa_name))
+    sa = result.scalar_one_or_none()
+    if not sa or not sa.is_active:
+        raise credentials_exception
+
+    result = await db.execute(select(AgentModel).where(AgentModel.service_account_id == sa.id))
+    agent = result.scalar_one_or_none()
+    if not agent:
+        raise credentials_exception
+
+    return agent

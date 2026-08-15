@@ -2,9 +2,8 @@ import socket
 import time
 import logging
 import requests
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
-from dataclasses import dataclass
 import json
 import redis
 
@@ -129,7 +128,7 @@ class DataEnricher:
             if threat_data:
                 enriched["enrichment"]["threat"] = threat_data
 
-        enriched["enrichment"]["enriched_at"] = datetime.utcnow().isoformat()
+        enriched["enrichment"]["enriched_at"] = datetime.now(timezone.utc).isoformat()
         return enriched
 
     def enrich_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

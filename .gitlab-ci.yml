@@ -109,7 +109,7 @@ test-unit:
     POSTGRES_USER: threatpulse
     POSTGRES_PASSWORD: threatpulse123
     POSTGRES_DB: threatpulse_test
-    DATABASE_URL: postgresql://threatpulse:threatpulse123@postgres:5432/threatpulse_test
+    DATABASE_URL: postgresql+asyncpg://threatpulse:threatpulse123@postgres:5432/threatpulse_test
     REDIS_URL: redis://redis:6379
     JWT_SECRET: test-secret-key
   before_script:

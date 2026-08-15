@@ -1,3 +1,6 @@
+global:
+  slack_api_url: 'https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX'
+
 route:
   group_by: ['alertname', 'severity']
   group_wait: 30s

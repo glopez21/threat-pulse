@@ -5,11 +5,11 @@ Handles routing alerts to appropriate channels based on severity and configurati
 """
 
 import logging
-from typing import Dict, List, Optional, Any
-from datetime import datetime
+from typing import Dict, List, Optional
+from datetime import datetime, timezone
 
 from app.channels import channel_registry, BaseChannel
-from app.schemas.alerts import AlertEvent, SeverityLevel, ChannelType
+from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.config import settings
 from app.database import async_session_factory
 from app.models.alert import NotificationLog, AlertRecord
@@ -193,7 +193,7 @@ class AlertRouter:
         try:
             async with async_session_factory() as session:
                 log = NotificationLog(
-                    alert_id=alert.alert_id or f"alert-{datetime.utcnow().timestamp()}",
+                    alert_id=alert.alert_id or f"alert-{datetime.now(timezone.utc).timestamp()}",
                     channel_type=channel_name,
                     status="sent" if success else "failed",
                     error_message=None if success else "Send failed",

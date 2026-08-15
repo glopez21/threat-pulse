@@ -5,7 +5,6 @@ Based on keywords and CVSS score - no ML model needed for inference.
 """
 
 import re
-import numpy as np
 
 
 class SeverityPredictor:
@@ -218,7 +217,6 @@ class SeverityPredictor:
 # Demo / CLI
 def main():
     """Demo CLI."""
-    import json
 
     predictor = SeverityPredictor()
 

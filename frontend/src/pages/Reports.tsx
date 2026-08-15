@@ -5,7 +5,7 @@ interface ReportTemplate {
   id: string
   name: string
   description: string
-  icon: React.ComponentType<any>
+  icon: React.ComponentType<{ className?: string }>
   category: string
   format: 'PDF' | 'CSV' | 'JSON'
 }

@@ -130,6 +130,7 @@ export interface LogEntry {
   message: string                                      // Log message content
   category: string                                     // Log category (network, auth, etc.)
   source_ip?: string                                   // Source IP address (if applicable)
+  ip_address?: string                                  // Backend field name for IP
   user?: string                                        // Associated username (if applicable)
   raw_log?: string                                     // Original raw log (for forensics)
 }

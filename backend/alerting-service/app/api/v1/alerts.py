@@ -6,7 +6,6 @@ Provides REST endpoints for alert management.
 
 import logging
 from typing import List, Optional
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,11 +17,9 @@ from app.schemas.alerts import (
     AlertResponse,
     AlertEvent,
     SeverityLevel,
-    NotificationStatus,
 )
 from app.models.alert import AlertRecord, NotificationLog
 from app.services.alert_router import alert_router
-from app.channels import channel_registry, create_channel_from_config
 
 
 logger = logging.getLogger(__name__)

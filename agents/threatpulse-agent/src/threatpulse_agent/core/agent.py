@@ -36,8 +36,10 @@ class ThreatPulseAgent:
         interval: int = 30,
         tls_verify: bool = True,
         rate_limit: int = 100,
+        auth_url: str = "",
     ):
         self.api_url = api_url
+        self.auth_url = auth_url or api_url.replace("/api/siem", "/api/auth")
         self.token = token
         self.source = source or os.uname().nodename
         self.log_dir = log_dir
@@ -46,6 +48,7 @@ class ThreatPulseAgent:
         self._running = False
         self._stats = {"sent": 0, "failed": 0, "batches": 0}
         self._collectors = []
+        self._heartbeat_counter = 0
 
     def _setup_collectors(self):
         if sys.platform == "win32":
@@ -76,6 +79,10 @@ class ThreatPulseAgent:
             except Exception as e:
                 logger.error("Collection error: %s", e)
                 self._stats["failed"] += 1
+
+            self._heartbeat_counter += 1
+            if self._heartbeat_counter % 5 == 0:
+                await self.client.send_heartbeat(self.auth_url)
 
             for _ in range(self.interval):
                 if not self._running:

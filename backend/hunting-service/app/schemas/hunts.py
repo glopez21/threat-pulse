@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class HuntSessionCreate(BaseModel):
@@ -24,8 +24,7 @@ class HuntSessionResponse(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class HuntResultResponse(BaseModel):
@@ -37,5 +36,4 @@ class HuntResultResponse(BaseModel):
     findings: list[Any]
     created_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

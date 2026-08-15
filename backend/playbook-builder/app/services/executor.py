@@ -31,7 +31,7 @@ class PlaybookExecutor:
             }
 
             try:
-                action_result = execute_action(
+                action_result = await execute_action(
                     step.get("action", ""),
                     step.get("parameters", {}),
                 )

@@ -3,12 +3,14 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 import redis
 
 from app.core.config import settings
+from app.services.c2_detector import C2Detector
+from app.services.enforcer import Enforcer
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ KILL_CHAIN_STAGES = {
     "installation": 5,
     "command_and_control": 6,
     "actions_on_objectives": 7,
+    "execution": 4.5,
 }
 
 MITRE_TECHNIQUE_NAMES = {
@@ -243,6 +246,56 @@ def _get_default_rules() -> List[Dict[str, Any]]:
             "mitre_techniques": ["T1059"],
             "tags": ["suspicious-process", "execution"],
         },
+        {
+            "name": "c2_beaconing",
+            "description": "C2 beaconing detected: periodic check-ins to external endpoint with low-jitter intervals",
+            "severity": "critical",
+            "correlation_type": "threshold",
+            "conditions": [
+                {
+                    "field": "message",
+                    "pattern": ".*(beaconing|c2_infrastructure|low_jitter|moderate_jitter).*",
+                },
+            ],
+            "time_window": 3600,
+            "threshold": 1,
+            "required_fields": ["source_ip"],
+            "kill_chain_stage": "command_and_control",
+            "mitre_techniques": ["T1071", "T1572"],
+            "tags": ["c2", "beaconing", "command-and-control", "preemptive"],
+        },
+        {
+            "name": "dga_detection",
+            "description": "Domain Generation Algorithm (DGA) detected: algorithmically generated domain name suggesting C2 communication",
+            "severity": "high",
+            "correlation_type": "pattern",
+            "conditions": [
+                {
+                    "field": "message",
+                    "pattern": ".*(dga|algorithmically.generated|domain_generation).*",
+                },
+            ],
+            "required_fields": [],
+            "kill_chain_stage": "command_and_control",
+            "mitre_techniques": ["T1568", "T1071"],
+            "tags": ["dga", "c2", "command-and-control", "preemptive"],
+        },
+        {
+            "name": "c2_framework_signature",
+            "description": "Known C2 framework signature matched: Cobalt Strike, Metasploit, Sliver, Havoc, or similar",
+            "severity": "critical",
+            "correlation_type": "pattern",
+            "conditions": [
+                {
+                    "field": "message",
+                    "pattern": ".*(cobalt.strike|metasploit|sliver|havoc|bruteratel|nighthawk).*",
+                },
+            ],
+            "required_fields": [],
+            "kill_chain_stage": "command_and_control",
+            "mitre_techniques": ["T1587", "T1588"],
+            "tags": ["c2", "framework", "preemptive"],
+        },
     ]
     return [_compile_rule_patterns(r) for r in rules]
 
@@ -250,13 +303,13 @@ def _get_default_rules() -> List[Dict[str, Any]]:
 class StateTracker:
     def __init__(self):
         self._sessions: Dict[str, Dict[str, Any]] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def start_session(self, session_id: str, metadata: Dict | None = None):
         with self._lock:
             self._sessions[session_id] = {
                 "events": [],
-                "start_time": datetime.utcnow(),
+                "start_time": datetime.now(timezone.utc),
                 "metadata": metadata or {},
             }
 
@@ -267,7 +320,7 @@ class StateTracker:
             self._sessions[session_id]["events"].append(
                 {
                     **event,
-                    "timestamp": event.get("timestamp", datetime.utcnow().isoformat()),
+                    "timestamp": event.get("timestamp", datetime.now(timezone.utc).isoformat()),
                 }
             )
 
@@ -280,7 +333,7 @@ class StateTracker:
             return self._sessions.pop(session_id, None)
 
     def cleanup_old_sessions(self, max_age_hours: int = 24):
-        cutoff = datetime.utcnow() - timedelta(hours=max_age_hours)
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
         with self._lock:
             expired = [
                 sid for sid, session in self._sessions.items() if session["start_time"] < cutoff
@@ -300,6 +353,9 @@ class CorrelationEngine:
         self._redis_client: redis.Redis | None = None
         self._pubsub_thread: threading.Thread | None = None
         self._running = False
+        self._enricher = None
+        self._c2_detector = C2Detector()
+        self._enforcer = Enforcer()
         self._load_default_rules()
         if self.config.get("custom_rules"):
             self.rules.extend(self.config["custom_rules"])
@@ -313,8 +369,9 @@ class CorrelationEngine:
             self._redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
         return self._redis_client
 
-    def start_redis_listener(self):
+    def start_redis_listener(self, enricher=None):
         self._running = True
+        self._enricher = enricher
         self._pubsub_thread = threading.Thread(target=self._listen_events, daemon=True)
         self._pubsub_thread.start()
         logger.info(
@@ -343,6 +400,11 @@ class CorrelationEngine:
                     logger.error("Error processing event from Redis: %s", e)
 
     def process_event(self, event: Dict[str, Any]) -> List[Dict[str, Any]]:
+        if self._enricher and settings.ENABLE_ENRICHMENT:
+            try:
+                event = self._enricher.enrich(event)
+            except Exception as e:
+                logger.warning("Enrichment failed: %s", e)
         alerts = self.analyze([event])
         if alerts:
             redis_client = self._get_redis()
@@ -354,6 +416,29 @@ class CorrelationEngine:
         all_alerts = []
         for event in events:
             event_ts = self._parse_timestamp(event.get("timestamp"))
+
+            self._c2_detector.record_event(
+                event.get("source_ip") or event.get("src_ip")
+            )
+            c2_result = self._c2_detector.analyze_event(event)
+            if c2_result:
+                c2_alert = {
+                    "rule_name": "c2_beaconing" if c2_result.get("beacon_count", 0) >= 3 else "c2_infrastructure",
+                    "rule_description": "Preemptive C2 infrastructure detection",
+                    "severity": "critical" if c2_result.get("auto_escalate") else "high",
+                    "message": "C2 infrastructure detected: " + "; ".join(c2_result.get("indicators", [])),
+                    "attack_phase": "Command And Control",
+                    "kill_chain_stage": "command_and_control",
+                    "risk_score": c2_result.get("risk_score", 50),
+                    "confidence": c2_result.get("confidence", 0.5),
+                    "matched_events": [event],
+                    "mitre_techniques": ["T1071", "T1572"],
+                    "tags": ["c2", "preemptive", "command-and-control"],
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "c2_details": c2_result,
+                }
+                all_alerts.append(c2_alert)
+
             with self._lock:
                 for rule in self.rules:
                     if not rule.get("is_enabled", True):
@@ -362,6 +447,13 @@ class CorrelationEngine:
                     if matched:
                         alert = self._create_alert(rule, [event])
                         all_alerts.append(alert)
+
+        for alert in all_alerts:
+            try:
+                self._enforcer.evaluate_alert(alert)
+            except Exception:
+                logger.exception("Enforcement failed for alert")
+
         return all_alerts
 
     def _check_rule(self, rule: Dict[str, Any], event: Dict[str, Any], event_ts: datetime) -> bool:
@@ -399,7 +491,7 @@ class CorrelationEngine:
             return len(self._event_buffer[rule_key]) >= threshold
 
     def _prune_all_buffers(self):
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         for key in list(self._event_buffer.keys()):
             self._prune_buffer(key, now - timedelta(hours=1))
 
@@ -479,7 +571,7 @@ class CorrelationEngine:
             "matched_events": matched_events,
             "mitre_techniques": rule.get("mitre_techniques", []),
             "tags": rule.get("tags", []),
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
     def _calculate_risk_score(self, severity: str, event_count: int) -> float:
@@ -496,7 +588,7 @@ class CorrelationEngine:
                 return datetime.fromisoformat(ts)
             except (ValueError, TypeError):
                 pass
-        return datetime.utcnow()
+        return datetime.now(timezone.utc)
 
     def get_statistics(self) -> Dict[str, Any]:
         return {

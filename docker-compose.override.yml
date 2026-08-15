@@ -1,0 +1,42 @@
+# Local deployment overrides (m41n-cachyOS / 192.168.1.30)
+#
+# Resolves port conflicts with the running Augur (:8000) and LogSentry (:8080)
+# stacks, and points LLM-backed services at the host gateway for Ollama.
+
+services:
+  frontend:
+    ports:
+      - "8081:80"
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+  siem-app:
+    ports:
+      - "5514:5514/udp"
+
+  network-monitor:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8010"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  rag-service:
+    environment:
+      OLLAMA_BASE_URL: "http://172.23.0.1:11434"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/rag/schema', timeout=3)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  security-orchestrator:
+    environment:
+      OLLAMA_HOST: "http://172.23.0.1:11434"
+
+  soc-agent:
+    environment:
+      OLLAMA_BASE_URL: "http://172.23.0.1:11434"

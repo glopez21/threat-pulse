@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.database import get_db
 from app.models.correlation import CorrelationAlert
@@ -47,7 +47,7 @@ async def get_alert_stats(
     hours: int = Query(default=24, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
 ):
-    start_time = datetime.utcnow() - timedelta(hours=hours)
+    start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
     result = await db.execute(
         select(CorrelationAlert).where(CorrelationAlert.created_at >= start_time)
     )

@@ -5,8 +5,7 @@ Loads configuration from environment variables with sensible defaults.
 """
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings
-from typing import Optional
+from pydantic_settings import SettingsConfigDict, BaseSettings
 
 
 class Settings(BaseSettings):
@@ -73,6 +72,10 @@ class Settings(BaseSettings):
     routing_low_channels: list[str] = ["email"]
     routing_info_channels: list[str] = []
 
+    # Incident bridge
+    incident_service_url: str = "http://incident-response:8000"
+    incident_min_severity: str = "high"
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",
@@ -87,10 +90,5 @@ class Settings(BaseSettings):
             return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        extra = "ignore"
-
-
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 settings = Settings()

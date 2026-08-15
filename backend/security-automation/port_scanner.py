@@ -59,12 +59,12 @@ def scan_host(host, ports, threads=100, timeout=1):
     """Scan multiple ports on a host."""
     print(f"[*] Scanning {host} for {len(ports)} ports...")
     start_time = datetime.now()
-    
+
     open_ports = []
-    
+
     with ThreadPoolExecutor(max_workers=threads) as executor:
         future_to_port = {executor.submit(scan_port, host, port, timeout): port for port in ports}
-        
+
         for future in as_completed(future_to_port):
             port = future_to_port[future]
             try:
@@ -74,7 +74,7 @@ def scan_host(host, ports, threads=100, timeout=1):
                     print(f"    [+] Port {port}/tcp OPEN ({service})")
             except Exception as e:
                 pass
-    
+
     elapsed = (datetime.now() - start_time).total_seconds()
     return {
         'host': host,
@@ -91,26 +91,26 @@ def main():
     parser.add_argument('--timeout', type=float, default=1.0, help='Connection timeout')
     parser.add_argument('--common', action='store_true', help='Scan only common ports')
     args = parser.parse_args()
-    
+
     if args.common:
         ports = list(COMMON_PORTS.keys())
     else:
         ports = parse_port_range(args.ports)
-    
+
     try:
         target_ip = socket.gethostbyname(args.target)
     except socket.gaierror:
         print(f"[!] Error: Could not resolve {args.target}")
         return
-    
+
     print(f"[*] Target: {args.target} ({target_ip})")
     print(f"[*] Ports: {len(ports)}")
-    
+
     result = scan_host(target_ip, ports, args.threads, args.timeout)
-    
+
     print(f"\n[+] Scan complete in {result['scan_time']:.2f}s")
     print(f"    Total open ports: {result['total_open']}")
-    
+
     if result['open_ports']:
         print("\n[+] Summary:")
         for p in result['open_ports']:

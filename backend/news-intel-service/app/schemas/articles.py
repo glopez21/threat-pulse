@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class ArticleCreate(BaseModel):
@@ -31,8 +31,7 @@ class ArticleResponse(BaseModel):
     tags: list[Any]
     entities: dict[str, Any]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ArticleSummary(BaseModel):
@@ -45,5 +44,4 @@ class ArticleSummary(BaseModel):
     sentiment: str
     tags: list[Any]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

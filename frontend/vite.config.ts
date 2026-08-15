@@ -41,6 +41,14 @@ export default defineConfig({
         target: 'http://threat-intel:8000',
         changeOrigin: true,
       },
+      '/api/correlation': {
+        target: 'http://correlation-service:8000',
+        changeOrigin: true,
+      },
+      '/api/enrichment': {
+        target: 'http://correlation-service:8000',
+        changeOrigin: true,
+      },
     },
   },
 })

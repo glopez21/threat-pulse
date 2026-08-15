@@ -58,24 +58,35 @@
 - **Vulnerability Scanner** - Automated security assessments
 - **Threat Intelligence** - Integration with MISP and VirusTotal
 - **Security Orchestrator** - AI/ML-powered automation with n8n workflows
+- **Correlation Engine** — Multi-step attack correlation with preemptive C2 infrastructure detection (beaconing analysis, DGA, C2 framework signatures)
+- **Enforcement Triggers** — Automated SOAR actions: IP blocking (iptables), container isolation (Docker), kill process, webhook dispatch
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                      ThreatPulse                           │
-├─────────────────────────────────────────────────────────────────────┤
-│  Frontend (React) ──► Traefik Gateway ──► Auth Service (FastAPI)    │
-│                              │                                       │
-│  ┌───────────────────────────┼───────────────────────────────────┐  │
-│  │  Incident   │   SIEM App   │  Network   │  Threat    │ Vuln  │  │
-│  │  Response   │ (TimescaleDB) │  Monitor   │  Intel     │Scanner│  │
-│  └───────────────────────────┴───────────────────────────────────┘  │
-├─────────────────────────────────────────────────────────────────────┤
-│  Infrastructure: PostgreSQL + TimescaleDB | Redis | Prometheus     │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                           ThreatPulse                                   │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Frontend (React) ──► Traefik Gateway ──► Auth Service (FastAPI)        │
+│                              │                                           │
+│  ┌───────────────────────────┼───────────────────────────────────┐      │
+│  │  Incident   │   SIEM App   │  Network   │  Threat    │ Vuln  │      │
+│  │  Response   │ (TimescaleDB) │  Monitor   │  Intel     │Scanner│      │
+│  └───────────────────────────┴───────────────────────────────────┘      │
+│                              │                                           │
+│  ┌───────────────────────────┴───────────────────────────────────┐      │
+│  │  Correlation Engine (enrichment + C2 detection + enforcement) │      │
+│  │  ├─ Enrichment: GeoIP, DNS, threat intel lookup               │      │
+│  │  ├─ C2 Detector: beaconing, DGA, framework signatures         │      │
+│  │  └─ Enforcer: block IP, isolate container, webhooks           │      │
+│  └───────────────────────────────────────────────────────────────┘      │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Agents: threatpulse-agent (file/journald/docker collectors + queue)   │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Infrastructure: PostgreSQL + TimescaleDB | Redis | Prometheus | Neo4j  │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -91,6 +102,10 @@
 | Cache | Redis |
 | Monitoring | Prometheus, Grafana |
 | Orchestration | n8n |
+| Rule Engine | Correlation Engine (MITRE ATT&CK mapping) |
+| C2 Detection | Beaconing, DGA, framework signature analysis |
+| Enforcement | iptables, Docker API, Slack/Teams webhooks |
+| Data Enrichment | GeoIP (MaxMind), DNS, threat intel APIs |
 
 ---
 

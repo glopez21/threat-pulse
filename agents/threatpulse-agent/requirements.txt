@@ -1,8 +1,11 @@
-# threatpulse-agent - Lightweight connector for ThreatPulse SOC platform
-httpx>=0.25.0
-pydantic>=2.0.0
-pydantic-settings>=2.0.0
-python-dotenv>=1.0.0
-rich>=13.0.0
-typer>=0.9.0
-pyyaml>=6.0
+# threatpulse-agent v2.0.0
+httpx==0.25.2
+pydantic==2.5.3
+pydantic-settings==2.1.0
+python-dotenv==1.0.0
+rich==13.7.0
+typer==0.9.0
+click==8.1.7
+pyyaml==6.0.1
+# Optional: docker>=7.0.0  # for Docker SDK collector
+# Optional: pywin32>=306    # for Windows Event Log collector

@@ -27,7 +27,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/siemdb
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/siemdb
       REDIS_URL: redis://redis:6379
       SECRET_KEY: dev-secret-key
     depends_on:

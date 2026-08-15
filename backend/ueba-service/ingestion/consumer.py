@@ -1,14 +1,12 @@
 import json
 from abc import ABC, abstractmethod
-from datetime import datetime
-from typing import Any, Dict, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict
 from uuid import UUID
 
-import redis.asyncio as aioredis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alerting.publisher import redis_client
-from config import settings
 
 
 class BaseEventConsumer(ABC):
@@ -42,7 +40,7 @@ class BaseEventConsumer(ABC):
             {
                 "event_id": str(orm_obj.id),
                 "type": self.STREAM_KEY,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "payload": json.dumps(enriched.model_dump() if hasattr(enriched, "model_dump") else enriched, default=str),
             }
         )
