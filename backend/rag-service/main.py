@@ -66,3 +66,8 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/rag")
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "rag-service"}

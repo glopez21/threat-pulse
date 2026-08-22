@@ -108,6 +108,16 @@ services:
   rag-service:
     image: localhost:5122/threatpulse-rag-service:latest
     build: !reset null
+    environment:
+      OLLAMA_BASE_URL: http://threat-pulse-ollama:11434
+    extra_hosts:
+      - "threat-pulse-ollama:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   security-orchestrator:
     image: localhost:5122/threatpulse-security-orchestrator:latest
