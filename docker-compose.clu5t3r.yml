@@ -9,6 +9,15 @@ services:
   alerting-service:
     image: localhost:5122/threatpulse-alerting-service:latest
     build: !reset null
+    environment:
+      ROUTING_CRITICAL_CHANNELS: '["pagerduty","slack","email","augur"]'
+      ROUTING_HIGH_CHANNELS: '["slack","email","augur"]'
+      ROUTING_MEDIUM_CHANNELS: '["slack","augur"]'
+      ROUTING_LOW_CHANNELS: '["email","augur"]'
+      ROUTING_INFO_CHANNELS: '["augur"]'
+    networks:
+      - threat-pulse-net
+      - augur-default
 
   auth-service:
     image: localhost:5122/threatpulse-auth-service:latest
@@ -49,6 +58,14 @@ services:
       - "traefik.http.services.threatpulse.loadbalancer.server.port=80"
       - "traefik.http.routers.threatpulse.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
       - "traefik.docker.network=proxy-net"
+      - "4rch3.io.enable=true"
+      - "4rch3.io.service=threat-pulse"
+      - "4rch3.io.name=ThreatPulse"
+      - "4rch3.io.description=SIEM & threat intelligence platform"
+      - "4rch3.io.url=https://threatpulse.4rch3.io"
+      - "4rch3.io.port=80"
+      - "4rch3.io.health=/health"
+      - "4rch3.io.public=true"
 
   graph-service:
     image: localhost:5122/threatpulse-graph-service:latest
@@ -172,6 +189,9 @@ services:
 networks:
   proxy-net:
     name: proxy-net
+    external: true
+  augur-default:
+    name: augur_default
     external: true
 
 volumes:

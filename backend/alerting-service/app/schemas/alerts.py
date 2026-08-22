@@ -30,6 +30,7 @@ class ChannelType(str, Enum):
     DISCORD = "discord"
     TELEGRAM = "telegram"
     PAGERDUTY = "pagerduty"
+    WEBHOOK = "webhook"
 
 
 class NotificationStatus(str, Enum):

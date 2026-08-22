@@ -213,6 +213,12 @@ async def get_available_channel_types():
                 "description": "Send alerts as PagerDuty incidents",
                 "config_fields": ["integration_key"],
             },
+            {
+                "type": "webhook",
+                "name": "Webhook",
+                "description": "POST Augur-compatible events to an HTTP endpoint",
+                "config_fields": ["url", "headers", "timeout_seconds"],
+            },
         ]
     }
 

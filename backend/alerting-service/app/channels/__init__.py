@@ -14,6 +14,7 @@ from app.channels.slack import SlackChannel
 from app.channels.discord import DiscordChannel
 from app.channels.telegram import TelegramChannel
 from app.channels.pagerduty import PagerDutyChannel
+from app.channels.webhook import WebhookChannel
 from app.schemas.alerts import AlertEvent, SeverityLevel, ChannelType
 
 
@@ -150,6 +151,7 @@ def create_channel_from_config(channel_type: str, config: Dict[str, Any]) -> Opt
         "discord": DiscordChannel,
         "telegram": TelegramChannel,
         "pagerduty": PagerDutyChannel,
+        "webhook": WebhookChannel,
     }
 
     channel_class = channel_classes.get(channel_type.lower())
