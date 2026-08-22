@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -93,7 +93,7 @@ class UebaAlertResponse(BaseModel):
     severity: str
     title: str
     detail: Optional[str]
-    evidence: Optional[list]
+    evidence: Optional[Union[list, dict]]
     recommended_action: Optional[str]
     status: str
     rule_name: Optional[str]
