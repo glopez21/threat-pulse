@@ -168,7 +168,7 @@ class ScanOrchestrator:
     @staticmethod
     def run_scan(target_ips: List[str], scan_type: str = "basic") -> Dict[str, Any]:
         results = {
-            "start_time": datetime.now(timezone.utc),
+            "start_time": datetime.now(timezone.utc).isoformat(),
             "hosts": [],
             "total_vulnerabilities": 0,
             "vulnerabilities_by_severity": {
@@ -202,6 +202,6 @@ class ScanOrchestrator:
                 }
             )
 
-        results["end_time"] = datetime.now(timezone.utc)
+        results["end_time"] = datetime.now(timezone.utc).isoformat()
 
         return results
