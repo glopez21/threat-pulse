@@ -24,6 +24,10 @@ volumes:
   n8n-data:
   letsencrypt:
   neo4j-data:
+  thehive-data:
+  thehive-es-data:
+  cortex-data:
+  cortex-es-data:
 
 services:
   # ============================================
@@ -245,6 +249,12 @@ services:
       DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
+      THEHIVE_URL: ${THEHIVE_URL:-http://thehive:9000}
+      THEHIVE_API_KEY: ${THEHIVE_API_KEY:-}
+      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
+      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
+      MISP_URL: ${MISP_URL:-}
+      MISP_API_KEY: ${MISP_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -390,6 +400,12 @@ services:
       ENABLE_DNS: "true"
       ENABLE_THREAT_INTEL: "true"
       IPINFO_TOKEN: ${IPINFO_TOKEN:-}
+      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
+      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
+      THEHIVE_URL: ${THEHIVE_URL:-http://thehive:9000}
+      THEHIVE_API_KEY: ${THEHIVE_API_KEY:-}
+      MISP_URL: ${MISP_URL:-}
+      MISP_API_KEY: ${MISP_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -429,6 +445,10 @@ services:
       ENABLE_DNS: "true"
       ENABLE_THREAT_INTEL: "true"
       IPINFO_TOKEN: ${IPINFO_TOKEN:-}
+      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
+      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
+      MISP_URL: ${MISP_URL:-}
+      MISP_API_KEY: ${MISP_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -507,14 +527,19 @@ services:
       DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-      MISP_URL: ${MISP_URL:-}
-      MISP_KEY: ${MISP_KEY:-}
+      MISP_URL: ${MISP_URL:-http://misp:443}
+      MISP_API_KEY: ${MISP_API_KEY:-}
+      MISP_VERIFY_SSL: ${MISP_VERIFY_SSL:-false}
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
       THREATFOX_API: ${THREATFOX_API:-}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
       OTX_API_KEY: ${OTX_API_KEY:-}
       SHODAN_API_KEY: ${SHODAN_API_KEY:-}
       HYBRID_ANALYSIS_API_KEY: ${HYBRID_ANALYSIS_API_KEY:-}
+      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
+      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
+      THEHIVE_URL: ${THEHIVE_URL:-http://thehive:9000}
+      THEHIVE_API_KEY: ${THEHIVE_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -754,8 +779,9 @@ services:
     healthcheck:
       test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${NEO4J_PASSWORD:-threatpulse123}", "RETURN 1"]
       interval: 15s
-      timeout: 5s
+      timeout: 30s
       retries: 5
+      start_period: 60s
 
   # ============================================
   # GRAPH SERVICE - Real-Time Network Graph
@@ -791,6 +817,186 @@ services:
           cpus: "0.5"
 
   # ============================================
+  # THEHIVE - Incident Response Platform
+  # ============================================
+
+  thehive:
+    image: strangebee/thehive:5.6
+    container_name: threatpulse-thehive
+    restart: unless-stopped
+    environment:
+      THEHIVE_SECRET: ${THEHIVE_SECRET:-change-me-thehive-secret}
+      THEHIVE_DB_PASSWORD: ${THEHIVE_DB_PASSWORD:-thehive}
+      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
+      MISP_URL: ${MISP_URL:-}
+      MISP_API_KEY: ${MISP_KEY:-}
+    volumes:
+      - ./config/thehive/application.conf:/etc/thehive/application.conf:ro
+      - thehive-data:/opt/th hive/data
+    depends_on:
+      thehive-es:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+      - proxy-net
+    ports:
+      - "9000:9000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/api/v1/status/public"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+    labels:
+      # 4rch3.io portal discovery
+      - "4rch3.io.enable=true"
+      - "4rch3.io.service=thehive"
+      - "4rch3.io.name=TheHive"
+      - "4rch3.io.description=Security incident response and case management platform"
+      - "4rch3.io.url=https://thehive.4rch3.io"
+      - "4rch3.io.health=/api/v1/status/public"
+      - "4rch3.io.port=9000"
+      - "4rch3.io.public=true"
+      - "4rch3.io.category=security"
+      # Traefik routing
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-net"
+      - "traefik.http.routers.thehive.rule=Host(`thehive.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.thehive.entrypoints=websecure"
+      - "traefik.http.routers.thehive.tls=true"
+      - "traefik.http.routers.thehive.tls.certresolver=cloudflare"
+      - "traefik.http.services.thehive.loadbalancer.server.port=9000"
+      - "traefik.http.routers.thehive.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
+
+  # Elasticsearch for TheHive
+  thehive-es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
+    container_name: threatpulse-thehive-es
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - cluster.name=thehive
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - thehive-es-data:/usr/share/elasticsearch/data
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+
+  # ============================================
+  # CORTEX - Observable Analysis Engine
+  # ============================================
+
+  cortex:
+    image: thehiveproject/cortex:3.2
+    container_name: threatpulse-cortex
+    restart: unless-stopped
+    environment:
+      CORTEX_DB_PASSWORD: ${CORTEX_DB_PASSWORD:-cortex}
+    volumes:
+      - ./config/cortex/application.conf:/etc/cortex/application.conf:ro
+      - cortex-data:/opt/cortex/data
+    depends_on:
+      cortex-es:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+      - proxy-net
+    ports:
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9001/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1.5"
+    labels:
+      # 4rch3.io portal discovery
+      - "4rch3.io.enable=true"
+      - "4rch3.io.service=cortex"
+      - "4rch3.io.name=Cortex"
+      - "4rch3.io.description=Observable analysis and active response engine for TheHive"
+      - "4rch3.io.url=https://cortex.4rch3.io"
+      - "4rch3.io.health=/api/status"
+      - "4rch3.io.port=9001"
+      - "4rch3.io.public=true"
+      - "4rch3.io.category=security"
+      # Traefik routing
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-net"
+      - "traefik.http.routers.cortex.rule=Host(`cortex.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.cortex.entrypoints=websecure"
+      - "traefik.http.routers.cortex.tls=true"
+      - "traefik.http.routers.cortex.tls.certresolver=cloudflare"
+      - "traefik.http.services.cortex.loadbalancer.server.port=9001"
+      - "traefik.http.routers.cortex.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
+
+  # Elasticsearch for Cortex
+  cortex-es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
+    container_name: threatpulse-cortex-es
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - cluster.name=cortex
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - cortex-es-data:/usr/share/elasticsearch/data
+    networks:
+      - threat-pulse-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+
+  # ============================================
   # FRONTEND
   # ============================================
 
@@ -820,6 +1026,9 @@ services:
       VITE_RAG_URL: "/api/rag"
       VITE_AGENT_URL: "/api/agent"
       VITE_UEBA_URL: "/api/ueba"
+      VITE_THEHIVE_URL: "/api/thehive"
+      VITE_CORTEX_URL: "/api/cortex"
+      VITE_MISP_URL: "/api/misp"
     deploy:
       resources:
         limits:

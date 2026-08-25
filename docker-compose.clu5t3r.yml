@@ -194,7 +194,69 @@ services:
   neo4j:
     ports: !reset []
 
- 
+  # ============================================
+  # THEHIVE - Incident Response (cluster override)
+  # ============================================
+  thehive:
+    ports: !reset []
+    networks:
+      - threat-pulse-net
+      - proxy-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-net"
+      - "traefik.http.routers.thehive.rule=Host(`thehive.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.thehive.entrypoints=websecure"
+      - "traefik.http.routers.thehive.tls=true"
+      - "traefik.http.routers.thehive.tls.certresolver=cloudflare"
+      - "traefik.http.services.thehive.loadbalancer.server.port=9000"
+      - "traefik.http.routers.thehive.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
+      - "4rch3.io.enable=true"
+      - "4rch3.io.service=thehive"
+      - "4rch3.io.name=TheHive"
+      - "4rch3.io.description=Security incident response and case management platform"
+      - "4rch3.io.url=https://thehive.4rch3.io"
+      - "4rch3.io.health=/api/v1/status/public"
+      - "4rch3.io.port=9000"
+      - "4rch3.io.public=true"
+      - "4rch3.io.category=security"
+
+  thehive-es:
+    ports: !reset []
+    networks:
+      - threat-pulse-net
+
+  # ============================================
+  # CORTEX - Observable Analysis (cluster override)
+  # ============================================
+  cortex:
+    ports: !reset []
+    networks:
+      - threat-pulse-net
+      - proxy-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy-net"
+      - "traefik.http.routers.cortex.rule=Host(`cortex.${DOMAIN:-4rch3.io}`)"
+      - "traefik.http.routers.cortex.entrypoints=websecure"
+      - "traefik.http.routers.cortex.tls=true"
+      - "traefik.http.routers.cortex.tls.certresolver=cloudflare"
+      - "traefik.http.services.cortex.loadbalancer.server.port=9001"
+      - "traefik.http.routers.cortex.middlewares=security-headers@file,rate-limit@file,cf-access-auth@file"
+      - "4rch3.io.enable=true"
+      - "4rch3.io.service=cortex"
+      - "4rch3.io.name=Cortex"
+      - "4rch3.io.description=Observable analysis and active response engine for TheHive"
+      - "4rch3.io.url=https://cortex.4rch3.io"
+      - "4rch3.io.health=/api/status"
+      - "4rch3.io.port=9001"
+      - "4rch3.io.public=true"
+      - "4rch3.io.category=security"
+
+  cortex-es:
+    ports: !reset []
+    networks:
+      - threat-pulse-net
 
 networks:
   proxy-net:
