@@ -827,6 +827,9 @@ services:
     environment:
       THEHIVE_SECRET: ${THEHIVE_SECRET:-change-me-thehive-secret}
       THEHIVE_DB_PASSWORD: ${THEHIVE_DB_PASSWORD:-thehive}
+      TH_INDEX_BACKEND: elasticsearch
+      TH_ELASTICSEARCH_HOSTNAMES: thehive-es
+      TH_ELASTICSEARCH_INDEX: thehive
       CORTEX_API_KEY: ${CORTEX_API_KEY:-}
       MISP_URL: ${MISP_URL:-}
       MISP_API_KEY: ${MISP_KEY:-}
@@ -918,6 +921,7 @@ services:
     restart: unless-stopped
     environment:
       CORTEX_DB_PASSWORD: ${CORTEX_DB_PASSWORD:-cortex}
+      es_uri: http://cortex-es:9200
     volumes:
       - ./config/cortex/application.conf:/etc/cortex/application.conf:ro
       - cortex-data:/opt/cortex/data
