@@ -240,39 +240,8 @@ services:
   # BACKEND SERVICES
   # ============================================
 
-  incident-response:
-    build:
-      context: ./backend/incident-response
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
-      REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-      THEHIVE_URL: ${THEHIVE_URL:-http://thehive:9000}
-      THEHIVE_API_KEY: ${THEHIVE_API_KEY:-}
-      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
-      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
-      MISP_URL: ${MISP_URL:-}
-      MISP_API_KEY: ${MISP_KEY:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - threat-pulse-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.incident.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/incident`)"
-      - "traefik.http.services.incident.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.incident-stripprefix.stripprefix.prefixes=/api/incident"
-      - "traefik.http.routers.incident.middlewares=incident-stripprefix"
-    deploy:
-      resources:
-        limits:
-          memory: 256m
-          cpus: "0.5"
+  # incident-response: REMOVED — Augur incidents + TheHive cases own this now
+  # See SOC-PLAN-OF-ATTACK.md Section 3.2
 
   # Network Monitor - uses host networking for scanning external networks
   # (port scanners, vuln scanners, WiFi scanning can reach LAN/external hosts)
@@ -425,48 +394,8 @@ services:
           memory: 256m
           cpus: "0.5"
 
-  # ============================================
-  # ENRICHMENT SERVICE (FOLDED INTO correlation-service)
-  # ============================================
-  # DEPRECATED: Enrichment logic moved to backend/correlation-service/app/services/enrichment.py
+  # enrichment-service: REMOVED — folded into correlation-service
   # Frontend proxy now routes /api/enrichment → correlation-service:8000/api/v1
-  # Kept for backward compatibility during migration.
-
-  enrichment-service:
-    build:
-      context: ./backend/enrichment-service
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
-      REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-      ENABLE_GEOIP: "true"
-      ENABLE_DNS: "true"
-      ENABLE_THREAT_INTEL: "true"
-      IPINFO_TOKEN: ${IPINFO_TOKEN:-}
-      CORTEX_URL: ${CORTEX_URL:-http://cortex:9001}
-      CORTEX_API_KEY: ${CORTEX_API_KEY:-}
-      MISP_URL: ${MISP_URL:-}
-      MISP_API_KEY: ${MISP_KEY:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - threat-pulse-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.enrichment.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/enrichment`)"
-      - "traefik.http.services.enrichment.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.enrichment-stripprefix.stripprefix.prefixes=/api/enrichment"
-      - "traefik.http.routers.enrichment.middlewares=enrichment-stripprefix"
-    deploy:
-      resources:
-        limits:
-          memory: 256m
-          cpus: "0.5"
 
   # ============================================
   # ALERTING SERVICE (Phase 2)
@@ -598,69 +527,15 @@ services:
       - "traefik.http.middlewares.n8n-stripprefix.stripprefix.prefixes=/api/n8n"
       - "traefik.http.routers.n8n.middlewares=n8n-stripprefix"
 
-  # ============================================
-  # CONTAINER MONITOR
-  # ============================================
-
-  # ============================================
-  # CONTAINER MONITOR (FOLDED INTO threatpulse-agent)
-  # ============================================
-  # DEPRECATED: Stats collection moved to agents/threatpulse-agent/collectors/docker_stats.py
-  # Agent's DockerStatsCollector handles container resource monitoring.
-  # Kept for backward compatibility during migration.
-
-  container-monitor:
-    build:
-      context: ./backend/container-monitor
-      dockerfile: Dockerfile
-    container_name: threatpulse-container-monitor
-    restart: unless-stopped
-    ports:
-      - "8008:8008"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      - threat-pulse-net
-    environment:
-      - DOCKER_HOST=unix:///var/run/docker.sock
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.container-monitor.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/container`)"
-      - "traefik.http.services.container-monitor.loadbalancer.server.port=8008"
-      - "traefik.http.middlewares.container-monitor-stripprefix.stripprefix.prefixes=/api/container"
-      - "traefik.http.routers.container-monitor.middlewares=container-monitor-stripprefix"
+  # container-monitor: REMOVED — folded into soc-agent DockerStatsCollector
+  # See SOC-PLAN-OF-ATTACK.md Section 3.2
 
   # ============================================
   # HUNTING SERVICE (Phase 2)
   # ============================================
 
-  hunting-service:
-    build:
-      context: ./backend/hunting-service
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
-      REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "0.5"
-    networks:
-      - threat-pulse-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.hunting.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/hunting`)"
-      - "traefik.http.services.hunting.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.hunting-stripprefix.stripprefix.prefixes=/api/hunting"
-      - "traefik.http.routers.hunting.middlewares=hunting-stripprefix"
+  # hunting-service: REMOVED — Augur hunts own this now
+  # See SOC-PLAN-OF-ATTACK.md Section 3.3
 
   # ============================================
   # FORENSICS SERVICE (Phase 2)
@@ -1016,20 +891,16 @@ services:
       VITE_AUTH_URL: "/api/auth"
       VITE_SIEM_URL: "/api/siem"
       VITE_NETWORK_URL: "/api/network"
-      VITE_INCIDENT_URL: "/api/incident"
       VITE_VULN_URL: "/api/vuln"
       VITE_ORCHESTRATOR_URL: "/api/orchestrator"
       VITE_THREATINTEL_URL: "/api/threatintel"
       VITE_GRAFANA_URL: "/api/grafana"
       VITE_CORRELATION_URL: "/api/correlation"
-      VITE_ENRICHMENT_URL: "/api/enrichment"
-      VITE_HUNTING_URL: "/api/hunting"
-      VITE_FORENSICS_URL: "/api/forensics"
       VITE_NEWSINTEL_URL: "/api/newsintel"
       VITE_GRAPH_URL: "/api/graph"
       VITE_RAG_URL: "/api/rag"
-      VITE_AGENT_URL: "/api/agent"
       VITE_UEBA_URL: "/api/ueba"
+      VITE_FORENSICS_URL: "/api/forensics"
       VITE_THEHIVE_URL: "/api/thehive"
       VITE_CORTEX_URL: "/api/cortex"
       VITE_MISP_URL: "/api/misp"
@@ -1072,7 +943,6 @@ services:
       - threat-pulse-net
     depends_on:
       - auth-service
-      - incident-response
       - siem-app
       - network-monitor
       - vuln-scanner
@@ -1116,40 +986,8 @@ services:
           memory: 512m
           cpus: "1.0"
 
-  # ============================================
-  # SOC ANALYST AGENT SERVICE
-  # ============================================
-
-  soc-agent:
-    build:
-      context: ./backend/soc-agent
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    environment:
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
-      REDIS_URL: redis://redis:6379
-      DATABASE_URL: postgresql+asyncpg://threatpulse:${DB_PASSWORD:-threatpulse123}@postgres:5432/threatpulse
-      JWT_SECRET: ${JWT_SECRET:-supersecretjwtkey123}
-      AGENT_MAX_TURNS: "20"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    networks:
-      - threat-pulse-net
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.agent.rule=Host(`${TRAEFIK_BASE_HOST:-home.local}`) && PathPrefix(`/api/agent`)"
-      - "traefik.http.services.agent.loadbalancer.server.port=8000"
-      - "traefik.http.middlewares.agent-stripprefix.stripprefix.prefixes=/api/agent"
-      - "traefik.http.routers.agent.middlewares=agent-stripprefix"
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "1.0"
+  # soc-agent: REMOVED — Augur heavy triage + NIKI automation own this now
+  # See SOC-PLAN-OF-ATTACK.md Section 3.3
 
   # ============================================
   # UEBA SERVICE

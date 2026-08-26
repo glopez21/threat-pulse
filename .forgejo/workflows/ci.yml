@@ -1,0 +1,184 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-images:
+    runs-on: clu5t3r
+    strategy:
+      matrix:
+        service:
+          - name: alerting-service
+            context: ./backend/alerting-service
+            image: threatpulse-alerting-service
+          - name: auth-service
+            context: ./backend/auth-service
+            image: threatpulse-auth-service
+          - name: correlation-service
+            context: ./backend/correlation-service
+            image: threatpulse-correlation-service
+          - name: forensics-service
+            context: ./backend/forensics-service
+            image: threatpulse-forensics-service
+          - name: graph-service
+            context: ./backend/graph-service
+            image: threatpulse-graph-service
+          - name: network-monitor
+            context: ./backend/network-monitor
+            image: threatpulse-network-monitor
+          - name: news-intel-service
+            context: ./backend/news-intel-service
+            image: threatpulse-news-intel-service
+          - name: playbook-builder
+            context: ./backend/playbook-builder
+            image: threatpulse-playbook-builder
+          - name: rag-service
+            context: ./backend/rag-service
+            image: threatpulse-rag-service
+          - name: security-orchestrator
+            context: ./backend/security-orchestrator
+            image: threatpulse-security-orchestrator
+          - name: siem-app
+            context: ./backend/siem-app
+            image: threatpulse-siem-app
+          - name: ueba-service
+            context: ./backend/ueba-service
+            image: threatpulse-ueba-service
+          - name: vuln-scanner
+            context: ./backend/vuln-scanner
+            image: threatpulse-vuln-scanner
+          - name: frontend
+            context: ./frontend
+            image: threatpulse-frontend
+          - name: threat-intel
+            context: ./threat-intel
+            image: threatpulse-threat-intel
+    steps:
+      - name: Checkout
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "${GITHUB_SHA}"
+          git checkout FETCH_HEAD
+
+      - name: Build image
+        env:
+          SERVICE_CONTEXT: ${{ matrix.service.context }}
+          SERVICE_IMAGE: ${{ matrix.service.image }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHA_SHORT=${SHA:0:12}
+          docker build \
+            -t localhost:5122/${SERVICE_IMAGE}:${SHA_SHORT} \
+            -t localhost:5122/${SERVICE_IMAGE}:latest \
+            ${SERVICE_CONTEXT}
+
+      - name: Push image (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SERVICE_IMAGE: ${{ matrix.service.image }}
+          SHA: ${{ github.sha }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SHA_SHORT=${SHA:0:12}
+          if [ -n "${REGISTRY_USER:-}" ]; then
+            docker login localhost:5122 -u "${REGISTRY_USER}" -p "${REGISTRY_PASSWORD}"
+          fi
+          docker push localhost:5122/${SERVICE_IMAGE}:${SHA_SHORT}
+          docker push localhost:5122/${SERVICE_IMAGE}:latest
+
+  deploy:
+    runs-on: clu5t3r
+    needs: [build-images]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin "${GITHUB_SHA}"
+          git checkout FETCH_HEAD
+
+      - name: Deploy with health gate + rollback
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHA_SHORT=${SHA:0:12}
+          mkdir -p "$HOME/.tp-cd"
+          PREV=$(cat "$HOME/.tp-cd/current-release" 2>/dev/null || echo "")
+
+          services=(
+            alerting-service auth-service correlation-service
+            forensics-service graph-service network-monitor
+            news-intel-service playbook-builder rag-service
+            security-orchestrator siem-app ueba-service
+            vuln-scanner frontend threat-intel
+          )
+
+          echo "Deploying ${SHA_SHORT} — pulling fresh images..."
+          for svc in "${services[@]}"; do
+            image="localhost:5122/threatpulse-${svc}:${SHA_SHORT}"
+            docker pull "${image}" 2>/dev/null || true
+          done
+
+          echo "Restarting all services..."
+          docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate --no-deps \
+            alerting-service auth-service correlation-service \
+            forensics-service graph-service network-monitor \
+            news-intel-service playbook-builder rag-service \
+            security-orchestrator siem-app ueba-service \
+            vuln-scanner frontend threat-intel
+
+          echo "Waiting for healthchecks (90s timeout)..."
+          healthy=true
+          for svc in "${services[@]}"; do
+            container="threat-pulse-${svc}-1"
+            [ "$svc" = "frontend" ] && container="threat-pulse-frontend-1"
+            ok=false
+            for i in $(seq 1 18); do
+              st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container" 2>/dev/null || echo missing)
+              if [ "$st" = "healthy" ]; then
+                ok=true
+                break
+              fi
+              sleep 5
+            done
+            if $ok; then
+              echo "  ✓ ${svc}"
+            else
+              echo "  ✗ ${svc} (unhealthy after 90s)" >&2
+              healthy=false
+            fi
+          done
+
+          if $healthy; then
+            echo "${SHA_SHORT}" > "$HOME/.tp-cd/current-release"
+            echo "Deploy OK: ${SHA_SHORT}"
+            exit 0
+          fi
+
+          echo "Healthcheck FAILED for ${SHA_SHORT}" >&2
+          if [ -n "${PREV}" ] && [ "${PREV}" != "${SHA_SHORT}" ]; then
+            echo "Rolling back to ${PREV}" >&2
+            for svc in "${services[@]}"; do
+              docker tag "localhost:5122/threatpulse-${svc}:${PREV}" "localhost:5122/threatpulse-${svc}:latest" 2>/dev/null || true
+            done
+            docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate
+            echo "Rollback attempted — check manually" >&2
+          fi
+          exit 1

@@ -23,18 +23,13 @@ services:
     image: localhost:5122/threatpulse-auth-service:latest
     build: !reset null
 
-  container-monitor:
-    image: localhost:5122/threatpulse-container-monitor:latest
-    build: !reset null
-    ports: !reset []
+  # container-monitor: REMOVED (folded into soc-agent)
 
   correlation-service:
     image: localhost:5122/threatpulse-correlation-service:latest
     build: !reset null
 
-  enrichment-service:
-    image: localhost:5122/threatpulse-enrichment-service:latest
-    build: !reset null
+  # enrichment-service: REMOVED (folded into correlation-service)
 
   forensics-service:
     image: localhost:5122/threatpulse-forensics-service:latest
@@ -71,13 +66,9 @@ services:
     image: localhost:5122/threatpulse-graph-service:latest
     build: !reset null
 
-  hunting-service:
-    image: localhost:5122/threatpulse-hunting-service:latest
-    build: !reset null
+  # hunting-service: REMOVED (Augur hunts own this now)
 
-  incident-response:
-    image: localhost:5122/threatpulse-incident-response:latest
-    build: !reset null
+  # incident-response: REMOVED (Augur incidents + TheHive cases own this now)
 
   network-monitor:
     image: localhost:5122/threatpulse-network-monitor:latest
@@ -127,9 +118,7 @@ services:
     image: localhost:5122/threatpulse-siem-app:latest
     build: !reset null
 
-  soc-agent:
-    image: localhost:5122/threatpulse-soc-agent:latest
-    build: !reset null
+  # soc-agent: REMOVED (Augur heavy triage + NIKI automation own this now)
 
   threatpulse-agent:
     image: localhost:5122/threatpulse-agent:latest
