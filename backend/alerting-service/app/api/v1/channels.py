@@ -28,6 +28,56 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/channels", tags=["channels"])
 
 
+@router.get("/available")
+async def available_channel_types():
+    """
+    Get list of available channel types and their config fields.
+    """
+    channel_metadata = {
+        "email": {
+            "name": "Email",
+            "description": "Send alerts via SMTP email",
+            "config_fields": ["smtp_host", "smtp_port", "from_email", "recipients"],
+        },
+        "slack": {
+            "name": "Slack",
+            "description": "Send alerts to Slack via webhook",
+            "config_fields": ["webhook_url", "username"],
+        },
+        "discord": {
+            "name": "Discord",
+            "description": "Send alerts to Discord via webhook",
+            "config_fields": ["webhook_url", "username"],
+        },
+        "telegram": {
+            "name": "Telegram",
+            "description": "Send alerts via Telegram Bot API",
+            "config_fields": ["bot_token", "chat_id"],
+        },
+        "pagerduty": {
+            "name": "PagerDuty",
+            "description": "Send alerts as PagerDuty incidents",
+            "config_fields": ["integration_key"],
+        },
+        "webhook": {
+            "name": "Webhook",
+            "description": "POST Augur-compatible events to an HTTP endpoint",
+            "config_fields": ["url", "headers", "timeout_seconds"],
+        },
+    }
+    available = [
+        {
+            "type": channel_type.value,
+            "name": metadata["name"],
+            "description": metadata["description"],
+            "config_fields": metadata["config_fields"],
+        }
+        for channel_type in ChannelType
+        if (metadata := channel_metadata.get(channel_type.value))
+    ]
+    return {"channels": available}
+
+
 @router.get("/", response_model=List[ChannelConfigResponse])
 async def list_channels(
     skip: int = Query(0, ge=0),

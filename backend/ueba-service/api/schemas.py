@@ -109,6 +109,21 @@ class AlertListResponse(BaseModel):
     total: int
 
 
+class UserSummaryResponse(BaseModel):
+    id: str
+    username: str
+    department: str = "Unknown"
+    score: float
+    severity: str
+    axes_triggered: List[str]
+    last_activity: datetime
+
+
+class UserListResponse(BaseModel):
+    users: List[UserSummaryResponse]
+    total: int
+
+
 class IngestResponse(BaseModel):
     status: str = "ok"
     event_id: str

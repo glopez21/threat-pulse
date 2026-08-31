@@ -15,7 +15,9 @@ from api.schemas import (
     ProcEventPayload,
     ScoreTimelineResponse,
     UebaAlertResponse,
+    UserListResponse,
     UserScoreResponse,
+    UserSummaryResponse,
 )
 from db.database import async_session_factory
 from db.models import UebaAlert, UserScore
@@ -63,6 +65,83 @@ async def ingest_process(payload: ProcEventPayload, db: AsyncSession = Depends(g
     consumer = ProcEventConsumer()
     event_id = await consumer.handle(payload, db)
     return IngestResponse(event_id=str(event_id))
+
+
+@router.get("/users", response_model=UserListResponse)
+async def list_users(
+    limit: int = Query(default=50, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    List tracked users with their current overall risk summary.
+
+    Each user's overall score is the maximum observed across all behavior
+    axes, with the triggering axes and most-recent activity time derived
+    from their stored UEBA scores.
+    """
+    result = await db.execute(
+        select(UserScore).order_by(UserScore.timestamp.desc()).limit(2000)
+    )
+    rows = result.scalars().all()
+
+    alert_result = await db.execute(
+        select(UebaAlert).order_by(UebaAlert.timestamp.desc()).limit(2000)
+    )
+    alert_rows = alert_result.scalars().all()
+
+    users: dict = {}
+    for r in rows:
+        entry = users.setdefault(
+            r.user_id,
+            {"score": 0.0, "axes": {}, "last_activity": r.timestamp},
+        )
+        entry["score"] = max(entry["score"], r.score or 0.0)
+        entry["axes"].setdefault(r.axis, 0.0)
+        entry["axes"][r.axis] = max(entry["axes"][r.axis], r.score or 0.0)
+        if r.timestamp and (not entry.get("last_activity") or r.timestamp > entry["last_activity"]):
+            entry["last_activity"] = r.timestamp
+
+    for a in alert_rows:
+        if not a.user_id:
+            continue
+        entry = users.setdefault(
+            a.user_id,
+            {"score": 0.0, "axes": {}, "last_activity": a.timestamp},
+        )
+        entry["score"] = max(entry["score"], a.score or 0.0)
+        if a.axis:
+            entry["axes"].setdefault(a.axis, 0.0)
+            entry["axes"][a.axis] = max(entry["axes"][a.axis], a.score or 0.0)
+        if a.timestamp and (not entry.get("last_activity") or a.timestamp > entry["last_activity"]):
+            entry["last_activity"] = a.timestamp
+
+    summaries = []
+    for user_id, entry in sorted(users.items(), key=lambda kv: kv[1]["score"], reverse=True):
+        axes_triggered = [
+            axis for axis, score in sorted(entry["axes"].items(), key=lambda kv: kv[1], reverse=True)
+            if score >= 0.5
+        ] or [max(entry["axes"], key=entry["axes"].get, default="")]
+        score = entry["score"]
+        if score >= 0.9:
+            severity = "critical"
+        elif score >= 0.7:
+            severity = "high"
+        elif score >= 0.4:
+            severity = "medium"
+        else:
+            severity = "low"
+        summaries.append(
+            UserSummaryResponse(
+                id=user_id,
+                username=user_id,
+                score=round(score, 2),
+                severity=severity,
+                axes_triggered=axes_triggered,
+                last_activity=entry["last_activity"],
+            )
+        )
+
+    return UserListResponse(users=summaries[:limit], total=len(summaries))
 
 
 @router.get("/users/{user_id}/score", response_model=UserScoreResponse)

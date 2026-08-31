@@ -176,53 +176,6 @@ async def health_check():
     return {"status": "healthy"}
 
 
-@app.get(f"{settings.api_prefix}/channels/available")
-async def get_available_channel_types():
-    """
-    Get list of available channel types.
-    """
-    return {
-        "channels": [
-            {
-                "type": "email",
-                "name": "Email",
-                "description": "Send alerts via SMTP email",
-                "config_fields": ["smtp_host", "smtp_port", "from_email", "recipients"],
-            },
-            {
-                "type": "slack",
-                "name": "Slack",
-                "description": "Send alerts to Slack via webhook",
-                "config_fields": ["webhook_url", "username"],
-            },
-            {
-                "type": "discord",
-                "name": "Discord",
-                "description": "Send alerts to Discord via webhook",
-                "config_fields": ["webhook_url", "username"],
-            },
-            {
-                "type": "telegram",
-                "name": "Telegram",
-                "description": "Send alerts via Telegram Bot API",
-                "config_fields": ["bot_token", "chat_id"],
-            },
-            {
-                "type": "pagerduty",
-                "name": "PagerDuty",
-                "description": "Send alerts as PagerDuty incidents",
-                "config_fields": ["integration_key"],
-            },
-            {
-                "type": "webhook",
-                "name": "Webhook",
-                "description": "POST Augur-compatible events to an HTTP endpoint",
-                "config_fields": ["url", "headers", "timeout_seconds"],
-            },
-        ]
-    }
-
-
 if __name__ == "__main__":
     import uvicorn
 
