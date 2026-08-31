@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from app.database import get_db
 from app.models.execution import PlaybookExecution
@@ -51,7 +51,7 @@ async def execute_playbook(playbook_id: int, db: AsyncSession = Depends(get_db))
     execution.status = exec_result["status"]
     execution.step_results = exec_result["step_results"]
     execution.error = exec_result.get("error")
-    execution.completed_at = datetime.now(UTC)
+    execution.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.commit()
     await db.refresh(execution)
 
@@ -74,6 +74,6 @@ async def stop_execution(execution_id: int, db: AsyncSession = Depends(get_db)):
     if not execution:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found")
     execution.status = "cancelled"
-    execution.completed_at = datetime.now(UTC)
+    execution.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await db.commit()
     return {"message": "Execution cancelled", "execution_id": execution_id}
