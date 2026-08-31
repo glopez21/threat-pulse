@@ -139,7 +139,7 @@ async def list_alerts(
             source=r.source,
             source_ip=r.source_ip,
             user=r.user,
-            metadata=r.metadata,
+            metadata=r.alert_metadata,
             created_at=r.created_at,
         )
         for r in records
