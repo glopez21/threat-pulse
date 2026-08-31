@@ -257,9 +257,14 @@ export interface Playbook {
   id: string                                   // Unique identifier
   name: string                                // Playbook name
   description: string                          // What it does
+  version?: string
   trigger_type: 'manual' | 'alert' | 'schedule'  // How it's triggered
-  trigger_condition?: string                   // Condition for auto-trigger
-  steps: PlaybookStep[]                        // Steps to execute
+  trigger_conditions?: Record<string, unknown> // Condition for auto-trigger
+  trigger_condition?: string
+  tags?: string[]
+  variables?: Record<string, unknown>
+  enabled?: boolean
+  steps?: PlaybookStep[]                       // Steps to execute (fetched per playbook)
   created_at: string                           // Creation timestamp
   updated_at: string                           // Last update timestamp
 }
