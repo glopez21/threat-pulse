@@ -117,6 +117,8 @@ services:
   siem-app:
     image: localhost:5122/threatpulse-siem-app:latest
     build: !reset null
+    ports:
+      - "5514:5514/udp"
 
   # soc-agent: REMOVED (Augur heavy triage + NIKI automation own this now)
 
