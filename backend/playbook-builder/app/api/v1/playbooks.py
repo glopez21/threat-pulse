@@ -56,9 +56,9 @@ async def update_playbook(playbook_id: int, data: PlaybookUpdate, db: AsyncSessi
 
 @router.delete("/{playbook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
-    await db.execute(delete(Playbook).where(Playbook.id == playbook_id))
-    await db.execute(delete(PlaybookStep).where(PlaybookStep.playbook_id == playbook_id))
     await db.execute(delete(PlaybookExecution).where(PlaybookExecution.playbook_id == playbook_id))
+    await db.execute(delete(PlaybookStep).where(PlaybookStep.playbook_id == playbook_id))
+    await db.execute(delete(Playbook).where(Playbook.id == playbook_id))
     await db.commit()
 
 
