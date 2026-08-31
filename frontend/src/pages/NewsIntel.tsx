@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FiGlobe, FiShield, FiAlertTriangle, FiExternalLink, FiClock, FiTag } from 'react-icons/fi'
+import { FiGlobe, FiShield, FiAlertTriangle, FiExternalLink, FiClock } from 'react-icons/fi'
 import axios from 'axios'
 
 const NEWS_BASE = import.meta.env.VITE_NEWSINTEL_URL || '/api/newsintel'
@@ -88,21 +88,28 @@ export default function NewsIntel() {
 
       {activeTab === 'news' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {articles?.map((article: { id: string; source: string; published_at?: string; title: string; summary?: string; content?: string; tags: string[] }) => (
-            <div key={article.id} className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4">
+          {articles?.map((article: { id: string; source: string; date?: string; title: string; content?: string; url?: string }) => (
+            <a
+              key={article.id}
+              href={article.url}
+              target="_blank"
+              rel="noreferrer"
+              className="bg-cyber-darker border border-cyber-primary/10 rounded-lg p-4 hover:border-cyber-primary/30 transition-colors"
+            >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs text-cyber-primary">{article.source}</span>
-                <span className="text-xs text-gray-500">{article.published_at ? new Date(article.published_at).toLocaleDateString() : ''}</span>
+                <span className="text-xs text-gray-500">{article.date || ''}</span>
               </div>
-              <h3 className="text-white font-medium text-sm mb-2">{article.title}</h3>
-              <p className="text-gray-400 text-xs mb-3 line-clamp-3">{article.summary || article.content?.slice(0, 200)}</p>
-              <div className="flex flex-wrap gap-1">
-                {article.tags?.map((tag: string) => (
-                  <span key={tag} className="text-xs bg-cyber-primary/10 text-cyber-primary px-1.5 py-0.5 rounded">{tag}</span>
-                ))}
-              </div>
-            </div>
+              <h3 className="text-white font-medium text-sm mb-2 line-clamp-2">{article.title}</h3>
+              <p className="text-gray-400 text-xs mb-3 line-clamp-3">{article.content?.slice(0, 200)}</p>
+              <span className="inline-flex items-center gap-1 text-xs text-cyber-primary">
+                Read full story <FiExternalLink className="inline" />
+              </span>
+            </a>
           ))}
+          {!articles?.length && (
+            <p className="text-center text-gray-500 text-sm col-span-full py-4">No news available</p>
+          )}
         </div>
       )}
 

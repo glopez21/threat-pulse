@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { 
-  FiShield, FiAlertTriangle, FiActivity, FiGlobe, 
-  FiSearch, FiDatabase, FiBook, FiFileText, FiSettings,
-  FiLogOut, FiUser, FiBell, FiGrid, FiZap, FiClipboard, FiBox, FiUsers,
-  FiTarget, FiFolder, FiShare2, FiTrendingUp, FiMessageSquare, FiCpu,
+  FiShield, FiActivity, FiGlobe, 
+  FiSearch, FiDatabase, FiBook, FiSettings,
+  FiLogOut, FiUser, FiBell, FiGrid, FiZap, FiClipboard, FiUsers,
+  FiTrendingUp,
 } from 'react-icons/fi'
 import { useAuthStore } from '../stores/auth'
 
@@ -16,28 +16,19 @@ export default function Layout() {
   const navItems = [
     { to: '/dashboard', label: 'Dashboard', icon: FiActivity },
     { to: '/system-status', label: 'System Status', icon: FiGrid },
-    { to: '/containers', label: 'Containers', icon: FiBox },
     { to: '/activity-log', label: 'Activity Log', icon: FiClipboard },
     ...(user?.role === 'admin' ? [
       { to: '/users', label: 'Users', icon: FiUsers },
-      { to: '/agents', label: 'Agents', icon: FiCpu },
     ] : []),
-    { to: '/incidents', label: 'Incidents', icon: FiAlertTriangle },
     { to: '/siem', label: 'SIEM Logs', icon: FiDatabase },
     { to: '/network', label: 'Network', icon: FiGlobe },
     { to: '/vulnerabilities', label: 'Vulnerabilities', icon: FiSearch },
     { to: '/threat-intel', label: 'Threat Intel', icon: FiShield },
     { to: '/alerts', label: 'Alerts', icon: FiBell },
     { to: '/anomaly', label: 'Anomaly Detection', icon: FiTrendingUp },
-    { to: '/agent-activity', label: 'SOC Agent', icon: FiCpu },
-    { to: '/threat-qa', label: 'Threat Q&A', icon: FiMessageSquare },
     { to: '/automation', label: 'Automation', icon: FiZap },
     { to: '/playbooks', label: 'Playbooks', icon: FiBook },
-    { to: '/hunting', label: 'Hunting', icon: FiTarget },
-    { to: '/forensics', label: 'Forensics', icon: FiFolder },
-    { to: '/network-graph', label: 'Network Graph', icon: FiShare2 },
     { to: '/news', label: 'News Intel', icon: FiGlobe },
-    { to: '/reports', label: 'Reports', icon: FiFileText },
     { to: '/settings', label: 'Settings', icon: FiSettings },
   ]
 

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts'
-import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlus, FiPlay, FiAlertCircle, FiExternalLink, FiMonitor, FiLock, FiDownload, FiGlobe, FiSearch } from 'react-icons/fi'
+import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlay, FiAlertCircle, FiExternalLink, FiMonitor, FiLock, FiDownload, FiGlobe, FiSearch } from 'react-icons/fi'
 import { useNavigate } from 'react-router-dom'
 import api from '../lib/api'
 import { DashboardStats } from '../types/api'
@@ -89,11 +89,11 @@ export default function Dashboard() {
     refetchInterval: 600000,
   })
 
-  const { data: incidents } = useQuery<any[]>({
-    queryKey: ['incidents'],
+  const { data: alerts } = useQuery<any[]>({
+    queryKey: ['alerts'],
     queryFn: async () => {
       try {
-        const res = await api.get('/api/incidents')
+        const res = await api.get('/api/v1/alerts?limit=200')
         return res.data
       } catch {
         return []
@@ -102,45 +102,36 @@ export default function Dashboard() {
     refetchInterval: 30000,
   })
 
-  const { data: incidentStats } = useQuery<any>({
-    queryKey: ['incident-stats'],
-    queryFn: async () => {
-      try {
-        const res = await api.get('/api/incidents/stats')
-        return res.data
-      } catch {
-        return { by_severity: {} }
-      }
-    },
-    refetchInterval: 30000,
-  })
-
-  const incidentData = useMemo(() => {
-    const buckets: { time: string; incidents: number }[] = []
+  const alertsByHour = useMemo(() => {
+    const buckets: { time: string; alerts: number }[] = []
     const now = Date.now()
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     for (let h = 0; h < 24; h++) {
-      buckets.push({ time: `${String(h).padStart(2, '0')}:00`, incidents: 0 })
+      buckets.push({ time: `${String(h).padStart(2, '0')}:00`, alerts: 0 })
     }
-    ;(incidents || []).forEach((inc) => {
-      const t = new Date(inc.created_at)
+    ;(alerts || []).forEach((al) => {
+      const t = new Date(al.timestamp || al.created_at)
       if (t.getTime() >= today.getTime() && t.getTime() <= now) {
-        buckets[t.getHours()].incidents += 1
+        buckets[t.getHours()].alerts += 1
       }
     })
     return buckets
-  }, [incidents])
+  }, [alerts])
 
-  const severityData = useMemo(() => {
-    const by = incidentStats?.by_severity || {}
+  const alertSeverityData = useMemo(() => {
+    const by: Record<string, number> = {}
+    ;(alerts || []).forEach((al) => {
+      const s = (al.severity || 'low').toLowerCase()
+      by[s] = (by[s] || 0) + 1
+    })
     return [
       { name: 'Critical', value: by.critical || 0, color: severityColors.critical },
       { name: 'High', value: by.high || 0, color: severityColors.high },
       { name: 'Medium', value: by.medium || 0, color: severityColors.medium },
       { name: 'Low', value: by.low || 0, color: severityColors.low },
     ]
-  }, [incidentStats])
+  }, [alerts])
 
   const timeAgo = (iso: string) => {
     const diff = Math.max(0, Date.now() - new Date(iso).getTime())
@@ -160,14 +151,14 @@ export default function Dashboard() {
   }
 
   const quickActions = [
-    { label: 'Create Incident', icon: FiPlus, action: () => navigate('/incidents'), color: 'bg-cyber-primary hover:bg-cyber-primary/80' },
+    { label: 'View Alerts', icon: FiAlertCircle, action: () => navigate('/alerts'), color: 'bg-cyber-primary hover:bg-cyber-primary/80' },
     { label: 'Run Scan', icon: FiPlay, action: () => navigate('/vulnerabilities'), color: 'bg-cyber-secondary hover:bg-cyber-secondary/80' },
-    { label: 'View Alerts', icon: FiAlertCircle, action: () => navigate('/siem'), color: 'bg-cyber-warning hover:bg-cyber-warning/80' },
+    { label: 'SIEM Logs', icon: FiAlertCircle, action: () => navigate('/siem'), color: 'bg-cyber-warning hover:bg-cyber-warning/80' },
   ]
 
   const statCards = [
-    { label: 'Open Incidents', value: stats?.open_incidents || 12, icon: FiAlertTriangle, color: 'text-cyber-danger', trend: '+3 today', link: '/incidents' },
-    { label: 'Critical Alerts', value: stats?.critical_alerts || 5, icon: FiShield, color: 'text-cyber-warning', trend: '2 unassigned', link: '/siem' },
+    { label: 'Correlation Alerts', value: alerts?.length || 0, icon: FiAlertTriangle, color: 'text-cyber-danger', trend: `${alertSeverityData.find(d => d.name === 'Critical')?.value || 0} critical`, link: '/alerts' },
+    { label: 'Critical Alerts', value: stats?.critical_alerts || 5, icon: FiShield, color: 'text-cyber-warning', trend: '2 unassigned', link: '/alerts' },
     { label: 'Vulnerabilities', value: stats?.vulnerabilities_found || 47, icon: FiActivity, color: 'text-cyber-secondary', trend: '12 critical', link: '/vulnerabilities' },
     { label: 'Endpoints', value: `${edrStats?.healthy_endpoints || 148}/${edrStats?.total_endpoints || 152}`, icon: FiMonitor, color: 'text-green-400', trend: `${edrStats?.isolated_endpoints || 2} isolated` },
   ]
@@ -239,29 +230,29 @@ export default function Dashboard() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Incidents Over Time */}
+        {/* Alerts Over Time */}
         <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <h3 className="text-lg font-semibold text-gray-200 mb-4">Incidents Over Time</h3>
+          <h3 className="text-lg font-semibold text-gray-200 mb-4">Correlation Alerts Over Time</h3>
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={incidentData}>
+            <LineChart data={alertsByHour}>
               <XAxis dataKey="time" stroke="#666" />
               <YAxis stroke="#666" />
               <Tooltip 
                 contentStyle={{ background: '#1a1a2e', border: '1px solid #00ff88' }}
                 labelStyle={{ color: '#e0e0e0' }}
               />
-              <Line type="monotone" dataKey="incidents" stroke="#00ff88" strokeWidth={2} dot={{ fill: '#00ff88' }} />
+              <Line type="monotone" dataKey="alerts" stroke="#00ff88" strokeWidth={2} dot={{ fill: '#00ff88' }} />
             </LineChart>
           </ResponsiveContainer>
         </div>
 
         {/* Severity Distribution */}
         <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <h3 className="text-lg font-semibold text-gray-200 mb-4">Incident Severity</h3>
+          <h3 className="text-lg font-semibold text-gray-200 mb-4">Alert Severity</h3>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie
-                data={severityData}
+                data={alertSeverityData}
                 cx="50%"
                 cy="50%"
                 innerRadius={50}
@@ -269,7 +260,7 @@ export default function Dashboard() {
                 dataKey="value"
                 label={({ name, value }) => `${name}: ${value}`}
               >
-                {severityData.map((entry, index) => (
+                {alertSeverityData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Pie>
