@@ -1,4 +1,5 @@
 from app.database import get_db
+from app.models.execution import PlaybookExecution
 from app.models.playbook import Playbook
 from app.models.step import PlaybookStep
 from app.schemas.playbooks import (
@@ -57,6 +58,7 @@ async def update_playbook(playbook_id: int, data: PlaybookUpdate, db: AsyncSessi
 async def delete_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
     await db.execute(delete(Playbook).where(Playbook.id == playbook_id))
     await db.execute(delete(PlaybookStep).where(PlaybookStep.playbook_id == playbook_id))
+    await db.execute(delete(PlaybookExecution).where(PlaybookExecution.playbook_id == playbook_id))
     await db.commit()
 
 
