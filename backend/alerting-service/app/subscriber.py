@@ -137,6 +137,8 @@ class AlertSubscriber:
                 "ip": alert.source_ip,
                 "reason": reason,
                 "severity": alert.severity.value,
+                "execution_id": f"tp-{alert.alert_id or 'alert'}",
+                "event_id": alert.alert_id or alert.source_ip,
             }
 
             async with httpx.AsyncClient(timeout=15) as client:

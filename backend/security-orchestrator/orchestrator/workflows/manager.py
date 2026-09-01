@@ -121,13 +121,20 @@ class WorkflowManager:
 def _render_step(step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     rendered = {}
     for key, value in step.items():
-        if isinstance(value, str):
-            rendered[key] = _template(value, context)
-        else:
-            rendered[key] = value
+        rendered[key] = _render_value(value, context)
     # Remove non-automation keys
     rendered.pop("action", None)
     return rendered
+
+
+def _render_value(value: Any, context: Dict[str, Any]) -> Any:
+    if isinstance(value, str):
+        return _template(value, context)
+    if isinstance(value, dict):
+        return {k: _render_value(v, context) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_render_value(v, context) for v in value]
+    return value
 
 
 def _template(value: str, context: Dict[str, Any]) -> str:

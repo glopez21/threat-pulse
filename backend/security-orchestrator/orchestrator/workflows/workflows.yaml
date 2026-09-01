@@ -24,8 +24,12 @@ workflows:
         reason: "{{reason}}"
         source: "workflow"
       - action: soar_webhook
-        url: "http://n8n:5678/webhook/soar/alert"
+        url: "http://n8n:5678/webhook/augur-block-ip"
         payload:
-          indicator: "{{ip}}"
-          workflow: "block-malicious-ip"
-          severity: "high"
+          target: "{{ip}}"
+          params:
+            title: "block-malicious-ip: {{ip}}"
+            severity: "{{severity}}"
+            duration: 3600
+          execution_id: "{{execution_id}}"
+          event_id: "{{event_id}}"
