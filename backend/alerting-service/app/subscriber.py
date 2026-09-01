@@ -97,6 +97,16 @@ class AlertSubscriber:
             if isinstance(severity, str):
                 severity = SeverityLevel(severity.lower())
 
+            metadata_raw = data.get("metadata", {})
+            if not isinstance(metadata_raw, dict):
+                evidence_raw = data.get("evidence", {})
+                if isinstance(evidence_raw, list):
+                    metadata_raw = {
+                        k: v for k, v in evidence_raw if isinstance(k, str)
+                    }
+                elif isinstance(evidence_raw, dict):
+                    metadata_raw = evidence_raw
+
             return AlertEvent(
                 title=data.get("title", "Untitled Alert"),
                 message=data.get("message") or data.get("description") or data.get("detail") or data.get("title", "Untitled Alert"),
@@ -104,7 +114,7 @@ class AlertSubscriber:
                 source=data.get("source") or data.get("rule_name") or data.get("axis") or "unknown",
                 source_ip=data.get("source_ip"),
                 user=data.get("user") or data.get("user_id"),
-                metadata=data.get("metadata", {}) or data.get("evidence", {}),
+                metadata=metadata_raw,
                 alert_id=str(data.get("id") or data.get("alert_id")) if data.get("id") or data.get("alert_id") else None,
                 correlation_id=data.get("correlation_id"),
                 mitre_techniques=data.get("mitre_techniques"),

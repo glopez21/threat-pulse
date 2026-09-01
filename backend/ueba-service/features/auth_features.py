@@ -19,6 +19,24 @@ class AuthFeatureEngine:
         events = await self._fetch_events(user_id, since)
         return self._extract(events)
 
+    async def attacker_ip(self, user_id: str, window_hours: int = 1) -> str | None:
+        """Dominant source IP among failed logons for this user (the likely attacker)."""
+        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+        async with async_session_factory() as session:
+            stmt = (
+                select(AuthEvent.source_ip)
+                .where(
+                    AuthEvent.user_id == user_id,
+                    AuthEvent.timestamp >= since,
+                    AuthEvent.success.is_(False),
+                )
+            )
+            result = await session.execute(stmt)
+            ips = [r for r in result.scalars().all() if r]
+        if not ips:
+            return None
+        return Counter(ips).most_common(1)[0][0]
+
     async def _fetch_events(self, user_id: str, since: datetime) -> List[AuthEvent]:
         async with async_session_factory() as session:
             stmt = (

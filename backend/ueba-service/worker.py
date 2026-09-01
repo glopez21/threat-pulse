@@ -149,6 +149,12 @@ class UebaScoringWorker:
                         axis=axis,
                     )
                     session.add(alert)
+                    attacker_ip = None
+                    if axis == "auth" and isinstance(engine, AuthFeatureEngine):
+                        try:
+                            attacker_ip = await engine.attacker_ip(arg, self.window_hours)
+                        except Exception as e:
+                            logger.debug("attacker_ip lookup failed: %s", e)
                     await AlertPublisher.publish(
                         user_id=entity,
                         score=round(score, 4),
@@ -159,6 +165,7 @@ class UebaScoringWorker:
                         recommended_action=alert.recommended_action,
                         rule_name=alert.rule_name,
                         axis=axis,
+                        source_ip=attacker_ip,
                     )
                     logger.info("UEBA alert: %s on %s user=%s score=%.3f", severity, axis, entity, score)
             await session.commit()

@@ -34,6 +34,7 @@ class AlertPublisher:
         recommended_action: str = "",
         rule_name: str = "",
         axis: str = "",
+        source_ip: Optional[str] = None,
     ) -> None:
         if redis_client is None:
             return
@@ -47,6 +48,7 @@ class AlertPublisher:
             "recommended_action": recommended_action,
             "rule_name": rule_name,
             "axis": axis,
+            "source_ip": source_ip,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         await redis_client.publish(AlertPublisher.CHANNEL, json.dumps(alert, default=str))
