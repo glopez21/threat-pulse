@@ -81,6 +81,10 @@ class Settings(BaseSettings):
     automation_service_url: str = "http://security-orchestrator:8000"
     automation_min_severity: str = "high"
     soar_webhook_url: str = "http://n8n:5678/webhook/soar/alert"
+    # Minimum seconds before re-triggering automation for the same source IP,
+    # and before re-attempting incident creation for the same alert signature.
+    automation_dedupe_seconds: int = 300
+    incident_dedupe_seconds: int = 3600
 
     @field_validator(
         "routing_critical_channels",

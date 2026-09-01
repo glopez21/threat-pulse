@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     SCORE_THRESHOLD_HIGH: float = 0.8
     BASELINE_DAYS: int = 30
     RETRAIN_INTERVAL_HOURS: int = 1
+    # Minimum seconds between raised UEBA alerts for the same (axis, entity, rule),
+    # unless the severity escalates past the previously raised alert.
+    ALERT_MIN_INTERVAL_SECONDS: int = 600
 
     model_config = {"extra": "ignore"}
 

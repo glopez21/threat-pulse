@@ -12,8 +12,9 @@ Runs as a background asyncio task started from the FastAPI lifespan.
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timezone
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from sqlalchemy import func, select
 
@@ -41,6 +42,9 @@ def _severity_for(score: float) -> str:
     return "low"
 
 
+SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
 class UebaScoringWorker:
     def __init__(self, interval_seconds: int = 60, window_hours: int = 1):
         self.interval_seconds = interval_seconds
@@ -53,6 +57,8 @@ class UebaScoringWorker:
         # per (axis, entity) ensemble scorers so baselines form independently
         self.scorers: Dict[str, EnsembleScorer] = {}
         self.history: Dict[str, List[Dict[str, float]]] = {}
+        # last raised alert per (axis|entity|rule): (unix_ts, severity_rank)
+        self._last_alert: Dict[str, Tuple[int, int]] = {}
         self._task: asyncio.Task | None = None
 
     async def _discover_entities(self) -> Dict[str, List[str]]:
@@ -133,41 +139,57 @@ class UebaScoringWorker:
 
                 if score >= settings.SCORE_THRESHOLD_LOW or rule_results:
                     severity = _severity_for(score)
-                    title = rule_results[0]["rule"].replace("_", " ").title() if rule_results else f"UEBA anomaly detected"
+                    rule_name = rule_results[0]["rule"] if rule_results else ""
+                    title = rule_name.replace("_", " ").title() if rule_results else f"UEBA anomaly detected"
                     detail = rule_results[0].get("recommended_action", "") if rule_results else ""
-                    alert = UebaAlert(
-                        user_id=entity,
-                        timestamp=datetime.now(timezone.utc),
-                        score=round(score, 4),
-                        severity=severity,
-                        title=title,
-                        detail=detail,
-                        evidence=features,
-                        recommended_action=rule_results[0].get("recommended_action", "") if rule_results else "",
-                        status="open",
-                        rule_name=rule_results[0].get("rule", "") if rule_results else "",
-                        axis=axis,
-                    )
-                    session.add(alert)
-                    attacker_ip = None
-                    if axis == "auth" and isinstance(engine, AuthFeatureEngine):
-                        try:
-                            attacker_ip = await engine.attacker_ip(arg, self.window_hours)
-                        except Exception as e:
-                            logger.debug("attacker_ip lookup failed: %s", e)
-                    await AlertPublisher.publish(
-                        user_id=entity,
-                        score=round(score, 4),
-                        severity=severity,
-                        title=title,
-                        detail=detail,
-                        evidence=list(features.items()),
-                        recommended_action=alert.recommended_action,
-                        rule_name=alert.rule_name,
-                        axis=axis,
-                        source_ip=attacker_ip,
-                    )
-                    logger.info("UEBA alert: %s on %s user=%s score=%.3f", severity, axis, entity, score)
+                    new_rank = SEVERITY_RANK.get(severity, 0)
+
+                    alert_key = f"{axis}|{entity}|{rule_name or 'ensemble'}"
+                    now = int(time.time())
+                    last_ts, last_rank = self._last_alert.get(alert_key, (0, 0))
+                    cooled_down = (now - last_ts) >= settings.ALERT_MIN_INTERVAL_SECONDS
+                    escalated = new_rank > last_rank
+
+                    if not (cooled_down or escalated):
+                        logger.debug(
+                            "Suppressing duplicate UEBA alert %s on %s user=%s (last %ss ago)",
+                            severity, axis, entity, now - last_ts,
+                        )
+                    else:
+                        self._last_alert[alert_key] = (now, max(new_rank, last_rank))
+                        alert = UebaAlert(
+                            user_id=entity,
+                            timestamp=datetime.now(timezone.utc),
+                            score=round(score, 4),
+                            severity=severity,
+                            title=title,
+                            detail=detail,
+                            evidence=features,
+                            recommended_action=rule_results[0].get("recommended_action", "") if rule_results else "",
+                            status="open",
+                            rule_name=rule_name,
+                            axis=axis,
+                        )
+                        session.add(alert)
+                        attacker_ip = None
+                        if axis == "auth" and isinstance(engine, AuthFeatureEngine):
+                            try:
+                                attacker_ip = await engine.attacker_ip(arg, self.window_hours)
+                            except Exception as e:
+                                logger.debug("attacker_ip lookup failed: %s", e)
+                        await AlertPublisher.publish(
+                            user_id=entity,
+                            score=round(score, 4),
+                            severity=severity,
+                            title=title,
+                            detail=detail,
+                            evidence=list(features.items()),
+                            recommended_action=alert.recommended_action,
+                            rule_name=rule_name,
+                            axis=axis,
+                            source_ip=attacker_ip,
+                        )
+                        logger.info("UEBA alert: %s on %s user=%s score=%.3f", severity, axis, entity, score)
             await session.commit()
 
     async def run_once(self) -> None:

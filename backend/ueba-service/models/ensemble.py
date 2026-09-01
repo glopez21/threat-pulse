@@ -39,7 +39,8 @@ class EnsembleScorer:
             self.lof = LocalOutlierFactor(novelty=True, contamination=0.1)
             self.lof.fit(X)
 
-        self.correlation_matrix = np.corrcoef(X.T)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            self.correlation_matrix = np.corrcoef(X.T)
         self.correlation_matrix = np.nan_to_num(self.correlation_matrix)
 
     async def predict(self, feature_vector: Dict[str, float]) -> Dict[str, float]:

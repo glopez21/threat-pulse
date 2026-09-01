@@ -7,7 +7,8 @@ Listens to Redis pub/sub channels for incoming alerts from other ThreatPulse ser
 import asyncio
 import json
 import logging
-from typing import Optional
+import time
+from typing import Dict, Optional
 
 import httpx
 import redis.asyncio as redis
@@ -41,6 +42,11 @@ class AlertSubscriber:
         self.pubsub: Optional[redis.client.PubSub] = None
         self._running = False
         self._task: Optional[asyncio.Task] = None
+        # dedupe caches: timestamp of last automation/incident per key
+        self._automation_recent: Dict[str, float] = {}
+        self._incident_recent: Dict[str, float] = {}
+        self._incident_down_warned = False
+        self._incident_down_url = ""
 
     async def connect(self) -> None:
         """
@@ -107,8 +113,23 @@ class AlertSubscriber:
                 elif isinstance(evidence_raw, dict):
                     metadata_raw = evidence_raw
 
+            title = data.get("title")
+            if not title or title == "Untitled Alert":
+                rule = data.get("rule_name") or data.get("source")
+                msg = (
+                    data.get("message")
+                    or data.get("description")
+                    or data.get("detail")
+                )
+                if rule:
+                    title = str(rule).replace("_", " ").title()
+                elif msg:
+                    title = str(msg).split(" | ")[0].split(" — ")[0].split(": ")[0].strip()[:120] or "Untitled Alert"
+                else:
+                    title = "Untitled Alert"
+
             return AlertEvent(
-                title=data.get("title", "Untitled Alert"),
+                title=title,
                 message=data.get("message") or data.get("description") or data.get("detail") or data.get("title", "Untitled Alert"),
                 severity=severity,
                 source=data.get("source") or data.get("rule_name") or data.get("axis") or "unknown",
@@ -137,6 +158,20 @@ class AlertSubscriber:
             if not alert.source_ip:
                 logger.info("No source_ip on alert; skipping automation for %s", alert.title[:50])
                 return
+
+            now = time.time()
+            if now - self._automation_recent.get(alert.source_ip, 0.0) < settings.automation_dedupe_seconds:
+                logger.info(
+                    "Automation already triggered for IP %s within %ss; skipping",
+                    alert.source_ip, settings.automation_dedupe_seconds,
+                )
+                return
+            self._automation_recent[alert.source_ip] = now
+            if len(self._automation_recent) > 2000:
+                self._automation_recent = {
+                    k: v for k, v in self._automation_recent.items()
+                    if now - v < settings.automation_dedupe_seconds
+                }
 
             reason = (
                 f"{alert.title[:120]} | {alert.message[:200]}"
@@ -198,6 +233,10 @@ class AlertSubscriber:
         }
         if rank.get(alert.severity, 0) < rank.get(min_severity, 3):
             return False
+        key = f"{alert.title[:500]}|{alert.source_ip or 'n/a'}|{alert.severity.value}"
+        now = time.time()
+        if now - self._incident_recent.get(key, 0.0) < settings.incident_dedupe_seconds:
+            return False
         try:
             description = alert.message
             if alert.source_ip:
@@ -227,11 +266,29 @@ class AlertSubscriber:
                     json=payload,
                 )
             if resp.status_code in (200, 201):
+                self._incident_recent[key] = now
+                if len(self._incident_recent) > 2000:
+                    self._incident_recent = {
+                        k: v for k, v in self._incident_recent.items()
+                        if now - v < settings.incident_dedupe_seconds
+                    }
+                self._incident_down_warned = False
                 logger.info(f"Created incident for alert {alert.alert_id}: {alert.title[:50]}")
                 return True
             logger.warning(
                 f"Failed to create incident (HTTP {resp.status_code}): {resp.text[:200]}"
             )
+            return False
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            if not self._incident_down_warned or settings.incident_service_url != self._incident_down_url:
+                logger.warning(
+                    "Incident service %s unreachable (%s); incident creation "
+                    "will be retried without log spam until it recovers",
+                    settings.incident_service_url, e,
+                )
+                self._incident_down_warned = True
+                self._incident_down_url = settings.incident_service_url
+            logger.debug("incident creation connect error: %s", e)
             return False
         except Exception as e:
             logger.error(f"Error creating incident: {e}")

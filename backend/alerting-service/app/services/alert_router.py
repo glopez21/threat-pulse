@@ -45,6 +45,8 @@ class AlertRouter:
             SeverityLevel.LOW: settings.routing_low_channels,
             SeverityLevel.INFO: settings.routing_info_channels,
         }
+        # channel names already warned as missing (log each once, not per alert)
+        self._warned_channels: set = set()
 
     def get_channels_for_severity(self, severity: SeverityLevel) -> List[str]:
         """
@@ -93,7 +95,9 @@ class AlertRouter:
             channel = channel_registry.get_channel(channel_name)
 
             if not channel:
-                logger.warning(f"Channel not found: {channel_name}")
+                if channel_name not in self._warned_channels:
+                    logger.warning(f"Channel not found: {channel_name}")
+                    self._warned_channels.add(channel_name)
                 results[channel_name] = False
                 continue
 
