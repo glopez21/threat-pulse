@@ -168,3 +168,12 @@ class CrossAxisFusionRule(Rule):
                 "recommended_action": "Escalate to senior analyst, consider account compromise, isolate host if critical",
             }
         return None
+
+
+RULES = (
+    ImpossibleTravelRule(),
+    DataHoardingRule(),
+    SuspiciousProcessTreeRule(),
+    C2BeaconingRule(),
+    CrossAxisFusionRule(),
+)
