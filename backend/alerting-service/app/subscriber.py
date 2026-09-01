@@ -115,6 +115,63 @@ class AlertSubscriber:
             logger.error(f"Error parsing alert: {e}")
             return None
 
+    async def _trigger_automation(self, alert) -> None:
+        """
+        Trigger SOAR automation for high/critical alerts: block the source IP
+        (if present) and run the block-malicious-ip workflow, which forwards
+        to n8n -> Augur for escalation.
+
+        Best-effort; failures are logged but do not raise.
+        """
+        try:
+            if not alert.source_ip:
+                logger.info("No source_ip on alert; skipping automation for %s", alert.title[:50])
+                return
+
+            reason = (
+                f"{alert.title[:120]} | {alert.message[:200]}"
+                if alert.message
+                else alert.title[:200]
+            )
+            context = {
+                "ip": alert.source_ip,
+                "reason": reason,
+                "severity": alert.severity.value,
+            }
+
+            async with httpx.AsyncClient(timeout=15) as client:
+                block_resp = await client.post(
+                    f"{settings.automation_service_url}/api/v1/automation/actions",
+                    json={"action": "block_ip", "data": {**context, "source": "alerting-bridge"}},
+                )
+                if block_resp.status_code in (200, 201, 202):
+                    logger.info(
+                        "Automation: blocked IP %s for %s (HTTP %s)",
+                        alert.source_ip, alert.title[:50], block_resp.status_code,
+                    )
+                else:
+                    logger.warning(
+                        "Automation block_ip failed (HTTP %s): %s",
+                        block_resp.status_code, block_resp.text[:200],
+                    )
+
+                wf_resp = await client.post(
+                    f"{settings.automation_service_url}/api/v1/automation/workflows/run",
+                    json={"name": "block-malicious-ip", "context": context},
+                )
+                if wf_resp.status_code in (200, 201, 202):
+                    logger.info(
+                        "Automation workflow 'block-malicious-ip' ran for %s (HTTP %s): %s",
+                        alert.source_ip, wf_resp.status_code, wf_resp.text[:200],
+                    )
+                else:
+                    logger.warning(
+                        "Automation workflow run failed (HTTP %s): %s",
+                        wf_resp.status_code, wf_resp.text[:200],
+                    )
+        except Exception as e:
+            logger.error("Error triggering automation: %s", e)
+
     async def _create_incident(self, alert) -> bool:
         """
         Create an incident in the incident-response service for high/critical alerts.
