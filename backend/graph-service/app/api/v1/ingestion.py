@@ -4,7 +4,7 @@ from app.services.blast_radius import BlastRadiusEngine
 from app.models.graph import NODE_LABELS, EDGE_TYPES
 from app.services.graph_builder import graph_builder
 
-router = APIRouter()
+router = APIRouter(prefix="/graph", tags=["graph"])
 
 
 def _driver():
