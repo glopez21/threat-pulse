@@ -28,7 +28,7 @@ class AuthFeatureEngine:
                 .where(
                     AuthEvent.user_id == user_id,
                     AuthEvent.timestamp >= since,
-                    AuthEvent.success.is_(False),
+                    AuthEvent.success == 0,
                 )
             )
             result = await session.execute(stmt)
