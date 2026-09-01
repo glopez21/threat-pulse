@@ -6,13 +6,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from alerting.publisher import close_redis, init_redis
 from api.router import router
 from db.database import init_db
+from worker import ueba_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     await init_redis()
+    await ueba_worker.start()
     yield
+    await ueba_worker.stop()
     await close_redis()
 
 
