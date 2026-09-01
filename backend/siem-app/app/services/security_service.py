@@ -191,7 +191,12 @@ class AlertManager:
 
 
 def _get_redis_client() -> redis.Redis:
-    return redis.from_url(settings.REDIS_URL, decode_responses=True)
+    return redis.from_url(
+        settings.REDIS_URL,
+        decode_responses=True,
+        socket_keepalive=True,
+        health_check_interval=30,
+    )
 
 
 _SEVERITY_MAP = {

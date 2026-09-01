@@ -32,7 +32,11 @@ async def _get_redis() -> redis.Redis:
     if _redis_pool is None:
         try:
             _redis_pool = redis.from_url(
-                settings.REDIS_URL, encoding="utf-8", decode_responses=True
+                settings.REDIS_URL,
+                encoding="utf-8",
+                decode_responses=True,
+                socket_keepalive=True,
+                health_check_interval=30,
             )
             await _redis_pool.ping()
         except Exception as e:
