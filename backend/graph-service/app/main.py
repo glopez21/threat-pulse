@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.graph import router as graph_router
+from app.api.v1.ingestion import router as ingestion_router
 from app.core.config import settings
 from app.services.graph_builder import graph_builder
 
@@ -40,6 +41,7 @@ app.add_middleware(
 )
 
 app.include_router(graph_router)
+app.include_router(ingestion_router)
 
 
 @app.get("/")
