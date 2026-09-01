@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     redis_channel_alerts: str = "alert:new"
     redis_channel_correlation: str = "correlation:alerts"
     redis_channel_threatintel: str = "threatintel:hits"
+    redis_channel_ueba: str = "ueba:alerts"
 
     # JWT Authentication
     jwt_secret: str = "supersecretjwtkey123"

@@ -99,12 +99,12 @@ class AlertSubscriber:
 
             return AlertEvent(
                 title=data.get("title", "Untitled Alert"),
-                message=data.get("message") or data.get("description") or data.get("title", "Untitled Alert"),
+                message=data.get("message") or data.get("description") or data.get("detail") or data.get("title", "Untitled Alert"),
                 severity=severity,
-                source=data.get("source", "unknown"),
+                source=data.get("source") or data.get("rule_name") or data.get("axis") or "unknown",
                 source_ip=data.get("source_ip"),
-                user=data.get("user"),
-                metadata=data.get("metadata", {}),
+                user=data.get("user") or data.get("user_id"),
+                metadata=data.get("metadata", {}) or data.get("evidence", {}),
                 alert_id=str(data.get("id") or data.get("alert_id")) if data.get("id") or data.get("alert_id") else None,
                 correlation_id=data.get("correlation_id"),
                 mitre_techniques=data.get("mitre_techniques"),
@@ -220,6 +220,7 @@ class AlertSubscriber:
             settings.redis_channel_alerts,
             settings.redis_channel_correlation,
             settings.redis_channel_threatintel,
+            settings.redis_channel_ueba,
         ]
 
         self.pubsub = self.redis_client.pubsub()
