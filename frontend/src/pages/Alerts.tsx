@@ -1,16 +1,28 @@
 /**
  * Alerting Page
- * 
- * Multi-channel notification management for ThreatPulse.
- * Allows configuration of Email, Slack, Discord, Telegram, and PagerDuty channels.
+ *
+ * ThreatPulse alerting console: persisted alert feed (default), notification
+ * channel configuration, and delivery/statistics views.
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { 
-  FiBell, FiMail, FiMessageSquare, FiSend, FiSettings,
-  FiX, FiAlertCircle, FiPlus, FiTrash2, FiRefreshCw,
-  FiBarChart2, FiClock, FiCheckCircle, FiXCircle
+import {
+  FiBell,
+  FiMail,
+  FiMessageSquare,
+  FiSend,
+  FiSettings,
+  FiX,
+  FiAlertCircle,
+  FiPlus,
+  FiTrash2,
+  FiRefreshCw,
+  FiBarChart2,
+  FiClock,
+  FiCheckCircle,
+  FiXCircle,
+  FiActivity,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
@@ -51,9 +63,29 @@ const statusColors: Record<string, string> = {
   pending: 'bg-gray-500/20 text-gray-400',
 }
 
+type Tab = 'alerts' | 'channels' | 'stats'
+
+function toArray<T>(data: unknown, key: string): T[] {
+  if (Array.isArray(data)) return data as T[]
+  if (data && typeof data === 'object') {
+    const cast = data as Record<string, unknown>
+    const inner = cast[key]
+    if (Array.isArray(inner)) return inner as T[]
+  }
+  return []
+}
+
+function ago(ts: string): string {
+  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000)
+  if (s < 60) return `${Math.round(s)}s ago`
+  if (s < 3600) return `${Math.round(s / 60)}m ago`
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`
+  return `${Math.round(s / 86400)}d ago`
+}
+
 export default function Alerts() {
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<'channels' | 'history' | 'stats'>('channels')
+  const [activeTab, setActiveTab] = useState<Tab>('alerts')
   const [showAddChannel, setShowAddChannel] = useState(false)
   const [selectedChannelType, setSelectedChannelType] = useState<ChannelType>('email')
 
@@ -61,18 +93,19 @@ export default function Alerts() {
   const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
     queryKey: ['alerting-channels'],
     queryFn: async () => {
-      const res = await alertingApi.get('/api/v1/channels')
-      return res.data
+      const res = await alertingApi.get('/api/v1/channels/')
+      return toArray<ChannelConfig>(res.data, 'channels')
     },
   })
 
-  /** Fetch alerts */
+  /** Fetch persisted alerts (trailing slash required: the API 307-redirects otherwise) */
   const { data: alerts, isLoading: alertsLoading } = useQuery<AlertRecord[]>({
     queryKey: ['alerting-alerts'],
     queryFn: async () => {
-      const res = await alertingApi.get('/api/v1/alerts')
-      return res.data
+      const res = await alertingApi.get('/api/v1/alerts/?page=1&per_page=200')
+      return toArray<AlertRecord>(res.data, 'alerts')
     },
+    refetchInterval: 30000,
   })
 
   /** Fetch notification stats */
@@ -94,10 +127,24 @@ export default function Alerts() {
     },
   })
 
+  const alertStats = useMemo(() => {
+    const list = alerts ?? []
+    const bySeverity: Record<string, number> = {}
+    for (const a of list) {
+      bySeverity[a.severity] = (bySeverity[a.severity] ?? 0) + 1
+    }
+    return {
+      total: list.length,
+      high: (bySeverity.high ?? 0) + (bySeverity.critical ?? 0),
+      critical: bySeverity.critical ?? 0,
+      bySeverity,
+    }
+  }, [alerts])
+
   /** Create channel mutation */
   const createChannel = useMutation({
     mutationFn: async (data: ChannelCreateRequest) => {
-      const res = await alertingApi.post('/api/v1/channels', data)
+      const res = await alertingApi.post('/api/v1/channels/', data)
       return res.data
     },
     onSuccess: () => {
@@ -138,7 +185,7 @@ export default function Alerts() {
   /** Send test alert mutation */
   const sendTestAlert = useMutation({
     mutationFn: async () => {
-      const res = await alertingApi.post('/api/v1/alerts', {
+      const res = await alertingApi.post('/api/v1/alerts/', {
         title: 'Test Alert from ThreatPulse',
         message: 'This is a test alert to verify the alerting system is working correctly.',
         severity: 'high',
@@ -174,48 +221,48 @@ export default function Alerts() {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <StatCard
-          icon={FiBarChart2}
-          label="Total Notifications"
-          value={stats?.total_notifications ?? 0}
+          icon={FiActivity}
+          label="Alerts (returned)"
+          value={alertStats.total}
           color="text-blue-400"
           bgColor="bg-blue-500/10"
         />
         <StatCard
-          icon={FiCheckCircle}
-          label="Sent"
-          value={stats?.sent ?? 0}
-          color="text-green-400"
-          bgColor="bg-green-500/10"
-        />
-        <StatCard
-          icon={FiXCircle}
-          label="Failed"
-          value={stats?.failed ?? 0}
+          icon={FiAlertCircle}
+          label="High / Critical"
+          value={alertStats.high}
           color="text-red-400"
           bgColor="bg-red-500/10"
         />
         <StatCard
-          icon={FiAlertCircle}
-          label="Success Rate"
-          value={`${stats?.success_rate?.toFixed(1) ?? 0}%`}
-          color="text-purple-400"
-          bgColor="bg-purple-500/10"
+          icon={FiBell}
+          label="Critical"
+          value={alertStats.critical}
+          color="text-orange-400"
+          bgColor="bg-orange-500/10"
+        />
+        <StatCard
+          icon={FiCheckCircle}
+          label="Notifications Sent"
+          value={stats?.sent ?? 0}
+          color="text-green-400"
+          bgColor="bg-green-500/10"
         />
       </div>
 
       {/* Tabs */}
       <div className="flex border-b border-cyber-primary/20">
         <TabButton
+          active={activeTab === 'alerts'}
+          onClick={() => setActiveTab('alerts')}
+          icon={FiAlertCircle}
+          label="Alerts"
+        />
+        <TabButton
           active={activeTab === 'channels'}
           onClick={() => setActiveTab('channels')}
           icon={FiSettings}
           label="Channels"
-        />
-        <TabButton
-          active={activeTab === 'history'}
-          onClick={() => setActiveTab('history')}
-          icon={FiClock}
-          label="History"
         />
         <TabButton
           active={activeTab === 'stats'}
@@ -225,7 +272,61 @@ export default function Alerts() {
         />
       </div>
 
-      {/* Tab Content */}
+      {/* Alert Feed */}
+      {activeTab === 'alerts' && (
+        <div className="space-y-4">
+          {alertsLoading ? (
+            <div className="text-center py-8 text-gray-500">Loading alerts...</div>
+          ) : (alerts ?? []).length === 0 ? (
+            <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
+              No alerts recorded yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {(alerts ?? []).map((alert) => (
+                <div
+                  key={alert.id}
+                  className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex flex-wrap items-start gap-x-6 gap-y-1"
+                >
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
+                  >
+                    {alert.severity.toUpperCase()}
+                  </span>
+                  <div className="flex-1 min-w-[240px]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                      {alert.user && (
+                        <span className="text-xs text-gray-500">
+                          user <span className="text-gray-300 font-mono">{alert.user}</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
+                    <div className="flex gap-4 mt-2 text-xs text-gray-500 flex-wrap">
+                      <span>
+                        Source: <span className="text-gray-300">{alert.source}</span>
+                      </span>
+                      {alert.source_ip && (
+                        <span>
+                          IP: <span className="font-mono text-orange-300">{alert.source_ip}</span>
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1">
+                        <FiClock />
+                        {ago(alert.created_at)}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-xs text-gray-600 font-mono">ID {alert.id}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Channels */}
       {activeTab === 'channels' && (
         <div className="space-y-4">
           <div className="flex justify-between items-center">
@@ -239,16 +340,15 @@ export default function Alerts() {
             </button>
           </div>
 
-          {/* Channel List */}
           {channelsLoading ? (
             <div className="text-center py-8 text-gray-500">Loading channels...</div>
-          ) : channels?.length === 0 ? (
+          ) : (channels ?? []).length === 0 ? (
             <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
               No channels configured. Add a channel to start receiving notifications.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {channels?.map((channel) => {
+              {(channels ?? []).map((channel) => {
                 const info = channelInfo[channel.channel_type as ChannelType]
                 const Icon = info?.icon || FiBell
                 return (
@@ -311,109 +411,81 @@ export default function Alerts() {
         </div>
       )}
 
-      {activeTab === 'history' && (
-        <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-gray-200">Alert History</h2>
-          {alertsLoading ? (
-            <div className="text-center py-8 text-gray-500">Loading alerts...</div>
-          ) : alerts?.length === 0 ? (
-            <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
-              No alerts sent yet.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {alerts?.map((alert) => (
-                <div
-                  key={alert.id}
-                  className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-semibold text-gray-200">{alert.title}</h3>
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs border ${
-                            severityColors[alert.severity]
-                          }`}
-                        >
-                          {alert.severity.toUpperCase()}
-                        </span>
-                      </div>
-                      <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
-                      <div className="flex gap-4 mt-2 text-xs text-gray-500">
-                        <span>Source: {alert.source}</span>
-                        {alert.source_ip && <span>IP: {alert.source_ip}</span>}
-                        <span>{new Date(alert.created_at).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
+      {/* Statistics */}
       {activeTab === 'stats' && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-gray-200">Notification Statistics</h2>
-          {statsLoading ? (
-            <div className="text-center py-8 text-gray-500">Loading stats...</div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* By Channel */}
-              <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-                <h3 className="font-semibold text-gray-200 mb-4">By Channel</h3>
-                <div className="space-y-3">
-                  {Object.entries(stats?.by_channel || {}).map(([channel, count]) => {
-                    const info = channelInfo[channel as ChannelType]
-                    const Icon = info?.icon || FiBell
-                    const percentage = stats?.total_notifications
-                      ? ((count as number) / stats.total_notifications) * 100
-                      : 0
-                    return (
-                      <div key={channel}>
-                        <div className="flex justify-between text-sm mb-1">
-                          <span className="flex items-center gap-2 text-gray-300">
-                            <Icon className={info?.color} />
-                            {info?.name || channel}
-                          </span>
-                          <span className="text-gray-400">{count as number}</span>
-                        </div>
-                        <div className="h-2 bg-cyber-dark rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-cyber-primary rounded-full"
-                            style={{ width: `${percentage}%` }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
-                  {Object.keys(stats?.by_channel || {}).length === 0 && (
-                    <p className="text-gray-500 text-sm">No channel data available</p>
-                  )}
-                </div>
-              </div>
-
-              {/* By Status */}
-              <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-                <h3 className="font-semibold text-gray-200 mb-4">By Status</h3>
-                <div className="space-y-3">
-                  {Object.entries(stats?.by_status || {}).map(([status, count]) => (
-                    <div key={status} className="flex items-center justify-between">
-                      <span className={`px-2 py-1 rounded text-xs ${statusColors[status]}`}>
-                        {status.toUpperCase()}
+          <h2 className="text-lg font-semibold text-gray-200">Statistics</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+              <h3 className="font-semibold text-gray-200 mb-4">Alerts by Severity</h3>
+              <div className="space-y-3">
+                {Object.entries(alertStats.bySeverity).map(([sev, count]) => (
+                  <div key={sev}>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span
+                        className={`px-2 py-0.5 rounded text-xs border ${severityColors[sev as AlertSeverity] || severityColors.info}`}
+                      >
+                        {sev.toUpperCase()}
                       </span>
                       <span className="text-gray-400">{count as number}</span>
                     </div>
-                  ))}
-                  {Object.keys(stats?.by_status || {}).length === 0 && (
-                    <p className="text-gray-500 text-sm">No status data available</p>
-                  )}
-                </div>
+                    <div className="h-2 bg-cyber-dark rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${alertStats.total ? ((count as number) / alertStats.total) * 100 : 0}%`,
+                          backgroundColor:
+                            sev === 'critical'
+                              ? '#ef4444'
+                              : sev === 'high'
+                                ? '#f97316'
+                                : sev === 'medium'
+                                  ? '#eab308'
+                                  : '#22c55e',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+                {Object.keys(alertStats.bySeverity).length === 0 && (
+                  <p className="text-gray-500 text-sm">No alert data available</p>
+                )}
               </div>
             </div>
-          )}
+
+            <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+              <h3 className="font-semibold text-gray-200 mb-4">Notifications by Channel</h3>
+              <div className="space-y-3">
+                {Object.entries(stats?.by_channel || {}).map(([channel, count]) => {
+                  const info = channelInfo[channel as ChannelType]
+                  const Icon = info?.icon || FiBell
+                  const percentage = stats?.total_notifications
+                    ? ((count as number) / stats.total_notifications) * 100
+                    : 0
+                  return (
+                    <div key={channel}>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="flex items-center gap-2 text-gray-300">
+                          <Icon className={info?.color} />
+                          {info?.name || channel}
+                        </span>
+                        <span className="text-gray-400">{count as number}</span>
+                      </div>
+                      <div className="h-2 bg-cyber-dark rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-cyber-primary rounded-full"
+                          style={{ width: `${percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+                {Object.keys(stats?.by_channel || {}).length === 0 && (
+                  <p className="text-gray-500 text-sm">No channel data available</p>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -531,7 +603,6 @@ function AddChannelModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Channel Type */}
           <div>
             <label className="block text-sm text-gray-400 mb-2">Channel Type</label>
             <div className="grid grid-cols-3 gap-2">
@@ -557,7 +628,6 @@ function AddChannelModal({
             </div>
           </div>
 
-          {/* Channel Name */}
           <div>
             <label className="block text-sm text-gray-400 mb-2">Channel Name</label>
             <input
@@ -570,7 +640,6 @@ function AddChannelModal({
             />
           </div>
 
-          {/* Config Fields */}
           {currentChannel?.config_fields.map((field) => (
             <div key={field}>
               <label className="block text-sm text-gray-400 mb-2">
@@ -587,7 +656,6 @@ function AddChannelModal({
             </div>
           ))}
 
-          {/* Submit */}
           <div className="flex gap-2 pt-2">
             <button
               type="button"

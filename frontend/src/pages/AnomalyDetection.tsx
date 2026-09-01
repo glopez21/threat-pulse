@@ -1,6 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FiAlertTriangle, FiUsers, FiBarChart2, FiTrendingUp, FiChevronRight } from 'react-icons/fi'
+import {
+  FiAlertTriangle,
+  FiUsers,
+  FiActivity,
+  FiChevronRight,
+  FiArrowUpRight,
+  FiClock,
+} from 'react-icons/fi'
 import api from '../lib/api'
 
 interface UEBAUser {
@@ -13,51 +20,39 @@ interface UEBAUser {
   last_activity: string
 }
 
-interface UEBAAxisScore {
-  axis: string
-  score: number
-  max_score: number
-  label: string
-}
-
-interface UEBAFeature {
-  name: string
-  contribution: number
-  description: string
-}
-
-interface UEBATimelineEvent {
+interface UEBADetection {
+  id: string
+  user_id: string
   timestamp: string
-  event: string
-  risk_impact: number
+  score: number
+  severity: 'low' | 'medium' | 'high' | 'critical'
+  title: string
+  detail: string
+  evidence: Record<string, number>
+  recommended_action: string
+  status: string
+  rule_name: string
+  axis: string
 }
 
 interface UEBAUserScore {
   user_id: string
-  username: string
-  overall_score: number
-  severity: string
-  axes: UEBAAxisScore[]
-  features: UEBAFeature[]
-  timeline: UEBATimelineEvent[]
-}
-
-interface UEBAAlert {
-  id: string
-  user_id: string
-  username: string
-  alert_type: string
-  severity: 'low' | 'medium' | 'high' | 'critical'
-  description: string
+  axis: string
+  score: number
+  features: Record<string, number>
   timestamp: string
-  status: 'open' | 'investigating' | 'resolved'
 }
 
-interface UEBAStats {
-  active_alerts: number
-  users_tracked: number
-  avg_score: number
-  high_risk_count: number
+interface UEBAAlertsResponse {
+  alerts: UEBADetection[]
+  total?: number
+  page?: number
+  per_page?: number
+}
+
+interface UEBAUsersResponse {
+  users: UEBAUser[]
+  total?: number
 }
 
 const severityColors: Record<string, string> = {
@@ -75,72 +70,90 @@ const severityBgColors: Record<string, string> = {
 }
 
 const AXIS_COLORS: Record<string, string> = {
-  Auth: '#00ff88',
-  Network: '#ffaa00',
-  Data: '#ff6b35',
-  Process: '#3399ff',
+  auth: '#00ff88',
+  network: '#ffaa00',
+  data: '#ff6b35',
+  process: '#3399ff',
 }
 
-const TIMELINE_POINTS = ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00']
+function formatNum(value: number): string {
+  if (value == null || !isFinite(Number(value))) return '0'
+  const n = Number(value)
+  return Math.abs(n % 1) < 0.0005 ? String(Math.round(n)) : n.toFixed(3)
+}
+
+function evLabel(key: string): string {
+  return key
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (l) => l.toUpperCase())
+}
+
+function ago(ts: string): string {
+  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000)
+  if (s < 60) return `${Math.round(s)}s ago`
+  if (s < 3600) return `${Math.round(s / 60)}m ago`
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`
+  return `${Math.round(s / 86400)}d ago`
+}
 
 export default function AnomalyDetection() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
 
-  const { data: stats } = useQuery<UEBAStats>({
-    queryKey: ['ueba-stats'],
-    queryFn: async () => {
-      try {
-        const res = await api.get('/api/ueba/alerts')
-        const alerts = res.data
-        const highRisk = Array.isArray(alerts) ? alerts.filter((a: UEBAAlert) => a.severity === 'high' || a.severity === 'critical').length : 0
-        return {
-          active_alerts: Array.isArray(alerts) ? alerts.filter((a: UEBAAlert) => a.status === 'open').length : 0,
-          users_tracked: 128,
-          avg_score: 42.5,
-          high_risk_count: highRisk,
-        }
-      } catch {
-        return { active_alerts: 7, users_tracked: 128, avg_score: 42.5, high_risk_count: 3 }
-      }
-    },
+  const { data: detectionsResp, isLoading: detectionsLoading } = useQuery<UEBAAlertsResponse>({
+    queryKey: ['ueba-detections'],
+    queryFn: async () => (await api.get('/api/ueba/alerts')).data,
     refetchInterval: 30000,
   })
 
-  const { data: users, isLoading: usersLoading } = useQuery<UEBAUser[]>({
+  const { data: usersResp, isLoading: usersLoading } = useQuery<UEBAUsersResponse>({
     queryKey: ['ueba-users'],
-    queryFn: async () => {
-      try {
-        const res = await api.get('/api/ueba/users')
-        return res.data
-      } catch {
-        return fallbackUsers
-      }
-    },
+    queryFn: async () => (await api.get('/api/ueba/users')).data,
+    refetchInterval: 30000,
   })
 
   const { data: selectedUserScore } = useQuery<UEBAUserScore>({
     queryKey: ['ueba-user-score', selectedUserId],
     queryFn: async () => {
       if (!selectedUserId) return null
-      try {
-        const res = await api.get(`/api/ueba/users/${selectedUserId}/score`)
-        return res.data
-      } catch {
-        const user = users?.find(u => u.id === selectedUserId) || fallbackUsers.find(u => u.id === selectedUserId)
-        if (!user) return null
-        return generateFallbackScore(user)
-      }
+      return (await api.get(`/api/ueba/users/${selectedUserId}/score`)).data
     },
     enabled: !!selectedUserId,
+    refetchInterval: 30000,
   })
 
-  const displayUsers = users?.length ? users : fallbackUsers
-  const displayStats = stats || { active_alerts: 7, users_tracked: 128, avg_score: 42.5, high_risk_count: 3 }
+  const detections: UEBADetection[] = detectionsResp?.alerts ?? []
+  const users: UEBAUser[] = usersResp?.users ?? []
 
-  if (usersLoading) {
+  const stats = useMemo(() => {
+    const open = detections.filter((d) => d.status === 'open').length
+    const highRisk = detections.filter(
+      (d) => d.severity === 'high' || d.severity === 'critical',
+    ).length
+    const avg =
+      users.length > 0 ? users.reduce((acc, u) => acc + u.score, 0) / users.length : 0
+    return { open, highRisk, users: users.length, avg }
+  }, [detections, users])
+
+  const sortedDetections = useMemo(
+    () => [...detections].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 25),
+    [detections],
+  )
+
+  const userDetections = useMemo(
+    () =>
+      selectedUserId
+        ? detections
+            .filter((d) => d.user_id === selectedUserId)
+            .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+            .slice(0, 10)
+        : [],
+    [detections, selectedUserId],
+  )
+
+  if (usersLoading && detectionsLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-cyber-primary text-lg">Loading UEBA dashboard...</div>
+        <div className="text-cyber-primary text-lg">Loading detection data...</div>
       </div>
     )
   }
@@ -149,6 +162,10 @@ export default function AnomalyDetection() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-100">Anomaly Detection (UEBA)</h1>
+        <div className="flex items-center gap-2 text-xs text-gray-500">
+          <FiClock className="text-sm" />
+          <span>Auto-refresh 30s</span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -158,8 +175,19 @@ export default function AnomalyDetection() {
               <FiAlertTriangle className="text-xl text-red-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Active Alerts</p>
-              <p className="text-xl font-semibold text-red-400">{displayStats.active_alerts}</p>
+              <p className="text-sm text-gray-500">Open Detections</p>
+              <p className="text-xl font-semibold text-red-400">{stats.open}</p>
+            </div>
+          </div>
+        </div>
+        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-orange-500/10">
+              <FiActivity className="text-xl text-orange-400" />
+            </div>
+            <div>
+              <p className="text-sm text-gray-500">High/Critical</p>
+              <p className="text-xl font-semibold text-orange-400">{stats.highRisk}</p>
             </div>
           </div>
         </div>
@@ -170,61 +198,101 @@ export default function AnomalyDetection() {
             </div>
             <div>
               <p className="text-sm text-gray-500">Users Tracked</p>
-              <p className="text-xl font-semibold text-gray-200">{displayStats.users_tracked}</p>
+              <p className="text-xl font-semibold text-gray-200">{stats.users}</p>
             </div>
           </div>
         </div>
         <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-cyber-primary/10">
-              <FiBarChart2 className="text-xl text-cyber-primary" />
+              <FiArrowUpRight className="text-xl text-cyber-primary" />
             </div>
             <div>
-              <p className="text-sm text-gray-500">Avg Score</p>
-              <p className="text-xl font-semibold text-gray-200">{displayStats.avg_score.toFixed(1)}</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-orange-500/10">
-              <FiTrendingUp className="text-xl text-orange-400" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500">High Risk</p>
-              <p className="text-xl font-semibold text-orange-400">{displayStats.high_risk_count}</p>
+              <p className="text-sm text-gray-500">Avg Risk Score</p>
+              <p className="text-xl font-semibold text-gray-200">{(stats.avg * 100).toFixed(1)}</p>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-        <h3 className="text-sm font-semibold text-gray-200 mb-4">Score Distribution (Last 24h)</h3>
-        <div className="flex items-end gap-2 h-40">
-          {TIMELINE_POINTS.map((label) => {
-            const height = 20 + Math.random() * 75
-            return (
-              <div key={label} className="flex-1 flex flex-col items-center">
-                <div
-                  className="w-full rounded-t transition-all hover:opacity-80"
-                  style={{
-                    height: `${height}%`,
-                    background: `linear-gradient(to top, #00ff8840, ${height > 60 ? '#ff6b35' : '#00ff88'})`,
-                  }}
-                />
-                <span className="text-xs text-gray-500 mt-2">{label}</span>
-              </div>
-            )
-          })}
+      <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 overflow-hidden">
+        <div className="px-4 py-3 border-b border-cyber-primary/10 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+            <FiAlertTriangle className="text-red-400" />
+            Detection Feed — what was flagged and why
+          </h3>
+          <span className="text-xs text-gray-500">{sortedDetections.length} shown</span>
         </div>
-        <div className="flex justify-between mt-2 text-xs text-gray-600">
-          <span>Low Risk</span>
-          <span>High Risk</span>
-        </div>
+        {detectionsLoading ? (
+          <div className="px-4 py-10 text-center text-gray-500">Loading detections...</div>
+        ) : sortedDetections.length === 0 ? (
+          <div className="px-4 py-10 text-center text-gray-500">
+            No detections yet. Detections appear here as the UEBA engine flags anomalous behavior.
+          </div>
+        ) : (
+          <div className="divide-y divide-cyber-primary/5">
+            {sortedDetections.map((det) => (
+              <details key={det.id} className="px-4 py-3 group">
+                <summary className="flex flex-wrap items-center gap-3 cursor-pointer list-none">
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded text-xs border ${severityColors[det.severity] || severityColors.medium}`}
+                  >
+                    {det.severity.toUpperCase()}
+                  </span>
+                  <span className="text-sm font-medium text-gray-200">
+                    {det.title === 'UEBA anomaly detected' ? 'Anomalous activity' : det.title}
+                  </span>
+                  <span className="text-xs text-gray-500">
+                    user <span className="text-gray-300 font-mono">{det.user_id}</span>
+                  </span>
+                  <span
+                    className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-400"
+                    style={{ color: AXIS_COLORS[det.axis] || '#00ff88' }}
+                  >
+                    {det.axis || 'n/a'}
+                  </span>
+                  <span className="text-xs text-gray-500">score {det.score.toFixed(3)}</span>
+                  <span className="ml-auto text-xs text-gray-600 flex items-center gap-1">
+                    <FiClock />
+                    {ago(det.timestamp)}
+                  </span>
+                </summary>
+                <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {(det.detail || det.recommended_action || det.rule_name) && (
+                    <div>
+                      <p className="text-xs text-gray-500">{det.detail || det.recommended_action || ''}</p>
+                      {det.rule_name && (
+                        <span className="inline-block mt-2 text-xs px-2 py-0.5 rounded bg-cyber-primary/10 text-cyber-primary">
+                          Rule: {det.rule_name}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Key evidence</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(det.evidence || {})
+                        .sort((a, b) => Number(b[1]) - Number(a[1]))
+                        .slice(0, 8)
+                        .map(([k, v]) => (
+                          <span
+                            key={k}
+                            className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-300"
+                          >
+                            {evLabel(k)}: <span className="font-mono text-cyber-primary">{formatNum(Number(v))}</span>
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className={`${selectedUserId ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
+        <div className="lg:col-span-2">
           <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 overflow-hidden">
             <div className="px-4 py-3 border-b border-cyber-primary/10">
               <h3 className="text-sm font-semibold text-gray-200">User Risk Scores</h3>
@@ -234,7 +302,7 @@ export default function AnomalyDetection() {
                 <thead>
                   <tr className="text-xs text-gray-500 border-b border-cyber-primary/10">
                     <th className="text-left px-4 py-2 font-medium">User</th>
-                    <th className="text-left px-4 py-2 font-medium">Score</th>
+                    <th className="text-left px-4 py-2 font-medium">Risk</th>
                     <th className="text-left px-4 py-2 font-medium">Severity</th>
                     <th className="text-left px-4 py-2 font-medium">Axes Triggered</th>
                     <th className="text-left px-4 py-2 font-medium">Last Activity</th>
@@ -242,13 +310,13 @@ export default function AnomalyDetection() {
                   </tr>
                 </thead>
                 <tbody>
-                  {displayUsers.map((user) => (
+                  {users.map((user) => (
                     <tr
                       key={user.id}
                       className={`border-b border-cyber-primary/5 hover:bg-cyber-primary/5 transition-colors cursor-pointer ${
                         selectedUserId === user.id ? 'bg-cyber-primary/10' : ''
                       }`}
-                      onClick={() => setSelectedUserId(user.id)}
+                      onClick={() => setSelectedUserId(selectedUserId === user.id ? null : user.id)}
                     >
                       <td className="px-4 py-3">
                         <div className="text-sm text-gray-200 font-medium">{user.username}</div>
@@ -259,10 +327,12 @@ export default function AnomalyDetection() {
                           <div className="w-20 h-2 bg-cyber-dark rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${severityBgColors[user.severity] || 'bg-yellow-500'}`}
-                              style={{ width: `${Math.min(user.score, 100)}%` }}
+                              style={{ width: `${Math.min(user.score * 100, 100)}%` }}
                             />
                           </div>
-                          <span className="text-sm text-gray-300 font-mono">{user.score}</span>
+                          <span className="text-sm text-gray-300 font-mono">
+                            {(user.score * 100).toFixed(1)}
+                          </span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -272,10 +342,11 @@ export default function AnomalyDetection() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {user.axes_triggered.map((axis) => (
+                          {(user.axes_triggered || []).map((axis) => (
                             <span
                               key={axis}
                               className="px-1.5 py-0.5 rounded text-xs bg-cyber-dark text-gray-400 border border-cyber-primary/10"
+                              style={{ color: AXIS_COLORS[axis] || '#aaa' }}
                             >
                               {axis}
                             </span>
@@ -283,10 +354,10 @@ export default function AnomalyDetection() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-400">
-                        {new Date(user.last_activity).toLocaleString()}
+                        {ago(user.last_activity)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <FiChevronRight className="text-gray-500" />
+                        <FiChevronRight className={`text-gray-500 ${selectedUserId === user.id ? 'rotate-90' : ''}`} />
                       </td>
                     </tr>
                   ))}
@@ -296,11 +367,11 @@ export default function AnomalyDetection() {
           </div>
         </div>
 
-        {selectedUserId && selectedUserScore && (
+        {selectedUserId && (
           <div className="lg:col-span-1">
             <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 p-4 sticky top-4 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-gray-200">User Details</h3>
+                <h3 className="text-sm font-semibold text-gray-200">User Detail — {selectedUserId}</h3>
                 <button
                   onClick={() => setSelectedUserId(null)}
                   className="text-gray-500 hover:text-gray-300 text-sm"
@@ -309,121 +380,93 @@ export default function AnomalyDetection() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center text-cyber-primary font-bold">
-                  {selectedUserScore.username.charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-gray-200">{selectedUserScore.username}</p>
-                  <p className="text-xs text-gray-500">Score: <span className="text-gray-300 font-mono">{selectedUserScore.overall_score}</span></p>
-                </div>
-                <span className={`ml-auto px-2 py-0.5 rounded text-xs border ${severityColors[selectedUserScore.severity] || severityColors.medium}`}>
-                  {selectedUserScore.severity}
-                </span>
-              </div>
+              {selectedUserScore ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center text-cyber-primary font-bold">
+                      {selectedUserId.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-gray-200">{selectedUserId}</p>
+                      <p className="text-xs text-gray-500">
+                        Axis: <span className="text-cyber-primary">{selectedUserScore.axis}</span> · Score:{' '}
+                        <span className="font-mono text-gray-300">
+                          {(selectedUserScore.score * 100).toFixed(1)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
 
-              <div>
-                <h4 className="text-xs text-gray-400 uppercase mb-2">Per-Axis Breakdown</h4>
-                <div className="space-y-2">
-                  {selectedUserScore.axes.map((axis) => (
-                    <div key={axis.axis}>
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="text-gray-300" style={{ color: AXIS_COLORS[axis.label] || '#00ff88' }}>{axis.label}</span>
-                        <span className="text-gray-400 font-mono">{axis.score}/{axis.max_score}</span>
-                      </div>
-                      <div className="h-2 bg-cyber-dark rounded-full overflow-hidden">
+                  <div>
+                    <h4 className="text-xs text-gray-400 uppercase mb-2">Contributing Features</h4>
+                    <div className="space-y-1.5">
+                      {Object.entries(selectedUserScore.features || {})
+                        .sort((a, b) => Number(b[1]) - Number(a[1]))
+                        .map(([k, v]) => {
+                          const n = Number(v)
+                          const pct = Math.min(Math.abs(n) * 100, 100)
+                          return (
+                            <div key={k} className="flex items-center justify-between text-xs bg-cyber-dark p-2 rounded">
+                              <span className="text-gray-300">{evLabel(k)}</span>
+                              <div className="flex items-center gap-2">
+                                <div className="w-12 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{
+                                      width: `${isFinite(pct) ? pct : 0}%`,
+                                      backgroundColor: AXIS_COLORS[selectedUserScore.axis] || '#00ff88',
+                                    }}
+                                  />
+                                </div>
+                                <span className="text-gray-500 font-mono">{formatNum(n)}</span>
+                              </div>
+                            </div>
+                          )
+                        })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="text-xs text-gray-400 uppercase mb-2">
+                      This user's detections ({userDetections.length})
+                    </h4>
+                    <div className="space-y-2 max-h-64 overflow-y-auto">
+                      {userDetections.length === 0 && (
+                        <p className="text-xs text-gray-500">No recorded detections for this user.</p>
+                      )}
+                      {userDetections.map((det) => (
                         <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${(axis.score / axis.max_score) * 100}%`,
-                            backgroundColor: AXIS_COLORS[axis.label] || '#00ff88',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-xs text-gray-400 uppercase mb-2">Contributing Features</h4>
-                <div className="space-y-1.5">
-                  {selectedUserScore.features.map((feature, i) => (
-                    <div key={i} className="flex items-center justify-between text-xs bg-cyber-dark p-2 rounded">
-                      <span className="text-gray-300">{feature.name}</span>
-                      <div className="flex items-center gap-2">
-                        <div className="w-12 h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-cyber-primary rounded-full"
-                            style={{ width: `${feature.contribution * 100}%` }}
+                          key={det.id}
+                          className="flex items-start gap-2 text-xs bg-cyber-dark p-2 rounded"
+                        >
+                          <span
+                            className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${severityBgColors[det.severity] || 'bg-yellow-500'}`}
                           />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between flex-wrap gap-x-2">
+                              <span className="text-gray-300">
+                                {det.title === 'UEBA anomaly detected' ? 'Anomalous activity' : det.title}
+                                <span className="text-gray-600"> ({det.axis})</span>
+                              </span>
+                              <span className="text-gray-500 font-mono">{det.score.toFixed(3)}</span>
+                            </div>
+                            <div className="flex items-center justify-between mt-0.5">
+                              <span className="text-gray-600">{ago(det.timestamp)}</span>
+                              <span className="text-gray-500">{det.severity}</span>
+                            </div>
+                          </div>
                         </div>
-                        <span className="text-gray-500 font-mono">{(feature.contribution * 100).toFixed(0)}%</span>
-                      </div>
+                      ))}
                     </div>
-                  ))}
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <h4 className="text-xs text-gray-400 uppercase mb-2">Event Timeline</h4>
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {selectedUserScore.timeline.map((event, i) => (
-                    <div key={i} className="flex items-start gap-2 text-xs">
-                      <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${event.risk_impact > 60 ? 'bg-red-400' : event.risk_impact > 30 ? 'bg-yellow-400' : 'bg-green-400'}`} />
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-gray-300">{event.event}</span>
-                          <span className="text-gray-500 font-mono">+{event.risk_impact}</span>
-                        </div>
-                        <span className="text-gray-600">{new Date(event.timestamp).toLocaleString()}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              ) : (
+                <p className="text-sm text-gray-500">Loading score data...</p>
+              )}
             </div>
           </div>
         )}
       </div>
     </div>
   )
-}
-
-const fallbackUsers: UEBAUser[] = [
-  { id: 'u1', username: 'jsmith', department: 'Engineering', score: 87, severity: 'critical', axes_triggered: ['Auth', 'Data'], last_activity: new Date().toISOString() },
-  { id: 'u2', username: 'mwilson', department: 'Finance', score: 72, severity: 'high', axes_triggered: ['Network', 'Process'], last_activity: new Date(Date.now() - 3600000).toISOString() },
-  { id: 'u3', username: 'alee', department: 'HR', score: 45, severity: 'medium', axes_triggered: ['Auth'], last_activity: new Date(Date.now() - 7200000).toISOString() },
-  { id: 'u4', username: 'bchang', department: 'DevOps', score: 91, severity: 'critical', axes_triggered: ['Auth', 'Network', 'Data'], last_activity: new Date(Date.now() - 1800000).toISOString() },
-  { id: 'u5', username: 'tpatel', department: 'Marketing', score: 28, severity: 'low', axes_triggered: [], last_activity: new Date(Date.now() - 86400000).toISOString() },
-  { id: 'u6', username: 'skoval', department: 'Security', score: 65, severity: 'medium', axes_triggered: ['Network', 'Process'], last_activity: new Date(Date.now() - 5400000).toISOString() },
-  { id: 'u7', username: 'dmartinez', department: 'Legal', score: 15, severity: 'low', axes_triggered: [], last_activity: new Date(Date.now() - 172800000).toISOString() },
-]
-
-function generateFallbackScore(user: UEBAUser): UEBAUserScore {
-  return {
-    user_id: user.id,
-    username: user.username,
-    overall_score: user.score,
-    severity: user.severity,
-    axes: [
-      { axis: 'auth', score: Math.round(user.score * 0.9), max_score: 100, label: 'Auth' },
-      { axis: 'network', score: Math.round(user.score * 0.7), max_score: 100, label: 'Network' },
-      { axis: 'data', score: Math.round(user.score * 0.6), max_score: 100, label: 'Data' },
-      { axis: 'process', score: Math.round(user.score * 0.4), max_score: 100, label: 'Process' },
-    ],
-    features: [
-      { name: 'Off-hours login', contribution: 0.35, description: 'Login outside business hours' },
-      { name: 'Unusual data volume', contribution: 0.28, description: 'Higher than normal data transfers' },
-      { name: 'New device', contribution: 0.20, description: 'Login from unrecognized device' },
-      { name: 'Privilege escalation', contribution: 0.12, description: 'Elevated permissions accessed' },
-      { name: 'Geographic anomaly', contribution: 0.05, description: 'Access from unusual location' },
-    ],
-    timeline: [
-      { timestamp: new Date(Date.now() - 7200000).toISOString(), event: 'Login from new IP', risk_impact: 25 },
-      { timestamp: new Date(Date.now() - 5400000).toISOString(), event: 'Large file download', risk_impact: 40 },
-      { timestamp: new Date(Date.now() - 3600000).toISOString(), event: 'Off-hours access', risk_impact: 20 },
-      { timestamp: new Date(Date.now() - 1800000).toISOString(), event: 'Privilege escalation attempt', risk_impact: 55 },
-    ],
-  }
 }
