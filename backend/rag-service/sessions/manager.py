@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+from sqlalchemy.orm import declarative_base, relationship, selectinload, sessionmaker
 
 from config import settings
 
@@ -70,7 +70,11 @@ class SessionManager:
 
     async def get_session(self, session_id: str) -> dict | None:
         async with self._session_factory() as session:
-            stmt = select(SessionModel).where(SessionModel.session_id == session_id)
+            stmt = (
+                select(SessionModel)
+                .options(selectinload(SessionModel.messages))
+                .where(SessionModel.session_id == session_id)
+            )
             result = await session.execute(stmt)
             db_session = result.scalar_one_or_none()
             if not db_session:
