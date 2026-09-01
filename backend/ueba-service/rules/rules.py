@@ -141,6 +141,47 @@ class C2BeaconingRule(Rule):
         return None
 
 
+class AuthAnomalyRule(Rule):
+    name = "auth_anomaly"
+    description = "Suspicious authentication pattern: elevated failed logins, off-hours activity, or unusual volume"
+
+    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+        logon_count = features.get("logon_count", 0)
+        failed_ratio = features.get("failed_logon_ratio", 0.0)
+        off_hours_ratio = features.get("off_hours_ratio", 0.0)
+        hour_entropy = features.get("hour_entropy", 0.0)
+        unique_geos = features.get("unique_geos", 1)
+
+        if logon_count >= 5 and failed_ratio > 0.5:
+            score = min(0.5 + failed_ratio * 0.4, 0.95)
+            return {
+                "rule": self.name,
+                "severity": "critical" if failed_ratio > 0.8 else "high",
+                "score": round(score, 3),
+                "evidence": {
+                    "logon_count": logon_count,
+                    "failed_logon_ratio": failed_ratio,
+                    "off_hours_ratio": off_hours_ratio,
+                    "hour_entropy": hour_entropy,
+                    "unique_geos": unique_geos,
+                },
+                "recommended_action": "Verify the account owner, force password reset, review geo history, check for credential stuffing",
+            }
+        if logon_count >= 3 and off_hours_ratio > 0.8:
+            return {
+                "rule": self.name,
+                "severity": "medium",
+                "score": 0.6,
+                "evidence": {
+                    "logon_count": logon_count,
+                    "failed_logon_ratio": failed_ratio,
+                    "off_hours_ratio": off_hours_ratio,
+                },
+                "recommended_action": "Verify the account owner for off-hours access",
+            }
+        return None
+
+
 class CrossAxisFusionRule(Rule):
     name = "cross_axis_fusion"
     description = "Multiple behavioral axes showing anomalies simultaneously"
@@ -171,6 +212,7 @@ class CrossAxisFusionRule(Rule):
 
 
 RULES = (
+    AuthAnomalyRule(),
     ImpossibleTravelRule(),
     DataHoardingRule(),
     SuspiciousProcessTreeRule(),

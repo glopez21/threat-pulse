@@ -79,7 +79,7 @@ class UebaScoringWorker:
             return (self.proc_features, entity)
         return (None, None)
 
-    def _score_axis(self, axis: str, entity: str, features: Dict[str, float]) -> float:
+    async def _score_axis(self, axis: str, entity: str, features: Dict[str, float]) -> float:
         key = f"{axis}:{entity}"
         self.history.setdefault(key, []).append(features)
         if len(self.history[key]) > 200:
@@ -93,15 +93,13 @@ class UebaScoringWorker:
         # Train on accumulated history once we have a few samples.
         if len(self.history[key]) >= 5 and scorer.feature_names == []:
             try:
-                asyncio.get_running_loop().run_in_executor(None, lambda: _blocking_train(scorer, self.history[key]))
+                await scorer.train(self.history[key])
             except Exception as e:
                 logger.warning("UEBA training failed for %s: %s", key, e)
         if scorer.feature_names:
             try:
-                result = asyncio.get_running_loop().run_in_executor(
-                    None, lambda: _blocking_predict(scorer, features)
-                )
-                return result.result()
+                result = await scorer.predict(features)
+                return float(result.get("overall", 0.0))
             except Exception as e:
                 logger.warning("UEBA predict failed for %s: %s", key, e)
         return 0.0
@@ -113,7 +111,7 @@ class UebaScoringWorker:
                 if engine is None:
                     continue
                 features = await engine.compute_features(arg, self.window_hours)
-                stat_score = self._score_axis(axis, entity, features)
+                stat_score = await self._score_axis(axis, entity, features)
 
                 rule_results = self.rule_engine.evaluate_all(features, axis=axis)
                 rule_score = max((r.get("score", 0.0) for r in rule_results), default=0.0)
