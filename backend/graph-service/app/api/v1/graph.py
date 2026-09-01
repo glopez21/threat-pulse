@@ -56,6 +56,7 @@ async def get_graph_stats():
                 MATCH (n:Node)
                 WITH labels(n) AS lbls
                 UNWIND lbls AS label
+                WITH label
                 WHERE label <> 'Node'
                 RETURN label, count(*) AS count
                 ORDER BY count DESC

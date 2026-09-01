@@ -2,8 +2,15 @@ from fastapi import APIRouter, HTTPException
 
 from ..services.blast_radius import BlastRadiusEngine
 from ..models.graph import NODE_LABELS, EDGE_TYPES
+from ..services.graph_builder import graph_builder
 
 router = APIRouter()
+
+
+def _driver():
+    if not graph_builder.driver:
+        raise HTTPException(status_code=503, detail="Graph database not connected")
+    return graph_builder.driver
 
 
 @router.get("/blast-radius")
@@ -12,7 +19,7 @@ async def get_blast_radius(
     entity_type: str = "ip",
     depth: int = 2,
 ):
-    engine = BlastRadiusEngine(router.neo4j_driver)
+    engine = BlastRadiusEngine(_driver())
     result = await engine.calculate(entity=entity, entity_type=entity_type, depth=depth)
     return result
 
@@ -30,7 +37,7 @@ async def get_neighbors(entity: str, entity_type: str = "ip", depth: int = 1):
         rel_type: [r IN relationships(path) | type(r)]
     }) AS neighbors
     """
-    async with router.neo4j_driver.session() as session:
+    async with _driver().session() as session:
         result = await session.run(query, entity=entity)
         records = await result.data()
     if not records:
@@ -49,7 +56,7 @@ async def get_path(source: str, target: str, max_depth: int = 5):
            [r IN relationships(path) | {type: type(r), properties: properties(r)}] AS rels,
            length(path) AS hop_count
     """
-    async with router.neo4j_driver.session() as session:
+    async with _driver().session() as session:
         result = await session.run(query, source=source, target=target)
         records = await result.data()
     if not records:
@@ -66,7 +73,7 @@ async def get_path(source: str, target: str, max_depth: int = 5):
 @router.get("/summary")
 async def get_graph_summary():
     stats = {}
-    async with router.neo4j_driver.session() as session:
+    async with _driver().session() as session:
         for label in NODE_LABELS:
             count_result = await session.run(f"MATCH (n:{label}) RETURN count(n) AS count")
             records = await count_result.data()
