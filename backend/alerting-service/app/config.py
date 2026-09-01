@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     incident_service_url: str = "http://incident-response:8000"
     incident_min_severity: str = "high"
 
+    # Automation / SOAR trigger
+    automation_service_url: str = "http://security-orchestrator:8000"
+    automation_min_severity: str = "high"
+    soar_webhook_url: str = "http://n8n:5678/webhook/soar/alert"
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",

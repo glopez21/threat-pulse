@@ -206,6 +206,7 @@ class AlertSubscriber:
 
             if alert.severity in (SeverityLevel.HIGH, SeverityLevel.CRITICAL):
                 await self._create_incident(alert)
+                await self._trigger_automation(alert)
 
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON in message from {channel}: {e}")
