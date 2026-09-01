@@ -6,23 +6,25 @@ from typing import Optional, List
 from app.core.database import get_db
 from app.schemas.vulnerability import (
     VulnerabilityResponse,
+    VulnerabilityListItem,
+    PaginatedVulnerabilities,
     VulnStats,
     ScanScheduleCreate,
     ScanScheduleResponse,
 )
-from app.models.vulnerability import Vulnerability, ScanSchedule
+from app.models.vulnerability import Vulnerability, Target, ScanSchedule
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[VulnerabilityResponse])
+@router.get("", response_model=PaginatedVulnerabilities)
 async def list_vulnerabilities(
     severity: Optional[str] = None,
     target_id: Optional[int] = None,
     status: Optional[str] = None,
     false_positive: Optional[bool] = None,
-    skip: int = 0,
-    limit: int = 50,
+    page: int = 1,
+    per_page: int = 20,
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(Vulnerability)
@@ -36,10 +38,63 @@ async def list_vulnerabilities(
     if false_positive is not None:
         stmt = stmt.where(Vulnerability.false_positive == false_positive)
 
+    count_stmt = select(Vulnerability.id)
+    if severity:
+        count_stmt = count_stmt.where(Vulnerability.severity == severity)
+    if target_id:
+        count_stmt = count_stmt.where(Vulnerability.target_id == target_id)
+    if status:
+        count_stmt = count_stmt.where(Vulnerability.status == status)
+    if false_positive is not None:
+        count_stmt = count_stmt.where(Vulnerability.false_positive == false_positive)
+
+    count = len((await db.execute(count_stmt)).scalars().all())
+
+    page = max(1, page)
+    per_page = max(1, min(per_page, 100))
+
     result = await db.execute(
-        stmt.order_by(Vulnerability.cvss_score.desc()).offset(skip).limit(limit)
+        stmt.order_by(Vulnerability.cvss_score.desc()).offset((page - 1) * per_page).limit(per_page)
     )
-    return result.scalars().all()
+    vulns = result.scalars().all()
+
+    target_ids = {v.target_id for v in vulns if v.target_id}
+    targets = {}
+    if target_ids:
+        trows = await db.execute(select(Target).where(Target.id.in_(target_ids)))
+        targets = {t.id: t for t in trows.scalars().all()}
+
+    items = []
+    for v in vulns:
+        host = v.target_id
+        t = targets.get(v.target_id)
+        if t:
+            host = t.ip_address or t.hostname or str(t.id)
+        else:
+            host = str(v.target_id) if v.target_id else "N/A"
+        items.append(
+            VulnerabilityListItem(
+                id=v.id,
+                name=v.name,
+                description=v.description,
+                severity=v.severity,
+                cve=v.cve_id,
+                cvss_score=v.cvss_score,
+                host=host,
+                port=v.port,
+                service=v.service,
+                status=v.status,
+                discovered_at=v.created_at,
+            )
+        )
+
+    return PaginatedVulnerabilities(
+        data=items,
+        total=count,
+        page=page,
+        per_page=per_page,
+        total_pages=(count + per_page - 1) // per_page,
+    )
 
 
 @router.get("/stats", response_model=VulnStats)

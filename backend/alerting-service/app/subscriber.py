@@ -13,6 +13,8 @@ import httpx
 import redis.asyncio as redis
 
 from app.config import settings
+from app.database import async_session_factory
+from app.models.alert import AlertRecord
 from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.services.alert_router import alert_router
 
