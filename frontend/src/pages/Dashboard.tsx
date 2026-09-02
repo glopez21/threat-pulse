@@ -15,14 +15,6 @@ const severityColors: Record<string, string> = {
   critical: '#ff3366',
 }
 
-const topAttackers = [
-  { ip: '192.168.1.100', attacks: 145, type: 'Port Scan' },
-  { ip: '10.0.0.50', attacks: 98, type: 'Brute Force' },
-  { ip: '172.16.0.25', attacks: 76, type: 'SQL Injection' },
-  { ip: '192.168.50.1', attacks: 54, type: 'XSS' },
-  { ip: '10.10.10.10', attacks: 32, type: 'DDoS' },
-]
-
 type ModalType = 'correlation' | 'critical' | 'vulnerabilities' | 'endpoints'
 
 export default function Dashboard() {
@@ -110,6 +102,32 @@ export default function Dashboard() {
   }, [alerts])
 
   const criticalAlerts = useMemo(() => (alerts || []).filter((a: any) => (a.severity || '').toLowerCase() === 'critical'), [alerts])
+
+  const topAttackers = useMemo(() => {
+    const ipCounts: Record<string, { count: number; topRule: string }> = {}
+    ;(alerts || []).forEach((al: any) => {
+      const ip = al.source_ip
+      if (!ip) return
+      if (!ipCounts[ip]) ipCounts[ip] = { count: 0, topRule: al.title || al.rule_name || 'Unknown' }
+      ipCounts[ip].count += 1
+    })
+    return Object.entries(ipCounts)
+      .map(([ip, v]) => ({ ip, attacks: v.count, type: v.topRule }))
+      .sort((a, b) => b.attacks - a.attacks)
+      .slice(0, 5)
+  }, [alerts])
+
+  const attackTypes = useMemo(() => {
+    const ruleCounts: Record<string, number> = {}
+    ;(alerts || []).forEach((al: any) => {
+      const rule = al.title || al.rule_name || 'Unknown'
+      ruleCounts[rule] = (ruleCounts[rule] || 0) + 1
+    })
+    return Object.entries(ruleCounts)
+      .map(([name, count]) => ({ name: name.length > 20 ? name.slice(0, 18) + '…' : name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 7)
+  }, [alerts])
 
   const timeAgo = (iso: string) => {
     const diff = Math.max(0, Date.now() - new Date(iso).getTime())
@@ -261,11 +279,12 @@ export default function Dashboard() {
         <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
           <h3 className="text-lg font-semibold text-gray-200 mb-4">Top Attackers (24h)</h3>
           <div className="space-y-3">
+            {topAttackers.length === 0 && <p className="text-gray-500 text-sm text-center py-4">No attacker data yet</p>}
             {topAttackers.map((attacker, idx) => (
-              <div key={idx} className="flex items-center justify-between text-sm">
+              <div key={attacker.ip || idx} className="flex items-center justify-between text-sm">
                 <div className="flex items-center gap-3">
                   <span className="text-gray-400 font-mono w-32">{attacker.ip}</span>
-                  <span className="px-2 py-0.5 rounded bg-cyber-primary/10 text-cyber-primary text-xs">{attacker.type}</span>
+                  <span className="px-2 py-0.5 rounded bg-cyber-primary/10 text-cyber-primary text-xs truncate max-w-[160px]" title={attacker.type}>{attacker.type}</span>
                 </div>
                 <span className="text-cyber-danger font-semibold">{attacker.attacks}</span>
               </div>
@@ -274,14 +293,18 @@ export default function Dashboard() {
         </div>
         <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
           <h3 className="text-lg font-semibold text-gray-200 mb-4">Attack Types (24h)</h3>
-          <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={[{ name: 'Port Scan', count: 145 }, { name: 'Brute Force', count: 98 }, { name: 'SQLi', count: 76 }, { name: 'XSS', count: 54 }, { name: 'DDoS', count: 32 }]}>
-              <XAxis dataKey="name" stroke="#666" fontSize={12} />
-              <YAxis stroke="#666" />
-              <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid #00ff88' }} />
-              <Bar dataKey="count" fill="#00ccff" />
-            </BarChart>
-          </ResponsiveContainer>
+          {attackTypes.length === 0 ? (
+            <p className="text-gray-500 text-sm text-center py-8">No attack data yet</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={attackTypes} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                <XAxis dataKey="name" stroke="#666" fontSize={11} angle={-20} textAnchor="end" height={50} interval={0} />
+                <YAxis stroke="#666" />
+                <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid #00ff88' }} cursor={{ fill: 'rgba(0,255,136,0.05)' }} />
+                <Bar dataKey="count" fill="#00ccff" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 
