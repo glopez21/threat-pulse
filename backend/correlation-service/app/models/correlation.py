@@ -52,6 +52,11 @@ class CorrelationAlert(Base):
     matched_events = Column(JSON, default=[])
     status = Column(String(20), default="open", index=True)
     alert_metadata = Column("metadata", JSON, default={})
+    analyst = Column(String(100))  # analyst who performed the review
+    analyst_notes = Column(Text)
+    analyzed_at = Column(DateTime(timezone=True))
+    forwarded_to_augur = Column(Boolean, default=False)
+    augur_forwarded_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     rule = relationship("CorrelationRule", back_populates="alerts")

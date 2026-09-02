@@ -5,6 +5,7 @@ Provides REST endpoints for alert management.
 """
 
 import logging
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
@@ -16,15 +17,41 @@ from app.schemas.alerts import (
     AlertCreate,
     AlertResponse,
     AlertEvent,
+    AlertAnalyzeRequest,
+    AlertForwardRequest,
     SeverityLevel,
 )
-from app.models.alert import AlertRecord, NotificationLog
+from app.models.alert import AlertRecord, NotificationLog, ChannelConfig
+from app.channels import create_channel_from_config
 from app.services.alert_router import alert_router
 
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
+
+
+def _to_response(record: AlertRecord) -> AlertResponse:
+    """
+    Build an AlertResponse from an AlertRecord.
+    """
+    return AlertResponse(
+        id=record.id,
+        title=record.title,
+        message=record.message,
+        severity=record.severity,
+        source=record.source,
+        source_ip=record.source_ip,
+        user=record.user,
+        metadata=record.alert_metadata,
+        status=record.status,
+        analyst=record.analyst,
+        analyst_notes=record.analyst_notes,
+        analyzed_at=record.analyzed_at,
+        forwarded_to_augur=record.forwarded_to_augur,
+        augur_forwarded_at=record.augur_forwarded_at,
+        created_at=record.created_at,
+    )
 
 
 @router.post("/", response_model=AlertResponse, status_code=201)
@@ -93,6 +120,12 @@ async def create_alert(
         source_ip=record.source_ip,
         user=record.user,
         metadata=record.alert_metadata,
+        status=record.status,
+        analyst=record.analyst,
+        analyst_notes=record.analyst_notes,
+        analyzed_at=record.analyzed_at,
+        forwarded_to_augur=record.forwarded_to_augur,
+        augur_forwarded_at=record.augur_forwarded_at,
         created_at=record.created_at,
     )
 
@@ -130,20 +163,7 @@ async def list_alerts(
     result = await db.execute(query)
     records = result.scalars().all()
 
-    return [
-        AlertResponse(
-            id=r.id,
-            title=r.title,
-            message=r.message,
-            severity=r.severity,
-            source=r.source,
-            source_ip=r.source_ip,
-            user=r.user,
-            metadata=r.alert_metadata,
-            created_at=r.created_at,
-        )
-        for r in records
-    ]
+    return [_to_response(r) for r in records]
 
 
 @router.get("/{alert_id}", response_model=AlertResponse)
@@ -167,17 +187,7 @@ async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
     if not record:
         raise HTTPException(status_code=404, detail="Alert not found")
 
-    return AlertResponse(
-        id=record.id,
-        title=record.title,
-        message=record.message,
-        severity=record.severity,
-        source=record.source,
-        source_ip=record.source_ip,
-        user=record.user,
-        metadata=record.alert_metadata,
-        created_at=record.created_at,
-    )
+    return _to_response(record)
 
 
 @router.get("/{alert_id}/notifications")
@@ -209,3 +219,118 @@ async def get_alert_notifications(alert_id: int, db: AsyncSession = Depends(get_
         }
         for log in logs
     ]
+
+
+@router.patch("/{alert_id}/analyze", response_model=AlertResponse)
+async def analyze_alert(
+    alert_id: int,
+    body: AlertAnalyzeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Mark an alert as reviewed by an analyst.
+
+    Transitions the alert to an analyst-owned state with notes recorded,
+    so it can be triaged and optionally forwarded to the Augur tier-2 hub.
+    """
+    result = await db.execute(select(AlertRecord).where(AlertRecord.id == alert_id))
+    record = result.scalar_one_or_none()
+
+    if not record:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    record.status = body.status
+    record.analyst = body.analyst
+    record.analyst_notes = body.notes or record.analyst_notes
+    record.analyzed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    await db.refresh(record)
+    return _to_response(record)
+
+
+@router.post("/{alert_id}/forward-augur", response_model=AlertResponse)
+async def forward_to_augur(
+    alert_id: int,
+    body: AlertForwardRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Forward an analyzed alert to the Augur tier-2 hub.
+
+    Reuses the configured 'augur' webhook channel (a WebhookChannel stored in
+    the channel configuration table) so the target URL and auth are identical
+    to the normal severity-routed delivery.
+
+    Raises:
+        HTTPException 404: Alert not found / no augur channel configured
+        HTTPException 502: Augur endpoint rejected the payload
+    """
+    result = await db.execute(select(AlertRecord).where(AlertRecord.id == alert_id))
+    record = result.scalar_one_or_none()
+
+    if not record:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    # Look up the configured 'augur' webhook channel
+    config_result = await db.execute(
+        select(ChannelConfig).where(ChannelConfig.name == "augur")
+    )
+    config = config_result.scalar_one_or_none()
+
+    if not config:
+        raise HTTPException(
+            status_code=404,
+            detail="No 'augur' channel configured",
+        )
+
+    channel = create_channel_from_config(
+        config.channel_type,
+        {
+            "config": config.config,
+            "enabled": True,
+            "severity_min": config.severity_min,
+        },
+    )
+
+    if not channel:
+        raise HTTPException(
+            status_code=502,
+            detail="Configured 'augur' channel could not be instantiated",
+        )
+
+    event = AlertEvent(
+        title=record.title,
+        message=record.message,
+        severity=record.severity,
+        source=record.source,
+        source_ip=record.source_ip,
+        user=record.user,
+        metadata={**(record.alert_metadata or {}), "notes": body.notes or ""},
+        alert_id=f"alert-{record.id}",
+    )
+    if body.analyst:
+        event.metadata["analyst"] = body.analyst
+
+    try:
+        success = await channel.send_async(event)
+    except Exception as e:  # pragma: no cover - defensive
+        logger.error(f"Error forwarding alert {record.id} to Augur: {e}")
+        success = False
+
+    if not success:
+        raise HTTPException(
+            status_code=502,
+            detail="Failed to forward alert to Augur",
+        )
+
+    record.forwarded_to_augur = True
+    record.augur_forwarded_at = datetime.now(timezone.utc)
+    if body.analyst:
+        record.analyst = body.analyst or record.analyst
+    if body.notes:
+        record.analyst_notes = body.notes
+
+    await db.commit()
+    await db.refresh(record)
+    return _to_response(record)

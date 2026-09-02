@@ -4,9 +4,17 @@ from sqlalchemy import select
 from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 
+import httpx
+
 from app.core.database import get_db
+from app.core.config import settings
 from app.models.correlation import CorrelationAlert
-from app.schemas.correlation import CorrelationAlertResponse, CorrelationAlertStats
+from app.schemas.correlation import (
+    CorrelationAlertResponse,
+    CorrelationAlertStats,
+    CorrelationAlertAnalyzeRequest,
+    CorrelationAlertForwardRequest,
+)
 
 router = APIRouter()
 
@@ -118,6 +126,100 @@ async def resolve_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     alert.status = "resolved"
+    await db.commit()
+    await db.refresh(alert)
+    return alert
+
+
+@router.patch("/{alert_id}/analyze", response_model=CorrelationAlertResponse)
+async def analyze_alert(
+    alert_id: int,
+    body: CorrelationAlertAnalyzeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Mark a correlation alert as reviewed by an analyst.
+    """
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
+    )
+    alert = result.scalar_one_or_none()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    alert.status = body.status
+    alert.analyst = body.analyst
+    alert.analyst_notes = body.notes or alert.analyst_notes
+    alert.analyzed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    await db.refresh(alert)
+    return alert
+
+
+@router.post("/{alert_id}/forward-augur", response_model=CorrelationAlertResponse)
+async def forward_alert_to_augur(
+    alert_id: int,
+    body: CorrelationAlertForwardRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Forward a correlation alert to the Augur tier-2 hub.
+    """
+    result = await db.execute(
+        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
+    )
+    alert = result.scalar_one_or_none()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    if not settings.AUGUR_WEBHOOK_URL:
+        raise HTTPException(
+            status_code=404, detail="Augur webhook URL not configured"
+        )
+
+    payload = {
+        "event_type": "threatpulse_correlation_alert",
+        "severity": alert.severity,
+        "source": alert.rule_name,
+        "agent_id": "threatpulse-correlation",
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "title": alert.message[:512],
+        "payload": {
+            "rule_name": alert.rule_name,
+            "attack_phase": alert.attack_phase,
+            "kill_chain_stage": alert.kill_chain_stage,
+            "risk_score": alert.risk_score,
+            "confidence": alert.confidence,
+            "matched_events": alert.matched_events,
+            "notes": body.notes or "",
+        },
+        "context": {"alert_id": alert.id, "rule_id": alert.rule_id},
+        "tags": ["threatpulse", "correlation", alert.severity],
+    }
+    if body.analyst:
+        payload["payload"]["analyst"] = body.analyst
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(settings.AUGUR_WEBHOOK_URL, json=payload)
+            if not 200 <= resp.status_code < 300:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
+                )
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=502, detail=f"Failed to forward to Augur: {e}"
+        )
+
+    alert.forwarded_to_augur = True
+    alert.augur_forwarded_at = datetime.now(timezone.utc)
+    if body.analyst:
+        alert.analyst = body.analyst or alert.analyst
+    if body.notes:
+        alert.analyst_notes = body.notes
+
     await db.commit()
     await db.refresh(alert)
     return alert

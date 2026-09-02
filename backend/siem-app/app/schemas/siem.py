@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -114,10 +114,26 @@ class AlertResponse(BaseModel):
     action_taken: Optional[str]
     acknowledged_by: Optional[str]
     acknowledged_at: Optional[datetime]
+    analyst: Optional[str]
+    analyst_notes: Optional[str]
+    analyzed_at: Optional[datetime]
+    forwarded_to_augur: bool
+    augur_forwarded_at: Optional[datetime]
     created_at: datetime
     updated_at: Optional[datetime]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AlertAnalyzeRequest(BaseModel):
+    status: str = Field(default="analyzed", pattern="^(in_review|analyzed|resolved)$")
+    analyst: str = Field(..., min_length=1, max_length=100)
+    notes: str = Field(default="", max_length=5000)
+
+
+class AlertForwardRequest(BaseModel):
+    analyst: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default="", max_length=5000)
 
 
 class AlertStats(BaseModel):

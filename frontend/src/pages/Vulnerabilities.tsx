@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { FiSearch, FiShield, FiAlertTriangle, FiX } from 'react-icons/fi'
 import api from '../lib/api'
+import AnalyzeForwardModal from '../components/AnalyzeForwardModal'
 import { Vulnerability, PaginatedResponse } from '../types/api'
 
 const severityColors = {
@@ -13,10 +14,13 @@ const severityColors = {
   critical: 'bg-red-500/10 text-red-400 border-red-500/20 animate-pulse',
 }
 
-const statusColors = {
+const statusColors: Record<string, string> = {
   open: 'bg-cyber-danger/10 text-cyber-danger',
+  in_review: 'bg-yellow-500/10 text-yellow-400',
+  analyzed: 'bg-cyber-primary/10 text-cyber-primary',
   fixed: 'bg-cyber-primary/10 text-cyber-primary',
   ignored: 'bg-gray-500/10 text-gray-400',
+  resolved: 'bg-green-500/10 text-green-400',
 }
 
 export default function Vulnerabilities() {
@@ -26,6 +30,10 @@ export default function Vulnerabilities() {
   const [showScan, setShowScan] = useState<boolean>(false)
   const [targetIps, setTargetIps] = useState<string>('')
   const [scanType, setScanType] = useState<string>('basic')
+  const [modalTarget, setModalTarget] = useState<{
+    vuln: Vulnerability
+    mode: 'analyze' | 'forward'
+  } | null>(null)
   const queryClient = useQueryClient()
 
   const { data: vulnerabilities, isLoading } = useQuery<PaginatedResponse<Vulnerability>>({
@@ -60,6 +68,45 @@ export default function Vulnerabilities() {
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Failed to start scan')
+    },
+  })
+
+  /** Analyze vulnerability mutation */
+  const analyzeVuln = useMutation({
+    mutationFn: async ({ id, status, analyst, notes }: { id: string; status: string; analyst: string; notes: string }) => {
+      const res = await api.patch(`/api/vuln/vulnerabilities/${id}/analyze`, {
+        status,
+        analyst,
+        notes,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Vulnerability analyzed')
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['vulnerabilities'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to analyze')
+    },
+  })
+
+  /** Forward vulnerability to Augur mutation */
+  const forwardVuln = useMutation({
+    mutationFn: async ({ id, analyst, notes }: { id: string; analyst: string; notes: string }) => {
+      const res = await api.post(`/api/vuln/vulnerabilities/${id}/forward-augur`, {
+        analyst,
+        notes,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Vulnerability forwarded to Augur')
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['vulnerabilities'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to forward')
     },
   })
 
@@ -147,6 +194,8 @@ export default function Vulnerabilities() {
         >
           <option value="">All Statuses</option>
           <option value="open">Open</option>
+          <option value="in_review">In Review</option>
+          <option value="analyzed">Analyzed</option>
           <option value="fixed">Fixed</option>
           <option value="ignored">Ignored</option>
         </select>
@@ -195,8 +244,19 @@ export default function Vulnerabilities() {
                   <span className={`px-2 py-1 rounded text-xs ${statusColors[vuln.status]}`}>
                     {vuln.status}
                   </span>
+                  {vuln.forwarded_to_augur && (
+                    <span className="px-2 py-1 rounded text-xs bg-cyber-secondary/10 text-cyber-secondary">
+                      To Augur
+                    </span>
+                  )}
                 </div>
               </div>
+              {vuln.analyst_notes && (
+                <p className="text-xs text-gray-500 mt-2 italic border-l-2 border-cyber-primary/30 pl-2">
+                  {vuln.analyst_notes}
+                  {vuln.analyst && <span className="not-italic text-cyber-primary"> — {vuln.analyst}</span>}
+                </p>
+              )}
               {vuln.cvss_score && (
                 <div className="mt-3 pt-3 border-t border-cyber-primary/10">
                   <div className="flex items-center gap-2">
@@ -211,10 +271,44 @@ export default function Vulnerabilities() {
                   </div>
                 </div>
               )}
+              <div className="flex gap-2 mt-3 pt-3 border-t border-cyber-primary/10">
+                <button
+                  onClick={() => setModalTarget({ vuln, mode: 'analyze' })}
+                  disabled={analyzeVuln.isPending || forwardVuln.isPending}
+                  className="px-3 py-1.5 bg-cyber-dark rounded-lg text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                >
+                  Analyze
+                </button>
+                <button
+                  onClick={() => setModalTarget({ vuln, mode: 'forward' })}
+                  disabled={forwardVuln.isPending || vuln.forwarded_to_augur}
+                  className="px-3 py-1.5 bg-cyber-dark rounded-lg text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
+                >
+                  Forward to Augur
+                </button>
+              </div>
             </div>
           ))
         )}
       </div>
+
+      {/* Analyze / Forward Modal */}
+      {modalTarget && (
+        <AnalyzeForwardModal
+          isOpen={!!modalTarget}
+          mode={modalTarget.mode}
+          itemLabel="vulnerability"
+          currentStatus={modalTarget.vuln.status}
+          onAnalyze={(status, analyst, notes) =>
+            analyzeVuln.mutate({ id: modalTarget.vuln.id, status, analyst, notes })
+          }
+          onForward={(analyst, notes) =>
+            forwardVuln.mutate({ id: modalTarget.vuln.id, analyst, notes })
+          }
+          onClose={() => setModalTarget(null)}
+          isBusy={analyzeVuln.isPending || forwardVuln.isPending}
+        />
+      )}
     </div>
   )
 }

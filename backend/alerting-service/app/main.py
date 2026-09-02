@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from sqlalchemy import select
+from sqlalchemy import text
 
 from app.config import settings
 from app.database import init_db, close_db
@@ -50,6 +51,29 @@ async def lifespan(app: FastAPI):
         logger.info("Database initialized")
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
+
+    # Ensure new schema columns exist (non-destructive)
+    try:
+        from app.database import engine as _engine
+
+        async with _engine.begin() as conn:
+            # Alert analyst workflow columns
+            await conn.execute(
+                text(
+                    """
+                    ALTER TABLE alerting_alerts
+                        ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'open',
+                        ADD COLUMN IF NOT EXISTS analyst VARCHAR(100),
+                        ADD COLUMN IF NOT EXISTS analyst_notes TEXT,
+                        ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS forwarded_to_augur BOOLEAN DEFAULT FALSE,
+                        ADD COLUMN IF NOT EXISTS augur_forwarded_at TIMESTAMPTZ;
+                    """
+                )
+            )
+        logger.info("Schema ensured for alerting_alerts")
+    except Exception as e:
+        logger.warning(f"Could not ensure schema for alerting_alerts: {e}")
 
     # Load channel configurations from database
     try:

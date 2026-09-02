@@ -73,9 +73,34 @@ class AlertResponse(AlertBase):
     """
 
     id: int
+    status: str = "open"  # open | in_review | analyzed | resolved
+    analyst: Optional[str] = None
+    analyst_notes: Optional[str] = None
+    analyzed_at: Optional[datetime] = None
+    forwarded_to_augur: bool = False
+    augur_forwarded_at: Optional[datetime] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AlertAnalyzeRequest(BaseModel):
+    """
+    Schema for analyzing an alert as an analyst.
+    """
+
+    status: str = Field(default="analyzed", pattern="^(in_review|analyzed|resolved)$")
+    analyst: str = Field(..., min_length=1, max_length=100)
+    notes: str = Field(default="", max_length=5000)
+
+
+class AlertForwardRequest(BaseModel):
+    """
+    Schema for forwarding an alert to the Augur tier-2 hub.
+    """
+
+    analyst: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default="", max_length=5000)
 
 
 class AlertEvent(AlertBase):

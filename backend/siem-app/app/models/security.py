@@ -89,6 +89,11 @@ class Alert(Base):
     action_taken = Column(Text)
     acknowledged_by = Column(String(100))
     acknowledged_at = Column(DateTime(timezone=True))
+    analyst = Column(String(100))  # analyst who performed the review
+    analyst_notes = Column(Text)
+    analyzed_at = Column(DateTime(timezone=True))
+    forwarded_to_augur = Column(Boolean, default=False)
+    augur_forwarded_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

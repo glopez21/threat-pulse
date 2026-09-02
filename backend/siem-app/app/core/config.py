@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     WEBHOOK_SECRET: str = ""
     UEBA_SERVICE_URL: str = "http://ueba-service:8000"
     SYSLOG_PORT: int = 5514
+    AUGUR_WEBHOOK_URL: str = (
+        "https://augur.4rch3.io/api/v1/event-webhooks/inbound/"
+        "2677259ad081b55cc80dc5745913a4f6cb4604e6ab40bd65535af4906967c172"
+    )
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 settings = Settings()

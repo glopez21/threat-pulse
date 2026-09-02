@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { FiSearch, FiDownload, FiRefreshCw, FiShield, FiPlus, FiToggleLeft, FiToggleRight, FiAlertTriangle } from 'react-icons/fi'
+import toast from 'react-hot-toast'
 import api, { correlationApi } from '../lib/api'
 import { LogEntry, PaginatedResponse, CorrelationAlert } from '../types/api'
+import AnalyzeForwardModal from '../components/AnalyzeForwardModal'
 
 const levelColors = {
   debug: 'text-gray-400',
@@ -36,6 +38,11 @@ export default function SIEM() {
   const [search, setSearch] = useState('')
   const [activeTab, setActiveTab] = useState<'logs' | 'rules' | 'correlation'>('logs')
   const [rules, setRules] = useState<DetectionRule[]>(mockRules)
+  const queryClient = useQueryClient()
+  const [modalTarget, setModalTarget] = useState<{
+    alert: CorrelationAlert
+    mode: 'analyze' | 'forward'
+  } | null>(null)
 
   const { data: logs, isLoading, refetch } = useQuery<PaginatedResponse<LogEntry>>({
     queryKey: ['logs', page, level, source],
@@ -64,6 +71,36 @@ export default function SIEM() {
     },
     enabled: activeTab === 'correlation',
     refetchInterval: 10000,
+  })
+
+  /** Analyze correlation alert mutation */
+  const analyzeCorrelation = useMutation({
+    mutationFn: async ({ id, status, analyst, notes }: { id: number; status: string; analyst: string; notes: string }) => {
+      const res = await correlationApi.patch(`/api/v1/alerts/${id}/analyze`, { status, analyst, notes })
+      return res.data
+    },
+    onSuccess: () => {
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['correlation-alerts'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to analyze')
+    },
+  })
+
+  /** Forward correlation alert to Augur mutation */
+  const forwardCorrelation = useMutation({
+    mutationFn: async ({ id, analyst, notes }: { id: number; analyst: string; notes: string }) => {
+      const res = await correlationApi.post(`/api/v1/alerts/${id}/forward-augur`, { analyst, notes })
+      return res.data
+    },
+    onSuccess: () => {
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['correlation-alerts'] })
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || 'Failed to forward')
+    },
   })
 
   return (
@@ -309,6 +346,8 @@ export default function SIEM() {
                   <th className="px-4 py-3 text-left text-gray-400 font-medium">Message</th>
                   <th className="px-4 py-3 text-left text-gray-400 font-medium">Attack Phase</th>
                   <th className="px-4 py-3 text-left text-gray-400 font-medium">Risk Score</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Status</th>
+                  <th className="px-4 py-3 text-left text-gray-400 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -339,6 +378,40 @@ export default function SIEM() {
                         {alert.risk_score}
                       </span>
                     </td>
+                    <td className="px-4 py-2">
+                      <span className="flex items-center gap-2 text-xs">
+                        <span className={`px-2 py-0.5 rounded ${
+                          alert.status === 'analyzed' ? 'bg-cyber-primary/10 text-cyber-primary' :
+                          alert.status === 'in_review' ? 'bg-yellow-500/10 text-yellow-400' :
+                          alert.status === 'resolved' ? 'bg-green-500/10 text-green-400' :
+                          alert.status === 'acknowledged' ? 'bg-blue-500/10 text-blue-400' :
+                          'bg-red-500/10 text-red-400'
+                        }`}>
+                          {alert.status}
+                        </span>
+                        {alert.forwarded_to_augur && (
+                          <span className="text-cyber-secondary">To Augur</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => setModalTarget({ alert, mode: 'analyze' })}
+                          disabled={analyzeCorrelation.isPending || forwardCorrelation.isPending}
+                          className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                        >
+                          Analyze
+                        </button>
+                        <button
+                          onClick={() => setModalTarget({ alert, mode: 'forward' })}
+                          disabled={forwardCorrelation.isPending || alert.forwarded_to_augur}
+                          className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
+                        >
+                          Forward
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -350,6 +423,24 @@ export default function SIEM() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Analyze / Forward Modal */}
+      {modalTarget && (
+        <AnalyzeForwardModal
+          isOpen={!!modalTarget}
+          mode={modalTarget.mode}
+          itemLabel={`correlation alert #${modalTarget.alert.id}`}
+          currentStatus={modalTarget.alert.status}
+          onAnalyze={(status, analyst, notes) =>
+            analyzeCorrelation.mutate({ id: modalTarget.alert.id, status, analyst, notes })
+          }
+          onForward={(analyst, notes) =>
+            forwardCorrelation.mutate({ id: modalTarget.alert.id, analyst, notes })
+          }
+          onClose={() => setModalTarget(null)}
+          isBusy={analyzeCorrelation.isPending || forwardCorrelation.isPending}
+        />
       )}
     </div>
   )

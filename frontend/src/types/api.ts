@@ -212,8 +212,20 @@ export interface Vulnerability {
   host: string                                      // Affected host
   port?: number                                     // Affected port (optional)
   service?: string                                  // Affected service (optional)
-  status: 'open' | 'fixed' | 'ignored'             // Remediation status
+  status: 'open' | 'in_review' | 'analyzed' | 'fixed' | 'ignored' | 'resolved'  // Remediation status
+  false_positive?: boolean
+  analyst?: string
+  analyst_notes?: string
+  analyzed_at?: string
+  forwarded_to_augur?: boolean
+  augur_forwarded_at?: string
   discovered_at: string                            // When it was found
+}
+
+export interface VulnAnalyzeRequest {
+  status: string
+  analyst: string
+  notes: string
 }
 
 /**
@@ -538,8 +550,13 @@ export interface CorrelationAlert {
   risk_score: number
   confidence: number
   matched_events: Record<string, unknown>[]
-  status: 'open' | 'acknowledged' | 'resolved'
+  status: 'open' | 'acknowledged' | 'in_review' | 'analyzed' | 'resolved'
   metadata: Record<string, unknown>
+  analyst?: string
+  analyst_notes?: string
+  analyzed_at?: string
+  forwarded_to_augur?: boolean
+  augur_forwarded_at?: string
   created_at: string
   updated_at?: string
 }
@@ -592,7 +609,24 @@ export interface AlertRecord {
   source_ip?: string
   user?: string
   metadata: Record<string, unknown>
+  status?: string // open | in_review | analyzed | resolved
+  analyst?: string
+  analyst_notes?: string
+  analyzed_at?: string
+  forwarded_to_augur?: boolean
+  augur_forwarded_at?: string
   created_at: string
+}
+
+export interface AlertAnalyzeRequest {
+  status: string
+  analyst: string
+  notes: string
+}
+
+export interface AlertForwardRequest {
+  analyst?: string
+  notes?: string
 }
 
 /**

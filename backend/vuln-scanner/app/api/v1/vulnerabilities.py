@@ -2,8 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List
+from datetime import datetime, timezone
+
+import httpx
 
 from app.core.database import get_db
+from app.core.config import settings
 from app.schemas.vulnerability import (
     VulnerabilityResponse,
     VulnerabilityListItem,
@@ -11,6 +15,8 @@ from app.schemas.vulnerability import (
     VulnStats,
     ScanScheduleCreate,
     ScanScheduleResponse,
+    VulnAnalyzeRequest,
+    VulnForwardRequest,
 )
 from app.models.vulnerability import Vulnerability, Target, ScanSchedule
 
@@ -84,6 +90,12 @@ async def list_vulnerabilities(
                 port=v.port,
                 service=v.service,
                 status=v.status,
+                false_positive=v.false_positive,
+                analyst=v.analyst,
+                analyst_notes=v.analyst_notes,
+                analyzed_at=v.analyzed_at,
+                forwarded_to_augur=v.forwarded_to_augur,
+                augur_forwarded_at=v.augur_forwarded_at,
                 discovered_at=v.created_at,
             )
         )
@@ -171,6 +183,111 @@ async def mark_false_positive(vuln_id: int, db: AsyncSession = Depends(get_db)):
     vuln.status = "resolved"
     await db.commit()
     return {"status": "marked", "vuln_id": vuln_id}
+
+
+@router.patch("/{vuln_id}/analyze", response_model=VulnerabilityResponse)
+async def analyze_vulnerability(
+    vuln_id: int,
+    body: VulnAnalyzeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Mark a vulnerability as reviewed by an analyst.
+    """
+    result = await db.execute(
+        select(Vulnerability).where(Vulnerability.id == vuln_id)
+    )
+    vuln = result.scalar_one_or_none()
+    if not vuln:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
+        )
+
+    vuln.status = body.status
+    vuln.analyst = body.analyst
+    vuln.analyst_notes = body.notes or vuln.analyst_notes
+    vuln.analyzed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    await db.refresh(vuln)
+    return vuln
+
+
+@router.post("/{vuln_id}/forward-augur", response_model=VulnerabilityResponse)
+async def forward_vulnerability_to_augur(
+    vuln_id: int,
+    body: VulnForwardRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Forward an analyzed vulnerability to the Augur tier-2 hub.
+    """
+    result = await db.execute(
+        select(Vulnerability).where(Vulnerability.id == vuln_id)
+    )
+    vuln = result.scalar_one_or_none()
+    if not vuln:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
+        )
+
+    if not settings.AUGUR_WEBHOOK_URL:
+        raise HTTPException(
+            status_code=404, detail="Augur webhook URL not configured"
+        )
+
+    tresult = await db.execute(select(Target).where(Target.id == vuln.target_id))
+    target = tresult.scalar_one_or_none()
+    host = target.ip_address if target else None
+
+    payload = {
+        "event_type": "threatpulse_vulnerability",
+        "severity": vuln.severity,
+        "source": "threatpulse-vuln-scanner",
+        "agent_id": "threatpulse-vuln-scanner",
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "title": vuln.name[:512],
+        "payload": {
+            "description": vuln.description,
+            "cve_id": vuln.cve_id,
+            "cvss_score": vuln.cvss_score,
+            "solution": vuln.solution,
+            "port": vuln.port,
+            "protocol": vuln.protocol,
+            "service": vuln.service,
+            "evidence": vuln.evidence,
+            "notes": body.notes or "",
+        },
+        "context": {"host": host, "vuln_id": vuln.id},
+        "tags": ["threatpulse", "vulnerability", vuln.severity],
+    }
+    if body.analyst:
+        payload["payload"]["analyst"] = body.analyst
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(settings.AUGUR_WEBHOOK_URL, json=payload)
+            success = 200 <= resp.status_code < 300
+            if not success:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
+                )
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=502, detail=f"Failed to forward to Augur: {e}"
+        )
+
+    vuln.forwarded_to_augur = True
+    vuln.augur_forwarded_at = datetime.now(timezone.utc)
+    if body.analyst:
+        vuln.analyst = body.analyst or vuln.analyst
+    if body.notes:
+        vuln.analyst_notes = body.notes
+
+    await db.commit()
+    await db.refresh(vuln)
+    return vuln
 
 
 @router.post(

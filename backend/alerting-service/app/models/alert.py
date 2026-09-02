@@ -147,6 +147,12 @@ class AlertRecord(Base):
     user = Column(String(100), nullable=True)
     alert_metadata = Column(JSON, default=dict)
     incident_id = Column(Integer, nullable=True)
+    status = Column(String(20), default="open", index=True)  # open | in_review | analyzed | resolved
+    analyst = Column(String(100), nullable=True)  # analyst who performed the review
+    analyst_notes = Column(Text, nullable=True)
+    analyzed_at = Column(DateTime, nullable=True)
+    forwarded_to_augur = Column(Boolean, default=False)
+    augur_forwarded_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.utcnow(), index=True)
 
     # NOTE: NotificationLog.alert_id stores an external alert id (string), not a

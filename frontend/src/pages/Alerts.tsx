@@ -27,6 +27,7 @@ import {
 import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
 import { handleApiError } from '../types/api'
+import AnalyzeForwardModal from '../components/AnalyzeForwardModal'
 import type {
   AlertRecord,
   ChannelConfig,
@@ -44,6 +45,13 @@ const severityColors: Record<AlertSeverity, string> = {
   medium: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
   low: 'bg-green-500/20 text-green-400 border-green-500/30',
   info: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+}
+
+const analystStatusColors: Record<string, string> = {
+  open: 'text-red-400 bg-red-500/10',
+  in_review: 'text-yellow-400 bg-yellow-500/10',
+  analyzed: 'text-cyber-primary bg-cyber-primary/10',
+  resolved: 'text-green-400 bg-green-500/10',
 }
 
 /** Channel type icons and colors */
@@ -88,6 +96,10 @@ export default function Alerts() {
   const [activeTab, setActiveTab] = useState<Tab>('alerts')
   const [showAddChannel, setShowAddChannel] = useState(false)
   const [selectedChannelType, setSelectedChannelType] = useState<ChannelType>('email')
+  const [modalTarget, setModalTarget] = useState<{
+    alert: AlertRecord
+    mode: 'analyze' | 'forward'
+  } | null>(null)
 
   /** Fetch channels */
   const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
@@ -197,6 +209,41 @@ export default function Alerts() {
       toast.success('Test alert sent!')
       queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
       queryClient.invalidateQueries({ queryKey: ['alerting-stats'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Analyze alert mutation */
+  const analyzeAlert = useMutation({
+    mutationFn: async ({ id, status, analyst, notes }: { id: number; status: string; analyst: string; notes: string }) => {
+      const res = await alertingApi.patch(`/api/v1/alerts/${id}/analyze`, {
+        status,
+        analyst,
+        notes,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Alert analyzed')
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Forward alert to Augur mutation */
+  const forwardAlert = useMutation({
+    mutationFn: async ({ id, analyst, notes }: { id: number; analyst: string; notes: string }) => {
+      const res = await alertingApi.post(`/api/v1/alerts/${id}/forward-augur`, {
+        analyst,
+        notes,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Alert forwarded to Augur')
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
     },
     onError: (error) => handleApiError(error),
   })
@@ -316,9 +363,44 @@ export default function Alerts() {
                         <FiClock />
                         {ago(alert.created_at)}
                       </span>
+                      {alert.analyst && (
+                        <span>
+                          Analyst: <span className="text-cyber-primary">{alert.analyst}</span>
+                        </span>
+                      )}
+                    </div>
+                    {alert.analyst_notes && (
+                      <p className="text-xs text-gray-500 mt-1 italic border-l-2 border-cyber-primary/30 pl-2">
+                        {alert.analyst_notes}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded text-xs ${analystStatusColors[alert.status || 'open'] || 'text-gray-400 bg-gray-500/10'}`}
+                    >
+                      {alert.status || 'open'}
+                    </span>
+                    {alert.forwarded_to_augur && (
+                      <span className="text-[10px] text-cyber-secondary">To Augur</span>
+                    )}
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => setModalTarget({ alert, mode: 'analyze' })}
+                        disabled={analyzeAlert.isPending || forwardAlert.isPending}
+                        className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                      >
+                        Analyze
+                      </button>
+                      <button
+                        onClick={() => setModalTarget({ alert, mode: 'forward' })}
+                        disabled={forwardAlert.isPending || alert.forwarded_to_augur}
+                        className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
+                      >
+                        Forward
+                      </button>
                     </div>
                   </div>
-                  <span className="text-xs text-gray-600 font-mono">ID {alert.id}</span>
                 </div>
               ))}
             </div>
@@ -498,6 +580,24 @@ export default function Alerts() {
           onSubmit={(data) => createChannel.mutate(data)}
           onClose={() => setShowAddChannel(false)}
           isLoading={createChannel.isPending}
+        />
+      )}
+
+      {/* Analyze / Forward Modal */}
+      {modalTarget && (
+        <AnalyzeForwardModal
+          isOpen={!!modalTarget}
+          mode={modalTarget.mode}
+          itemLabel={`alert #${modalTarget.alert.id}`}
+          currentStatus={modalTarget.alert.status || 'open'}
+          onAnalyze={(status, analyst, notes) =>
+            analyzeAlert.mutate({ id: modalTarget.alert.id, status, analyst, notes })
+          }
+          onForward={(analyst, notes) =>
+            forwardAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
+          }
+          onClose={() => setModalTarget(null)}
+          isBusy={analyzeAlert.isPending || forwardAlert.isPending}
         />
       )}
     </div>

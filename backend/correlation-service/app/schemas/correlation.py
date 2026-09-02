@@ -63,10 +63,26 @@ class CorrelationAlertResponse(CorrelationAlertBase):
     id: int
     rule_id: Optional[int] = None
     status: str
+    analyst: Optional[str] = None
+    analyst_notes: Optional[str] = None
+    analyzed_at: Optional[datetime] = None
+    forwarded_to_augur: bool = False
+    augur_forwarded_at: Optional[datetime] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CorrelationAlertAnalyzeRequest(BaseModel):
+    status: str = Field(default="analyzed", pattern="^(in_review|analyzed|resolved)$")
+    analyst: str = Field(..., min_length=1, max_length=100)
+    notes: str = Field(default="", max_length=5000)
+
+
+class CorrelationAlertForwardRequest(BaseModel):
+    analyst: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default="", max_length=5000)
 
 
 class CorrelationAlertStats(BaseModel):

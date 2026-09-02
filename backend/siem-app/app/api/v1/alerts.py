@@ -6,8 +6,16 @@ from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
+import httpx
+
 from app.core.database import get_db
-from app.schemas.siem import AlertResponse, AlertStats
+from app.core.config import settings
+from app.schemas.siem import (
+    AlertResponse,
+    AlertStats,
+    AlertAnalyzeRequest,
+    AlertForwardRequest,
+)
 from app.models.security import Alert
 from app.services.security_service import AlertManager
 
@@ -167,4 +175,98 @@ async def resolve_alert(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
         )
+    return alert
+
+
+@router.patch("/{alert_id}/analyze", response_model=AlertResponse)
+async def analyze_alert(
+    alert_id: int,
+    body: AlertAnalyzeRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Mark a SIEM alert as reviewed by an analyst.
+    """
+    result = await db.execute(select(Alert).where(Alert.id == alert_id))
+    alert = result.scalar_one_or_none()
+    if not alert:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
+        )
+
+    alert.status = body.status
+    alert.analyst = body.analyst
+    alert.analyst_notes = body.notes or alert.analyst_notes
+    alert.analyzed_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    await db.refresh(alert)
+    return alert
+
+
+@router.post("/{alert_id}/forward-augur", response_model=AlertResponse)
+async def forward_alert_to_augur(
+    alert_id: int,
+    body: AlertForwardRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Forward a SIEM alert to the Augur tier-2 hub.
+    """
+    result = await db.execute(select(Alert).where(Alert.id == alert_id))
+    alert = result.scalar_one_or_none()
+    if not alert:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
+        )
+
+    if not settings.AUGUR_WEBHOOK_URL:
+        raise HTTPException(
+            status_code=404, detail="Augur webhook URL not configured"
+        )
+
+    payload = {
+        "event_type": "threatpulse_siem_alert",
+        "severity": alert.severity,
+        "source": alert.title,
+        "agent_id": "threatpulse-siem",
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "title": alert.title[:512],
+        "payload": {
+            "description": alert.description,
+            "action_taken": alert.action_taken,
+            "notes": body.notes or "",
+        },
+        "context": {
+            "source_ip": alert.source_ip,
+            "destination_ip": alert.destination_ip,
+            "alert_id": alert.id,
+        },
+        "tags": ["threatpulse", "siem", alert.severity],
+    }
+    if body.analyst:
+        payload["payload"]["analyst"] = body.analyst
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(settings.AUGUR_WEBHOOK_URL, json=payload)
+            if not 200 <= resp.status_code < 300:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
+                )
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=502, detail=f"Failed to forward to Augur: {e}"
+        )
+
+    alert.forwarded_to_augur = True
+    alert.augur_forwarded_at = datetime.now(timezone.utc)
+    if body.analyst:
+        alert.analyst = body.analyst or alert.analyst
+    if body.notes:
+        alert.analyst_notes = body.notes
+
+    await db.commit()
+    await db.refresh(alert)
     return alert
