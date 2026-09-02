@@ -425,10 +425,13 @@ class CorrelationEngine:
                 c2_alert = {
                     "rule_name": "c2_beaconing" if c2_result.get("beacon_count", 0) >= 3 else "c2_infrastructure",
                     "rule_description": "Preemptive C2 infrastructure detection",
+                    "title": "C2 Beaconing" if c2_result.get("beacon_count", 0) >= 3 else "C2 Infrastructure",
                     "severity": "critical" if c2_result.get("auto_escalate") else "high",
                     "message": "C2 infrastructure detected: " + "; ".join(c2_result.get("indicators", [])),
                     "attack_phase": "Command And Control",
                     "kill_chain_stage": "command_and_control",
+                    "source": "correlation",
+                    "source_ip": event.get("source_ip") or event.get("src_ip"),
                     "risk_score": c2_result.get("risk_score", 50),
                     "confidence": c2_result.get("confidence", 0.5),
                     "matched_events": [event],
@@ -559,13 +562,17 @@ class CorrelationEngine:
         risk_score = self._calculate_risk_score(severity, len(matched_events))
         confidence = min(len(matched_events) / max(rule.get("threshold", 1), 1), 1.0)
         kill_chain = rule.get("kill_chain_stage", "unknown")
+        latest = matched_events[-1] if matched_events else {}
         return {
             "rule_name": rule["name"],
             "rule_description": rule.get("description", ""),
+            "title": rule["name"].replace("_", " ").title(),
             "severity": severity,
             "message": f"Correlation rule '{rule['name']}' triggered: {rule.get('description', '')}",
             "attack_phase": kill_chain.replace("_", " ").title(),
             "kill_chain_stage": kill_chain,
+            "source": "correlation",
+            "source_ip": latest.get("source_ip") or latest.get("src_ip"),
             "risk_score": risk_score,
             "confidence": round(confidence, 2),
             "matched_events": matched_events,

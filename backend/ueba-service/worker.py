@@ -45,6 +45,71 @@ def _severity_for(score: float) -> str:
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 
 
+# Per axis, the most tell-tale signals for describing WHY an anomaly fired.
+# Each entry: (feature key, low threshold, human label). First threshold that
+# the current window crosses becomes the headline signal.
+SIGNAL_PROFILES: Dict[str, List[Tuple[str, float, str]]] = {
+    "auth": [
+        ("failed_logon_ratio", 0.3, "Login Failures"),
+        ("unique_geos", 1.5, "Distinct Geos"),
+        ("geo_distance_from_prev", 500.0, "Geo Jump"),
+        ("off_hours_ratio", 0.7, "Off-Hours Activity"),
+        ("hour_entropy", 3.0, "Scattered Login Times"),
+        ("logon_count", 50.0, "Login Volume"),
+    ],
+    "network": [
+        ("beaconing_score", 0.5, "Beaconing"),
+        ("unique_destinations", 30.0, "Distinct Destinations"),
+        ("unique_ports", 20.0, "Distinct Ports"),
+        ("dns_query_count", 100.0, "DNS Queries"),
+        ("bytes_sent", 100_000_000, "Egress Volume"),
+    ],
+    "data": [
+        ("sensitive_access_count", 1.0, "Sensitive File Hits"),
+        ("download_volume", 100_000_000, "Download Volume"),
+        ("bytes_written", 100_000_000, "Written Bytes"),
+        ("files_accessed", 100.0, "Files Accessed"),
+    ],
+    "process": [
+        ("anomalous_parent_score", 0.2, "Suspicious Process Parents"),
+        ("script_interpreter_count", 3.0, "Script Interpreters"),
+        ("cmd_line_entropy", 4.5, "Command Line Entropy"),
+        ("child_process_ratio", 0.5, "Child Process Ratio"),
+    ],
+}
+
+
+def _fmt_value(value: float) -> str:
+    if abs(value) >= 1000:
+        return f"{value:,.0f}"
+    return f"{value:.2f}"
+
+
+def _describe_anomaly(axis: str, features: Dict[str, float], score: float, severity: str) -> Tuple[str, str]:
+    """
+    Build a human-readable (title, detail) for alerts that fired without a
+    specific rule match, using the most tell-tale signal in the window.
+    """
+    label: str | None = None
+    value: float | None = None
+    for feature, threshold, text in SIGNAL_PROFILES.get(axis, []):
+        fv = features.get(feature, 0.0)
+        if isinstance(fv, (int, float)) and fv >= threshold:
+            label, value = text, fv
+            break
+    if label is None:
+        interesting = [(k, abs(v)) for k, v in features.items() if isinstance(v, (int, float))]
+        if interesting:
+            top_key, _ = max(interesting, key=lambda kv: kv[1])
+            label, value = top_key.replace("_", " ").title(), features[top_key]
+
+    title = f"{axis.title()} Anomaly" if label is None else f"{axis.title()} Anomaly - {label}"
+    detail = f"score {score:.2f} ({severity})"
+    if label is not None and value is not None:
+        detail += f"; signal: {label} = {_fmt_value(value)}"
+    return title, detail
+
+
 class UebaScoringWorker:
     def __init__(self, interval_seconds: int = 60, window_hours: int = 1):
         self.interval_seconds = interval_seconds
@@ -140,8 +205,11 @@ class UebaScoringWorker:
                 if score >= settings.SCORE_THRESHOLD_LOW or rule_results:
                     severity = _severity_for(score)
                     rule_name = rule_results[0]["rule"] if rule_results else ""
-                    title = rule_name.replace("_", " ").title() if rule_results else f"UEBA anomaly detected"
-                    detail = rule_results[0].get("recommended_action", "") if rule_results else ""
+                    if rule_results:
+                        title = rule_name.replace("_", " ").title()
+                        detail = rule_results[0].get("recommended_action", "")
+                    else:
+                        title, detail = _describe_anomaly(axis, features, score, severity)
                     new_rank = SEVERITY_RANK.get(severity, 0)
 
                     alert_key = f"{axis}|{entity}|{rule_name or 'ensemble'}"
