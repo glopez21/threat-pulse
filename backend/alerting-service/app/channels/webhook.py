@@ -115,7 +115,7 @@ class WebhookChannel(BaseChannel):
             "severity": augur_severity,
             "source": alert.source or "threatpulse",
             "agent_id": "threatpulse-alerting",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
             "title": alert.title[:512],
             "payload": payload,
             "context": context,

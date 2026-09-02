@@ -76,10 +76,15 @@ class BaseChannel(ABC):
         self.rate_limit = rate_limit
         self._last_send_time: float = 0
         self._min_interval: float = 60.0 / rate_limit if rate_limit > 0 else 0
+        # Token-bucket burst: allow up to `burst` rapid sends before throttling
+        self._burst_max = max(10, rate_limit // 6)
+        self._burst_tokens = self._burst_max
+        self._burst_refill_rate = rate_limit / 60.0  # tokens per second
 
     def _check_rate_limit(self) -> bool:
         """
-        Check if we can send a message (rate limiting).
+        Token-bucket rate limiter: allows bursts up to burst_max, then
+        refills at rate_limit/60 tokens per second.
 
         Returns:
             True if we can send, False if rate limited.
@@ -90,12 +95,17 @@ class BaseChannel(ABC):
         current_time = time.time()
         elapsed = current_time - self._last_send_time
 
-        if elapsed >= self._min_interval:
-            self._last_send_time = current_time
+        # Refill tokens based on elapsed time
+        refill = elapsed * self._burst_refill_rate
+        self._burst_tokens = min(self._burst_max, self._burst_tokens + refill)
+        self._last_send_time = current_time
+
+        if self._burst_tokens >= 1:
+            self._burst_tokens -= 1
             return True
 
         logger.warning(
-            f"[{self.name}] Rate limited: need to wait {self._min_interval - elapsed:.2f}s"
+            f"[{self.name}] Rate limited: burst exhausted, refilling"
         )
         return False
 
