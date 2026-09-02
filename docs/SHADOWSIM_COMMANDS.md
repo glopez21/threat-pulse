@@ -16,8 +16,9 @@ socbr0 `eth1` IP below. `topology.yaml` maps every VM to a local tunnel port (`s
 - **clu5t3r** (`192.168.1.33`), socbr0 `eth1` 10.20.30.10-20:
   admin `.10`, attacker `.11`, attacker2 `.12`, client1 `.13`, client2 `.14`, monitor `.15`,
   testbox `.16`, victim1 `.17`, victim2 `.18`, victim3 `.19`, worker `.20`
-  (tunnel ports 2222-2232 in that order). Only **attacker + victim1/2/3** currently have the
-  `lxc_tunnel` key authorized (SSH auth verified).
+  (tunnel ports 2222-2232 in that order). All 11 auth with `~/.ssh/lxc_tunnel` (verified).
+  Shadowsim now runs **each scenario against every one of these victims**, so live attacks span
+  the whole fleet (attacker `.11` is the source role; the other 10 are targets).
 - **n4n0** (`192.168.1.160`): not yet wired — see `WAZUH_N4N0_RUNBOOK.md`; requires its socbr0
   renumber + VM agent enrollment (sudo-gated, manual). Its VMs are not on the clu5t3r socbr0.
 
@@ -114,22 +115,19 @@ $SS presets lateral-movement --mode concurrent
 $SS presets ransomware-chain --mode concurrent
 ```
 
-> `get_server_by_role()` returns the FIRST server of each role — a run targets attacker → first
-> `victim` (victim1). To pivot to victim2/victim3, reorder or point a run-specific topology at it
-> (§3). `--post` is only honored in `--local` mode; in live mode events ship via the agents
-> (Wazuh → TP), not via `--post`.
+> Shadowsim iterates **every** `victim` in the topology, so each scenario is launched against all
+> 10 targets (not just the first). `--post` is only honored in `--local` mode; in live mode events
+> ship via the agents (Wazuh → TP), not via `--post`.
 
 ---
 
 ## 3. Topology: cover ALL LXC VMs (edit `topology.yaml`)
 
-/tmp/opencode/topology.yaml already maps every clu5t3r VM by role+tunnel port (§0). Keep
+`/home/w01f/projects/shadowsim/topology.yaml` already maps every clu5t3r VM by role+tunnel port (§0). Keep
 `role: attacker` on attacker boxes, `role: victim` on each victim, plus the `siem-collector`.
-Shadowsim picks the first of each role, so run per-node by swapping/swapping the victim order,
-or provide a run-specific file:
-```bash
-$SS run port-scan --topology /path/to/victim2.yaml --verify
-```
+The runners now fan every scenario out across **all** victims automatically, so no per-victim
+swap is needed to encompass the whole fleet. (To target a single VM, point a run at a trimmed
+topology file.)
 
 Example skeleton:
 ```yaml
@@ -183,6 +181,8 @@ curl -s "$TP/api/siem/api/v1/logs?limit=1" | head -c 300
 - `--local` events carry placeholder IPs (10.0.1.15 / 45.33.32.156) by default — use §2 live mode
   for real asset-IP attribution.
 - Local mode deps live in the shadowsim venv: `~/.venv/bin/python3` (fastapi/httpx/faker).
-- Only attacker + victim1/2/3 accept `~/.ssh/lxc_tunnel`; add the key to the other VMs (via
-  `lxc exec <vm> -- ...` on clu5t3r) to extend live attacks to them.
+- `~/.ssh/lxc_tunnel` is authorized on **all 11** clu5t3r VMs (root), so live attacks can reach the
+  whole fleet.
+- Slow scenarios (e.g. c2-beacon, ~5 min per victim) multiply across the 10 targets — budget time
+  when running the full chaos suite.
 - Live mode: `--post` is ignored; events reach TP via the Wazuh agents, so keep those attached.
