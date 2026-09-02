@@ -6,137 +6,147 @@
 
 <div align="center">
 
-**Comprehensive SOC platform combining incident response, SIEM, network monitoring, vulnerability scanning, threat intelligence, and automation capabilities.**
+**Production-grade SOC platform combining SIEM, UEBA, correlation, alerting, vulnerability scanning, network monitoring, threat intelligence, forensics, and SOAR automation.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/React-18+-61DAFB.svg)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688.svg)](https://fastapi.tiangolo.com/)
 
-[Report Bug](https://github.com/glopez21/threat-pulse/issues) · [Request Feature](https://github.com/glopez21/threat-pulse/issues) · [Changelog](https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md)
-
 </div>
 
 ---
 
-## Screenshots
+## Platform Overview
 
-<table>
-  <tr>
-    <td align="center"><b>Dashboard</b></td>
-    <td align="center"><b>SIEM</b></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/dashboard.png" alt="Dashboard" width="400"/></td>
-    <td><img src="screenshots/siem.png" alt="SIEM" width="400"/></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Network Monitor</b></td>
-    <td align="center"><b>Vulnerabilities</b></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/network-monitor.png" alt="Network Monitor" width="400"/></td>
-    <td><img src="screenshots/vulnerabilities.png" alt="Vulnerabilities" width="400"/></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Threat Intel</b></td>
-    <td align="center"><b>Incidents</b></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/threat-intel.png" alt="Threat Intel" width="400"/></td>
-    <td><img src="screenshots/incidents.png" alt="Incidents" width="400"/></td>
-  </tr>
-</table>
+ThreatPulse is a full-stack SOC platform deployed on Docker with microservices architecture. It processes real security events through an end-to-end pipeline: **Ingest → Detect → Correlate → Alert → Respond**.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        ThreatPulse                               │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  Frontend (React + nginx)                                        │
+│  ├── Dashboard with interactive stat cards & live charts         │
+│  ├── SIEM log viewer with search & detection rules               │
+│  ├── UEBA user risk scores & anomaly alerts                      │
+│  ├── Correlation alerts with severity & kill chain mapping        │
+│  ├── Vulnerability dashboard with CVE/CVSS tracking              │
+│  ├── Alerting multi-channel notification management              │
+│  ├── System Status with live platform health metrics             │
+│  └── Automation workflow management                               │
+│                                                                  │
+│  Backend (FastAPI microservices)                                  │
+│  ├── SIEM — log ingestion, search, detection rules               │
+│  ├── UEBA — behavioral baselines, anomaly scoring, alerting      │
+│  ├── Correlation — rule-based matching, C2 detection             │
+│  ├── Alerting — token-bucket rate limiting, Augur webhooks       │
+│  ├── Vuln Scanner — port scanning, CVE detection, CVSS           │
+│  ├── Network Monitor — flow analysis, traffic anomalies          │
+│  ├── Orchestrator — IP blocking, n8n workflows, EDR              │
+│  ├── Threat Intel — IOC feeds, enrichment, MITRE mapping         │
+│  └── Forensics — evidence collection, chain of custody            │
+│                                                                  │
+│  Data Layer                                                       │
+│  ├── PostgreSQL (main database)                                   │
+│  ├── TimescaleDB (SIEM log storage)                               │
+│  └── Redis (cache, Pub/Sub event distribution)                    │
+│                                                                  │
+│  SOAR Integration                                                 │
+│  ├── Augur SOAR (inbound webhooks, event processing)             │
+│  └── n8n (workflow automation engine)                             │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## Key Capabilities
+## Key Features
 
-- **Authentication Service** - JWT-based auth with role-based access control
-- **SIEM Dashboard** - Log aggregation, search, detection rules, and real-time alerting
-- **Network Monitor** - Traffic analysis with anomaly detection
-- **Vulnerability Scanner** - Automated security assessments
-- **Threat Intelligence** - Integration with MISP and VirusTotal
-- **Security Orchestrator** - AI/ML-powered automation with n8n workflows
-- **Correlation Engine** — Multi-step attack correlation with preemptive C2 infrastructure detection (beaconing analysis, DGA, C2 framework signatures)
-- **Enforcement Triggers** — Automated SOAR actions: IP blocking (iptables), container isolation (Docker), kill process, webhook dispatch
-
----
-
-## Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                           ThreatPulse                                   │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Frontend (React) ──► Traefik Gateway ──► Auth Service (FastAPI)        │
-│                              │                                           │
-│  ┌───────────────────────────┼───────────────────────────────────┐      │
-│  │  Incident   │   SIEM App   │  Network   │  Threat    │ Vuln  │      │
-│  │  Response   │ (TimescaleDB) │  Monitor   │  Intel     │Scanner│      │
-│  └───────────────────────────┴───────────────────────────────────┘      │
-│                              │                                           │
-│  ┌───────────────────────────┴───────────────────────────────────┐      │
-│  │  Correlation Engine (enrichment + C2 detection + enforcement) │      │
-│  │  ├─ Enrichment: GeoIP, DNS, threat intel lookup               │      │
-│  │  ├─ C2 Detector: beaconing, DGA, framework signatures         │      │
-│  │  └─ Enforcer: block IP, isolate container, webhooks           │      │
-│  └───────────────────────────────────────────────────────────────┘      │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Agents: threatpulse-agent (file/journald/docker collectors + queue)   │
-├─────────────────────────────────────────────────────────────────────────┤
-│  Infrastructure: PostgreSQL + TimescaleDB | Redis | Prometheus | Neo4j  │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+| Feature | Description |
+|---------|-------------|
+| **SIEM** | Real-time log ingestion, full-text search, detection rules, alert generation |
+| **UEBA** | User/entity behavior analytics with incremental learning, per-axis anomaly scoring |
+| **Correlation Engine** | Multi-step attack detection, C2 beaconing/DGA detection, rule-based correlation |
+| **Alerting** | Multi-channel delivery (Slack, Email, PagerDuty, Webhooks), token-bucket rate limiting |
+| **Augur SOAR** | Inbound webhook integration, automated IP blocking via n8n workflows |
+| **Vulnerability Scanner** | Port scanning, CVE detection, CVSS scoring, scan scheduling, false positive management |
+| **Network Monitor** | Network flow collection, traffic analysis, anomaly detection |
+| **Security Orchestrator** | Automation actions (block IP, isolate container), n8n workflow dispatch |
+| **Threat Intelligence** | IOC management, multi-source feed aggregation, MITRE ATT&CK mapping |
+| **Forensics** | Evidence collection, chain of custody tracking, investigation checklists |
+| **Dashboard** | Interactive stat cards with modal popups, live charts, real-time activity feed |
+| **System Status** | Live platform health metrics across all services |
+| **Authentication** | JWT-based auth with role-based access control (admin/analyst/viewer) |
 
 ---
 
 ## Tech Stack
 
 | Component | Technology |
-|------------|-------------|
-| Frontend | React, TypeScript |
-| API Gateway | Traefik |
-| Auth | FastAPI, JWT |
+|-----------|------------|
+| Frontend | React 18, TypeScript, Tailwind CSS, Recharts |
+| API Gateway | nginx (reverse proxy) |
+| Backend | FastAPI (Python 3.11+) |
 | Database | PostgreSQL, TimescaleDB |
-| Cache | Redis |
-| Monitoring | Prometheus, Grafana |
-| Orchestration | n8n |
-| Rule Engine | Correlation Engine (MITRE ATT&CK mapping) |
-| C2 Detection | Beaconing, DGA, framework signature analysis |
-| Enforcement | iptables, Docker API, Slack/Teams webhooks |
-| Data Enrichment | GeoIP (MaxMind), DNS, threat intel APIs |
+| Cache/PubSub | Redis |
+| SOAR | Augur (inbound webhooks) |
+| Automation | n8n (workflow engine) |
+| Containers | Docker, Docker Compose |
 
 ---
 
 ## Quick Start
 
 ```bash
-# Clone and configure
-git clone <repo-url>
+# Clone
+git clone https://git.4rch3.io/61-72-6b-68-e9/threat-pulse.git
 cd threat-pulse
-cp .env.example .env
+
+# Configure
+cp env.prod.example .env
+# Edit .env with your settings
+
+# Start infrastructure
+docker-compose up -d postgres redis
 
 # Start services
-docker-compose --profile core up -d
-docker-compose --profile security up -d
+docker-compose up -d
+```
+
+### clu5t3r Deployment
+
+```bash
+# Pull latest
+git pull forgejo main
+
+# Build a service
+docker build -q --no-cache -t localhost:5122/threatpulse-<service>:latest ./backend/<service>
+docker push localhost:5122/threatpulse-<service>:latest
+
+# Deploy
+docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml \
+  up -d --force-recreate --no-deps <service>
 ```
 
 ---
 
 ## Services
 
-| Profile | Services | Purpose |
-|---------|----------|---------|
-| `core` | Traefik, PostgreSQL, Redis | Infrastructure foundation |
-| `security` | Wazuh, Falco, SIEM | Security operations |
-| `monitoring` | Prometheus, Grafana | System monitoring |
-
----
-
-## License
-
-This project is licensed under the MIT License — see the [LICENSE](https://github.com/glopez21/threat-pulse/blob/main/LICENSE) file for details.
+| Service | Port | Purpose |
+|---------|------|---------|
+| `auth-service` | 8000 | JWT authentication, RBAC |
+| `siem-app` | 8000 | Log ingestion, detection rules |
+| `ueba-service` | 8000 | User behavior analytics |
+| `correlation-service` | 8000 | Alert correlation, C2 detection |
+| `alerting-service` | 8000 | Multi-channel notifications |
+| `security-orchestrator` | 8000 | Automation, n8n workflows |
+| `vuln-scanner` | 8000 | Port scanning, CVE tracking |
+| `network-monitor` | 8010 | Network flow analysis |
+| `threat-intel` | 8000 | IOC management, feeds |
+| `enrichment-service` | 8000 | GeoIP, DNS enrichment |
+| `forensics-service` | 8000 | Evidence, chain of custody |
+| `frontend` | 80 | React SPA + nginx proxy |
 
 ---
 
@@ -144,15 +154,16 @@ This project is licensed under the MIT License — see the [LICENSE](https://git
 
 | Document | Description |
 |----------|-------------|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and architecture |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development history and current status |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Future plans and priorities |
-| [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) | New module implementation specs |
+| [docs/FEATURES.md](docs/FEATURES.md) | Complete feature reference |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and service architecture |
 | [docs/API.md](docs/API.md) | API endpoint reference |
-| [docs/FEATURES.md](docs/FEATURES.md) | AI/ML feature documentation |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development history and status |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Future plans and priorities |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Known issues and workarounds |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
 
-## Links
+---
 
-- **Repository**: [https://github.com/glopez21/threat-pulse](https://github.com/glopez21/threat-pulse)
-- **Issues**: [https://github.com/glopez21/threat-pulse/issues](https://github.com/glopez21/threat-pulse/issues)
-- **Changelog**: [CHANGELOG.md](https://github.com/glopez21/threat-pulse/blob/main/CHANGELOG.md)
+## License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.

@@ -1,621 +1,534 @@
-# ThreatPulse - New Features Implementation Guide
+# ThreatPulse Platform Features
 
-## Overview
+Comprehensive reference for every active feature in the ThreatPulse security platform.
 
-This document provides implementation details and usage examples for all newly added features to the ThreatPulse platform.
+---
 
 ## Table of Contents
 
-1. [Anomaly Detection Engine](#1-anomaly-detection-engine)
-2. [Threat Intelligence Correlator](#2-threat-intelligence-correlator)
-3. [Incident Classifier](#3-incident-classifier)
-4. [Playbook Builder](#4-playbook-builder-coming-soon)
-5. [Approval Workflow](#5-approval-workflow-coming-soon)
-6. [Action Executor](#6-action-executor-coming-soon)
+1. [SIEM](#1-siem)
+2. [UEBA](#2-ueba-user-entity-behavior-analytics)
+3. [Correlation Engine](#3-correlation-engine)
+4. [Alerting & Notification](#4-alerting--notification)
+5. [Augur SOAR Integration](#5-augur-soar-integration)
+6. [Vulnerability Scanner](#6-vulnerability-scanner)
+7. [Network Monitor](#7-network-monitor)
+8. [Security Orchestrator & Automation](#8-security-orchestrator--automation)
+9. [Threat Intelligence](#9-threat-intelligence)
+10. [Forensics](#10-forensics)
+11. [Dashboard & System Status](#11-dashboard--system-status)
+12. [Authentication & RBAC](#12-authentication--rbac)
+13. [Frontend](#13-frontend)
+14. [Attack Simulator](#14-attack-simulator)
 
 ---
 
-## 1. Anomaly Detection Engine
+## 1. SIEM
 
-**Location**: `backend/security-orchestrator/models/anomaly_detector.py`
+**Service:** `siem-app` (port 8000)
+**Database:** TimescaleDB (time-series optimized)
+**API prefix:** `/api/siem/*` → `/api/v1/*`
 
-### Purpose
-Detect unusual patterns in security data using Isolation Forest algorithm.
+### Capabilities
 
-### Features
-- Network traffic anomaly detection
-- User behavior analysis
-- Process execution monitoring
-- Unsupervised learning (no labeled data needed)
-- Real-time scoring
+- **Log Ingestion** — Accepts structured JSON logs from any source (agents, firewalls, applications). Each log entry includes timestamp, source, level, message, category, and optional IP/user fields.
+- **Full-Text Search** — Query logs by level, source, category, IP address, user, or time range. Pagination supported.
+- **Detection Rules** — Configurable rules that match log patterns and generate alerts. Rules support severity levels and MITRE ATT&CK mapping.
+- **Alert Generation** — When a detection rule matches, an alert is created with severity, source, and context. Alerts can be acknowledged or resolved.
+- **Dashboard API** — Aggregated statistics: total logs, logs by level, logs by source, recent alerts, detection rule counts.
+- **Real-Time Streaming** — Logs are published to Redis Pub/Sub (`siem:events`) for downstream consumers (correlation, enrichment, alerting).
 
-### Usage
+### Key Endpoints
 
-```python
-from models.anomaly_detector import AnomalyDetector
-import pandas as pd
-
-# Initialize detector
-detector = AnomalyDetector(contamination=0.1)
-
-# Train on normal network traffic (30 days baseline)
-normal_traffic = pd.DataFrame({
-    'bytes_sent': [...],
-    'bytes_received': [...],
-    'packets_sent': [...],
-    'connection_duration': [...],
-    'unique_destinations': [...],
-    'port_diversity': [...],
-})
-
-detector.train_network_baseline(normal_traffic)
-
-# Detect anomalies in real-time
-new_traffic_sample = extract_current_traffic()
-result = detector.detect_network_anomaly(new_traffic_sample)
-
-print(f"Is Anomaly: {result['is_anomaly']}")
-print(f"Risk Level: {result['risk_level']}")
-print(f"Confidence: {result['confidence']}%")
-print(f"Anomaly Types: {result['anomaly_types']}")
-print(f"Recommendations: {result['recommendations']}")
-
-# Output example:
-# Is Anomaly: True
-# Risk Level: HIGH
-# Confidence: 87.5%
-# Anomaly Types: ['data_exfiltration', 'lateral_movement']
-# Recommendations: ['Investigate large data transfers', 'Block scanning IP']
-```
-
-### Integration with SOC
-
-```python
-# In your SIEM correlation
-if result['is_anomaly'] and result['risk_level'] in ['HIGH', 'CRITICAL']:
-    # Create incident
-    incident = create_incident(
-        title=f"Anomalous Network Activity Detected",
-        severity=result['risk_level'],
-        category="network_intrusion",
-        observables=extract_observables(result),
-        recommendations=result['recommendations']
-    )
-    
-    # Trigger playbook
-    execute_playbook(incident['id'], 'network_intrusion_response')
-```
-
-### Save/Load Models
-
-```python
-# Save trained model
-detector.save('network_baseline.pkl')
-
-# Load trained model
-detector = AnomalyDetector.load('network_baseline.pkl')
-```
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/siem/logs` | List/search logs (query: level, source, category, ip_address, user, start_time, end_time, limit) |
+| POST | `/api/siem/logs` | Ingest a new log entry |
+| GET | `/api/siem/alerts` | List detection alerts |
+| PATCH | `/api/siem/alerts/{id}/acknowledge` | Acknowledge an alert |
+| PATCH | `/api/siem/alerts/{id}/resolve` | Resolve an alert |
+| GET | `/api/siem/rules` | List detection rules |
+| GET | `/api/siem/dashboard` | Dashboard statistics |
 
 ---
 
-## 2. Threat Intelligence Correlator
+## 2. UEBA (User/Entity Behavior Analytics)
 
-**Location**: `backend/threat-intel/threat_correlator.py`
+**Service:** `ueba-service` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/ueba/*` → `/api/v1/*`
 
-### Purpose
-Enrich security events with threat intelligence from multiple sources.
+### Capabilities
 
-### Supported Sources
-- VirusTotal (IPs, domains, hashes, URLs)
-- AbuseIPDB
-- MISP
-- Open Threat Exchange (OTX)
-- ThreatFox
-- Hybrid Analysis
-- IPinfo
+- **Behavioral Baselining** — Continuously trains per-user behavioral profiles across 4 axes: Authentication, Network, Data Access, and Process activity. Uses incremental learning (no full retrain needed).
+- **Anomaly Detection** — Scores incoming auth/network events against learned baselines. Produces per-axis scores (0.0–1.0) and a weighted composite score.
+- **Automated Alerting** — Generates alerts when composite score exceeds configurable thresholds. Alerts include descriptive titles (e.g. "Auth Anomaly - Login Failures"), contributing signal breakdown, and source IP.
+- **Signal Profiles** — Each alert includes a `SIGNAL_PROFILES` breakdown showing which behavioral features contributed most to the anomaly (e.g. "Login Failures = 0.83, Off-Hours Activity = 0.41").
+- **Cooldown & Throttling** — Alerts are throttled per-axis with configurable minimum intervals (`ALERT_MIN_INTERVAL_SECONDS=600`). Prevents alert storms while ensuring critical anomalies still fire.
+- **User Risk Scoring** — Per-user risk scores computed from historical alert frequency and severity. Users with repeated anomalies accumulate higher risk scores.
+- **Escalation** — High/critical alerts are automatically escalated to the alerting service for SOAR delivery.
 
-### Features
-- Async concurrent queries
-- Redis caching
-- Confidence scoring
-- MITRE ATT&CK mapping
-- Observable auto-detection
+### Detection Axes
 
-### Usage
+| Axis | What It Detects |
+|------|----------------|
+| **Authentication** | Brute force, credential stuffing, off-hours logins, impossible travel, failed login spikes |
+| **Network** | Beaconing, unusual destinations, port scanning, data exfiltration patterns, protocol anomalies |
+| **Data Access** | Unusual file access volumes, sensitive data access, bulk downloads |
+| **Process** | Unusual process execution, privilege escalation patterns, living-off-the-land techniques |
 
-```python
-from threat_intel.threat_correlator import ThreatIntelligenceCorrelator
-import asyncio
+### Key Endpoints
 
-# Initialize with API keys
-api_keys = {
-    'virustotal': 'YOUR_VT_API_KEY',
-    'abuseipdb': 'YOUR_ABUSEIPDB_KEY',
-    'otx': 'YOUR_OTX_KEY',
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/ueba/users` | List all users with risk scores |
+| GET | `/api/ueba/users/{id}` | User detail with behavioral profile |
+| GET | `/api/ueba/users/{id}/score` | Per-axis risk scores for a user |
+| GET | `/api/ueba/alerts` | List UEBA alerts |
+| GET | `/api/ueba/alerts/stats` | Alert statistics by axis/severity |
+| GET | `/api/ueba/stats` | Overall UEBA statistics |
+| POST | `/api/ueba/events/auth` | Ingest an authentication event |
+| POST | `/api/ueba/events/network` | Ingest a network event |
+
+### Worker Configuration
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `ALERT_MIN_INTERVAL_SECONDS` | 600 | Minimum seconds between alerts per axis |
+| `TRAINING_WINDOW_HOURS` | 168 | Hours of data used for behavioral baseline (7 days) |
+| `COMPOSITE_WEIGHTS` | `{auth:0.35, network:0.30, data:0.20, process:0.15}` | Weight per axis in composite score |
+
+---
+
+## 3. Correlation Engine
+
+**Service:** `correlation-service` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/v1/alerts`, `/api/correlation/*`
+
+### Capabilities
+
+- **Rule-Based Correlation** — Matches sequences of SIEM events against predefined detection rules. Rules define event patterns, time windows, thresholds, and severity.
+- **Multi-Step Attack Detection** — Correlates related events across time to detect attack chains (reconnaissance → exploitation → lateral movement → exfiltration).
+- **C2 Infrastructure Detection** — Identifies command-and-control beaconing patterns, DGA (Domain Generation Algorithm) domains, and known C2 framework signatures.
+- **Alert Quality** — Each correlation alert includes: title (humanized rule name), source ("correlation"), source_ip (from matched events), severity, risk_score, confidence, attack_phase, kill_chain_stage, and full matched_events list.
+- **Event Enrichment** — Consumes events from Redis Pub/Sub, enriches with GeoIP, DNS, and threat intel data before correlation.
+- **Alert Lifecycle** — Alerts can be open → acknowledged → resolved. Status changes are tracked with timestamps.
+
+### Alert Structure
+
+```json
+{
+  "id": 1234,
+  "title": "Lateral Movement Detected",
+  "rule_name": "lateral_movement",
+  "severity": "high",
+  "source": "correlation",
+  "source_ip": "192.168.1.100",
+  "risk_score": 85,
+  "confidence": 78,
+  "attack_phase": "lateral-movement",
+  "kill_chain_stage": "行動",
+  "matched_events": [...],
+  "status": "open",
+  "created_at": "2026-09-02T12:00:00Z"
 }
-
-async def enrich_observable(ip_address):
-    async with ThreatIntelligenceCorrelator(api_keys) as correlator:
-        result = await correlator.enrich(ip_address)
-        return result
-
-# Enrich IP address
-result = asyncio.run(enrich_observable('192.168.1.100'))
-
-print(f"Malicious: {result.malicious}")
-print(f"Confidence: {result.confidence}")
-print(f"Sources: {result.sources}")
-print(f"Threat Names: {result.threat_names}")
-print(f"Recommendations: {result.recommendations}")
-
-# Output example:
-# Malicious: True
-# Confidence: HIGH
-# Sources: ['VirusTotal', 'AbuseIPDB', 'OTX']
-# Threat Names: ['Emotet', 'Trickbot']
-# Recommendations: ['Block at perimeter firewall', 'Investigate connections']
 ```
 
-### Enrich Different Observable Types
+### Key Endpoints
 
-```python
-# IP address
-result = await correlator.enrich('8.8.8.8')
-
-# Domain
-result = await correlator.enrich('malware.example.com')
-
-# File hash (MD5/SHA1/SHA256)
-result = await correlator.enrich('5d41402abc4b2a76b9719d911017c592')
-
-# URL
-result = await correlator.enrich('http://malware.example.com/payload')
-```
-
-### Integration Example
-
-```python
-# In your alert correlation pipeline
-async def enrich_alert(alert):
-    correlator = ThreatIntelligenceCorrelator()
-    
-    for observable in alert.observables:
-        ti_result = await correlator.enrich(observable.value)
-        
-        if ti_result.malicious:
-            alert.severity = 'CRITICAL' if ti_result.confidence == 'HIGH' else 'HIGH'
-            alert.tags.extend(ti_result.threat_names)
-            alert.malware_families.extend(ti_result.malware_families)
-            alert.recommendations.extend(ti_result.recommendations)
-            
-    return alert
-```
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/alerts` | List correlation alerts |
+| GET | `/api/v1/alerts/{id}` | Get alert detail with matched events |
+| PATCH | `/api/v1/alerts/{id}/acknowledge` | Acknowledge alert |
+| PATCH | `/api/v1/alerts/{id}/resolve` | Resolve/dismiss alert |
+| GET | `/api/v1/statistics` | Alert statistics by severity/rule |
+| GET | `/api/v1/events` | Raw events consumed by correlation |
 
 ---
 
-## 3. Incident Classifier
+## 4. Alerting & Notification
 
-**Location**: `backend/incident-response/app/services/incident_classifier.py`
+**Service:** `alerting-service` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/alerting/*`, `/api/v1/channels`, `/api/v1/notifications`
 
-### Purpose
-Automatically categorize and prioritize security incidents using NLP.
+### Capabilities
 
-### Features
-- 12 incident categories
-- Severity assessment
-- Priority calculation
-- Playbook recommendation
-- Auto-response capability detection
-- Dual classification (keyword + ML)
+- **Multi-Channel Delivery** — Routes alerts to configured channels: Slack, Email, PagerDuty, Discord, Telegram, Webhooks (custom).
+- **Severity-Based Routing** — Different severity levels route to different channel sets. Configurable per-deployment via `ROUTING_*_CHANNELS` environment variables.
+- **Token-Bucket Rate Limiting** — Each channel has a configurable rate limit. Uses a token-bucket algorithm (burst capacity + refill rate) to handle burst sends without losing alerts.
+- **Alert Deduplication** — Suppresses duplicate alerts within configurable time windows:
+  - Automation alerts: deduplicated per-IP within 300 seconds
+  - Incident alerts: deduplicated per-incident within 3600 seconds
+- **Webhook Delivery** — Sends JSON payloads to configured webhook URLs with custom headers. Supports Augur SOAR inbound webhooks.
+- **Delivery Statistics** — Tracks sent/failed/rate-limited counts per channel with success rates.
+- **Subscription Management** — Users can subscribe/unsubscribe from alert categories.
 
-### Categories
-- malware
-- phishing
-- brute_force
-- data_breach
-- ddos
-- insider_threat
-- ransomware
-- web_attack
-- network_intrusion
-- privilege_escalation
-- data_exfiltration
-- apt
+### Rate Limiting
 
-### Usage
+The token-bucket rate limiter per channel:
+- **Burst capacity**: `max(10, rate_limit // 6)` — allows bursts of up to 10+ rapid sends
+- **Refill rate**: `rate_limit / 60` tokens per second
+- When the bucket is exhausted, alerts are rate-limited (not dropped — they queue)
 
-```python
-from app.services.incident_classifier import IncidentClassifier
+### Environment Configuration
 
-# Initialize classifier
-classifier = IncidentClassifier()
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ROUTING_CRITICAL_CHANNELS` | `["pagerduty","slack","email","augur"]` | Channels for critical alerts |
+| `ROUTING_MEDIUM_CHANNELS` | `["slack","augur"]` | Channels for medium alerts |
+| `ROUTING_LOW_CHANNELS` | `["email","augur"]` | Channels for low alerts |
+| `ROUTING_INFO_CHANNELS` | `["augur"]` | Channels for info alerts |
+| `ALERT_MIN_INTERVAL_SECONDS` | 600 | Minimum seconds between alerts per axis |
 
-# Train on historical data
-incidents = [
-    {'title': 'Ransomware detected', 'category': 'ransomware', 'severity': 'CRITICAL'},
-    {'title': 'Brute force attack', 'category': 'brute_force', 'severity': 'MEDIUM'},
-    # ... more incidents
-]
+### Key Endpoints
 
-stats = classifier.train(incidents, verbose=True)
-print(f"Accuracy: {stats['category_accuracy']:.2%}")
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/v1/alerts` | Create and route an alert |
+| GET | `/api/v1/alerts` | List alerts |
+| GET | `/api/v1/alerts/{id}` | Get alert detail |
+| GET | `/api/v1/alerts/{id}/notifications` | Delivery logs for an alert |
+| GET | `/api/v1/channels` | List notification channels |
+| POST | `/api/v1/channels` | Create a channel |
+| PATCH | `/api/v1/channels/{id}` | Update channel config |
+| GET | `/api/v1/notifications/stats` | Delivery statistics |
 
-# Classify new incident
-new_incident = {
-    'title': 'Ransomware attack on file server',
-    'description': 'Multiple files encrypted, ransom note found',
-    'observables': ['192.168.1.100', 'malware.exe']
+---
+
+## 5. Augur SOAR Integration
+
+**External service:** Augur SOAR platform
+**Inbound webhook:** `POST /api/v1/event-webhooks/inbound/{token}`
+
+### Capabilities
+
+- **Event Forwarding** — Alerting service forwards every alert to Augur as an inbound webhook event. Augur receives title, severity, source, source_ip, and full alert metadata.
+- **Workflow Triggering** — Augur can trigger n8n workflows (e.g., `augur-block-ip`) based on incoming events. The orchestrator service dispatches to n8n which executes the actual block/isolate action.
+- **Bidirectional Flow** — Alerts flow from ThreatPulse → Augur for SOAR processing. Augur actions (block IP, isolate) flow back via n8n → orchestrator → iptables/Docker API.
+
+### Configuration
+
+- **Webhook URL**: `http://augur-api:8000/api/v1/event-webhooks/inbound/{token}`
+- **Tenant Header**: `X-Tenant-ID: {tenant_id}` (required for event storage)
+- **Token**: Registered in Augur's database, mapped to a specific tenant
+- **Timestamp Format**: Must be naive (no timezone info) — Augur's DB is `TIMESTAMP WITHOUT TIME ZONE`
+
+### Event Payload (sent to Augur)
+
+```json
+{
+  "title": "Network Anomaly - Beaconing Score",
+  "severity": "medium",
+  "source": "ueba",
+  "source_ip": "192.168.1.100",
+  "agent_id": "threatpulse-alerting",
+  "description": "Auth Anomaly - Login Failures; signal: Login Failures = 0.83",
+  "metadata": { "axis": "auth", "composite_score": 0.72 }
 }
-
-result = classifier.classify(new_incident)
-
-print(f"Category: {result['category']}")
-print(f"Confidence: {result['category_confidence']:.2%}")
-print(f"Severity: {result['severity']}")
-print(f"Priority: {result['priority']}")
-print(f"Playbook: {result['recommended_playbook']}")
-print(f"Auto-response: {result['auto_response_capable']}")
-print(f"Resolution Time: {result['estimated_resolution_time']['estimated']} minutes")
-
-# Output example:
-# Category: ransomware
-# Confidence: 95.5%
-# Severity: CRITICAL
-# Priority: 1
-# Playbook: ransomware_response
-# Auto-response: False
-# Resolution Time: 1440 minutes
-```
-
-### Integration with Incident Response
-
-```python
-# In incident creation endpoint
-@app.post("/api/v1/incidents")
-async def create_incident(incident_data: IncidentCreate):
-    # Auto-classify
-    classifier = IncidentClassifier()
-    classification = classifier.classify(incident_data.dict())
-    
-    # Create incident with classification
-    incident = Incident(
-        title=incident_data.title,
-        description=incident_data.description,
-        category=classification['category'],
-        severity=classification['severity'],
-        priority=classification['priority'],
-        recommended_playbook=classification['recommended_playbook']
-    )
-    
-    # Auto-assign
-    if classification['priority'] <= 2:
-        incident.assigned_to = get_oncall_analyst()
-        
-    # Auto-execute playbook if safe
-    if classification['auto_response_capable']:
-        execute_playbook(incident.id, classification['recommended_playbook'])
-        
-    return incident
 ```
 
 ---
 
-## 4. Playbook Builder
+## 6. Vulnerability Scanner
 
-**Location**: `backend/incident-response/app/models/playbook_builder.py`
+**Service:** `vuln-scanner` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/vuln/*` → `/api/v1/*`
 
-### Status: **COMING SOON**
+### Capabilities
 
-The playbook builder will provide:
-- Visual workflow designer
-- Conditional branching
-- Parallel execution
-- Approval workflows
-- Rollback capabilities
-- Integration with action executor
+- **Port Scanning** — TCP port scanning against registered targets. Identifies open ports and running services.
+- **CVE Detection** — Matches discovered services against a vulnerability signature database. Associates CVE IDs and CVSS scores with findings.
+- **CVSS Scoring** — Each vulnerability includes a CVSS score (0.0–10.0) for severity classification.
+- **Scan Scheduling** — Create recurring scan schedules (cron or interval-based) for continuous assessment.
+- **False Positive Management** — Mark vulnerabilities as false positives (sets status to "resolved", flags `false_positive=True`).
+- **Status Tracking** — Vulnerabilities track status: open → fixed / ignored / false-positive.
+- **Target Management** — Register scan targets (IP/hostname), then trigger scans on-demand or via schedule.
 
-### Example API (Planned)
+### Vulnerability Severity
 
-```python
-from app.models.playbook_builder import PlaybookBuilder, PlaybookStep, ActionType
+| CVSS Range | Severity |
+|------------|----------|
+| 9.0–10.0 | Critical |
+| 7.0–8.9 | High |
+| 4.0–6.9 | Medium |
+| 0.0–3.9 | Low |
 
-# Create custom playbook
-builder = PlaybookBuilder()
+### Key Endpoints
 
-playbook = builder \
-    .add_step(PlaybookStep(
-        id="enrich",
-        name="Enrich IOCs",
-        action=ActionType.ENRICH_IOC,
-        parameters={"sources": ["virustotal", "misp"]}
-    )) \
-    .add_step(PlaybookStep(
-        id="block",
-        name="Block Malicious IPs",
-        action=ActionType.BLOCK_IP,
-        parameters={"duration": "24h"},
-        conditions=[{"field": "enrich.malicious_count", "operator": ">", "value": 0}],
-        auto_approve=False
-    )) \
-    .generate_playbook()
-```
-
----
-
-## 5. Approval Workflow
-
-**Location**: `backend/incident-response/app/services/approval_service.py`
-
-### Status: **COMING SOON**
-
-The approval workflow will provide:
-- Role-based approvals
-- Escalation chains
-- Timeout handling
-- Audit logging
-- Mobile notifications
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/vuln/vulnerabilities` | List vulnerabilities (filter: severity, status, target_id) |
+| GET | `/api/vuln/vulnerabilities/stats` | Vulnerability statistics |
+| GET | `/api/vuln/vulnerabilities/{id}` | Get vulnerability detail |
+| PATCH | `/api/vuln/vulnerabilities/{id}/status` | Update vulnerability status |
+| POST | `/api/vuln/vulnerabilities/{id}/false-positive` | Mark as false positive |
+| POST | `/api/vuln/scans/targets` | Register a scan target |
+| GET | `/api/vuln/scans/targets` | List scan targets |
+| POST | `/api/vuln/scans/targets/{id}/scan` | Trigger a scan on a target |
+| GET | `/api/vuln/scans` | List scan history |
+| POST | `/api/vuln/scans` | Create a scan record |
+| GET | `/api/vuln/scans/{id}/report` | Get scan report |
 
 ---
 
-## 6. Action Executor
+## 7. Network Monitor
 
-**Location**: `backend/integrations/action_executor.py`
+**Service:** `network-monitor` (port 8010)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/network/*`
 
-### Status: **COMING SOON**
+### Capabilities
 
-The action executor will provide:
-- Firewall integration
-- Endpoint isolation
-- Account management
-- SIEM integration
-- Ticketing system integration
+- **Flow Collection** — Captures network flows (five-tuple: src/dst IP, src/dst port, protocol) with byte/packet counts and duration.
+- **Traffic Analysis** — Aggregate traffic statistics by IP, port, protocol, and time window.
+- **Anomaly Detection** — Identifies unusual traffic patterns: unusual destinations, high connection rates, port scanning behavior.
+- **Port Scanning** — Active TCP port scanning against targets (used by vuln-scanner integration).
 
 ---
 
-## Quick Start Integration
+## 8. Security Orchestrator & Automation
 
-### 1. Install Dependencies
+**Service:** `security-orchestrator` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/orchestrator/*`, `/api/automation/*`
+
+### Capabilities
+
+- **Automation Actions** — Execute response actions via API:
+  - `block_ip` — Add IP to blocklist (iptables rules)
+  - `disable_user` — Disable a user account
+  - `quarantine_host` — Isolate a host/container
+  - `notify` — Send notification
+  - `soar_webhook` — Trigger an n8n workflow
+- **Workflow Engine** — Create, list, and execute automation workflows. Workflows chain multiple actions with parameters.
+- **n8n Integration** — Dispatches to n8n for complex workflow execution (e.g., `block-malicious-ip` → n8n → iptables + Slack notification + Augur escalation).
+- **EDR Stats** — Endpoint Detection & Response statistics: total/healthy/isolated/compromised endpoints, quarantined files, active threats.
+- **Dashboard Statistics** — Aggregated platform metrics: total incidents, open incidents, critical alerts, vulnerabilities found, network events, threat intel matches.
+
+### Key Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/automation/actions` | Execute an automation action |
+| GET | `/api/automation/actions` | List action history |
+| GET | `/api/automation/workflows` | List available workflows |
+| POST | `/api/automation/workflows` | Create a workflow |
+| POST | `/api/automation/workflows/run` | Execute a workflow |
+| GET | `/api/orchestrator/stats` | Dashboard statistics |
+| GET | `/api/orchestrator/edr/stats` | EDR endpoint statistics |
+
+---
+
+## 9. Threat Intelligence
+
+**Service:** `threat-intel` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/threatintel/*`
+
+### Capabilities
+
+- **IOC Management** — Store and query Indicators of Compromise: IPs, domains, file hashes, URLs, email addresses.
+- **Multi-Source Feeds** — Aggregate threat data from multiple sources (VirusTotal, AbuseIPDB, OTX, ThreatFox, etc.).
+- **Enrichment** — Enrich security events with threat intel context: malware families, threat type, confidence scores.
+- **MITRE ATT&CK Mapping** — Map IOCs and alerts to MITRE ATT&CK techniques and tactics.
+
+---
+
+## 10. Forensics
+
+**Service:** `forensics-service` (port 8000)
+**Database:** PostgreSQL (`threatpulse`)
+**API prefix:** `/api/forensics/*` → `/api/v1/*`
+
+### Capabilities
+
+- **Evidence Collection** — Collect and store digital evidence (files, memory dumps, network captures) with metadata.
+- **Chain of Custody** — Track evidence handling: who accessed it, when, and what was done. Tamper-evident audit trail.
+- **Checklists** — Forensic investigation checklists for standardized evidence collection procedures.
+- **Collections** — Group related evidence items into collections for cases/incidents.
+
+---
+
+## 11. Dashboard & System Status
+
+**Frontend pages:** Dashboard, SystemStatus
+**Data sources:** All backend services via nginx proxy
+
+### Dashboard
+
+The main dashboard provides a real-time overview of the security posture:
+
+- **Stat Cards** (interactive — click to open modal):
+  - **Correlation Alerts** — Total alerts with severity breakdown. Modal shows alert list with Block IP, Dismiss, View in SIEM actions.
+  - **Critical Alerts** — Severity=critical alerts. Modal shows Escalate to Augur, Block IP, Acknowledge actions.
+  - **Vulnerabilities** — Total from vuln-scanner. Modal shows CVE details, CVSS scores, Mark False Positive action.
+  - **Endpoints** — Healthy/total ratio from EDR. Modal shows stats, active threats, Scan All/Isolate actions.
+- **Charts** — Alerts over time (line chart), severity distribution (pie chart)
+- **Top Attackers** — Ranked list of most active source IPs
+- **Attack Types** — Bar chart of attack categories
+- **Recent Activity** — Live feed of recent SIEM log events
+- **Security News** — Aggregated threat news from ThreatWireNews
+
+### System Status (`/system-status`)
+
+Live platform health dashboard with real metrics:
+
+- **SIEM Summary** — 24h log count, level breakdown
+- **Timeline Chart** — Logs and alerts per hour (bar chart)
+- **UEBA Alerts** — Active alert count with severity breakdown
+- **Notification Delivery** — Sent/failed/success rate, by-channel breakdown
+- **Service Health** — Status cards for each service (SIEM, UEBA, Alerting, Orchestrator) with response times
+- **Severity Breakdown** — Current alert distribution across severity levels
+
+---
+
+## 12. Authentication & RBAC
+
+**Service:** `auth-service` (port 8000)
+**API prefix:** `/api/auth/*`
+
+### Capabilities
+
+- **JWT Authentication** — Token-based auth with access tokens. Tokens stored in localStorage, attached via `Authorization: Bearer` header.
+- **Role-Based Access Control** — Three roles:
+  - `admin` — Full access, user management
+  - `analyst` — View all, create incidents, execute playbooks
+  - `viewer` — Read-only access
+- **User Management** — Admin CRUD operations for users.
+- **Session Management** — Automatic token refresh, 401 handling with redirect to login.
+
+---
+
+## 13. Frontend
+
+**Technology:** React 18, TypeScript, Vite, Tailwind CSS
+**Deployment:** nginx (static build) with reverse proxy to backend APIs
+
+### Pages
+
+| Page | Description |
+|------|-------------|
+| `/` | Landing page |
+| `/dashboard` | Main dashboard with stat cards, charts, activity feed |
+| `/system-status` | Live platform health metrics |
+| `/siem` | Log viewer with search, filters, detection rules |
+| `/alerts` | Correlation alerts list with management actions |
+| `/ueba` | UEBA user risk scores, anomaly alerts, behavioral profiles |
+| `/vulnerabilities` | CVE dashboard, scan management, false positive marking |
+| `/network` | Network flows, traffic analysis |
+| `/threatintel` | IOC lookup, feed management |
+| `/automation` | Workflow management, action history |
+| `/incidents` | Incident lifecycle management |
+| `/reports` | Report generation and export |
+| `/containers` | Docker container monitoring and management |
+| `/agents` | Agent management |
+| `/users` | User management (admin) |
+
+### UI Components
+
+- **Reusable Modal** (`src/components/Modal.tsx`) — Generic modal wrapper with overlay, title, icon, body, footer. Used across Dashboard cards and other pages.
+- **Layout** (`src/components/Layout.tsx`) — Sidebar navigation, header with user info, content area.
+- **AuthGuard** (`src/components/AuthGuard.tsx`) — Route protection requiring authentication.
+- **Login Modal** (`src/components/LoginModal.tsx`) — Authentication dialog.
+
+### Design System
+
+- **Color Palette**: Cyber-themed (`cyber-dark`, `cyber-darker`, `cyber-primary` (neon green), `cyber-secondary` (cyan), `cyber-warning`, `cyber-danger`)
+- **Font**: JetBrains Mono / Fira Code (monospace)
+- **Icons**: react-icons (Feather Icons)
+- **Charts**: Recharts (Line, Bar, Pie)
+- **State**: Zustand (auth), React Query (server state)
+- **Toasts**: react-hot-toast
+
+---
+
+## 14. Attack Simulator
+
+**Location:** `simulator/` or standalone scripts
+
+### Capabilities
+
+- **Scenario Generation** — Simulates real attack patterns for testing detection capabilities:
+  - ShadowSim shadow IT detection
+  - Brute force authentication attacks
+  - Port scanning and reconnaissance
+  - Data exfiltration patterns
+  - C2 beaconing simulation
+- **Volume Control** — Configurable event rates and durations
+- **Realistic Data** — Generates plausible IP addresses, usernames, timestamps, and attack patterns
+- **Validation** — End-to-end validation scripts verify detection pipeline is working
+
+### Running Scenarios
 
 ```bash
-cd backend/security-orchestrator
-pip install scikit-learn pandas numpy joblib redis aiohttp
+# Run shadow IT simulation
+python simulator/shadowsim.py --duration 300 --events-per-second 10
 
-cd ../threat-intel
-pip install aiohttp redis
-
-cd ../incident-response
-pip install scikit-learn pandas numpy joblib
+# Validate detection pipeline
+python simulator/validate_detection.py
 ```
 
-### 2. Set Environment Variables
+---
+
+## Service Dependencies
+
+```
+auth-service ──────────┐
+siem-app ──────────────┤
+correlation-service ───┤
+enrichment-service ────┤──► PostgreSQL (threatpulse)
+alerting-service ──────┤
+ueba-service ──────────┤
+vuln-scanner ──────────┤
+forensics-service ─────┘
+
+siem-app ──────────────┤──► TimescaleDB (siem_logs)
+
+correlation-service ───┤
+alerting-service ──────┤──► Redis (cache, pub/sub)
+
+alerting-service ──────┤──► Augur SOAR (inbound webhooks)
+security-orchestrator ─┤──► n8n (workflow execution)
+network-monitor ───────┘
+```
+
+---
+
+## Deployment (clu5t3r)
+
+### Docker Images
+
+All services are built as Docker images and pushed to a local registry (`localhost:5122`):
 
 ```bash
-# .env file
-VIRUSTOTAL_API_KEY=your_key_here
-ABUSEIPDB_API_KEY=your_key_here
-OTX_API_KEY=your_key_here
-REDIS_URL=redis://localhost:6379
+# Build pattern
+docker build -q --no-cache -t localhost:5122/threatpulse-<service>:latest ./backend/<service>
+
+# Deploy pattern
+docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate --no-deps <service>
 ```
 
-### 3. Test Components
+### Image Registry
 
-```bash
-# Test anomaly detector
-python -m models.anomaly_detector
+| Service | Image |
+|---------|-------|
+| Frontend | `localhost:5122/threatpulse-frontend:latest` |
+| UEBA | `localhost:5122/threatpulse-ueba-service:latest` |
+| Alerting | `localhost:5122/threatpulse-alerting-service:latest` |
+| Correlation | `localhost:5122/threatpulse-correlation-service:latest` |
+| SIEM | `localhost:5122/threatpulse-siem-app:latest` |
+| Orchestrator | `localhost:5122/threatpulse-security-orchestrator:latest` |
+| Vuln Scanner | `localhost:5122/threatpulse-vuln-scanner:latest` |
+| Auth | `localhost:5122/threatpulse-auth-service:latest` |
 
-# Test threat intel
-python -m threat_intel.threat_correlator
+### Network
 
-# Test classifier
-python -m app.services.incident_classifier
-```
-
-### 4. Integrate
-
-```python
-# In your main orchestrator
-from models.anomaly_detector import AnomalyDetector
-from threat_intel.threat_correlator import ThreatIntelligenceCorrelator
-from app.services.incident_classifier import IncidentClassifier
-
-class SecurityOrchestrator:
-    def __init__(self):
-        self.anomaly_detector = AnomalyDetector.load('anomaly_detector.pkl')
-        self.threat_intel = ThreatIntelligenceCorrelator()
-        self.incident_classifier = IncidentClassifier.load('incident_classifier.pkl')
-        
-    async def process_event(self, event):
-        # Detect anomalies
-        anomaly = self.anomaly_detector.detect_network_anomaly(event.traffic_data)
-        
-        # Enrich with threat intel
-        ti_data = await self.threat_intel.enrich(event.observable)
-        
-        # Classify incident
-        classification = self.incident_classifier.classify(event.data)
-        
-        # Take action
-        if classification['auto_response_capable']:
-            return self.execute_playbook(classification['recommended_playbook'])
-        else:
-            return self.create_incident(classification)
-```
+All services run on the `threat-pulse-net` Docker bridge network. The frontend nginx reverse-proxies all `/api/*` paths to the appropriate backend service.
 
 ---
 
-## Training Models
-
-### Anomaly Detector
-
-```bash
-cd backend/security-orchestrator/models
-
-# Collect baseline data (30 days of normal traffic)
-python collect_baseline.py --output baseline_data.csv
-
-# Train model
-python -c "
-from anomaly_detector import AnomalyDetector
-import pandas as pd
-
-data = pd.read_csv('baseline_data.csv')
-detector = AnomalyDetector()
-detector.train_network_baseline(data)
-detector.save('network_baseline.pkl')
-print('Model trained and saved!')
-"
-```
-
-### Incident Classifier
-
-```bash
-cd backend/incident-response
-
-# Export historical incidents
-python export_incidents.py --output incidents.json
-
-# Train model
-python -m app.services.incident_classifier
-
-# Model will be saved to incident_classifier.pkl
-```
-
----
-
-## Performance Optimization
-
-### Anomaly Detection
-
-```python
-# Use RobustScaler for better outlier handling
-detector = AnomalyDetector(contamination=0.05)  # Adjust based on your data
-
-# Reduce features for faster inference
-detector.train_network_baseline(data, features=['bytes_sent', 'bytes_received', 'packets_sent'])
-
-# Cache model in memory
-detector = AnomalyDetector.load('model.pkl')  # Load once at startup
-```
-
-### Threat Intelligence
-
-```python
-# Use Redis caching
-correlator = ThreatIntelligenceCorrelator()
-# Results cached for 24 hours by default
-
-# Batch processing
-results = await asyncio.gather(
-    *[correlator.enrich(ip) for ip in ip_list]
-)
-```
-
-### Incident Classification
-
-```python
-# Pre-train and load
-classifier = IncidentClassifier.load('incident_classifier.pkl')
-
-# Use keyword matching for speed
-result = classifier.classify(incident, return_probabilities=False)
-
-# Batch classification
-results = [classifier.classify(i) for i in incidents]
-```
-
----
-
-## Troubleshooting
-
-### Anomaly Detector Issues
-
-```python
-# Issue: "Not enough features"
-# Solution: Ensure DataFrame has required columns
-required_features = [
-    'bytes_sent', 'bytes_received', 'packets_sent', 'packets_received',
-    'connection_duration', 'unique_destinations', 'port_diversity'
-]
-data = data[required_features].fillna(0)
-
-# Issue: "Model overfitting"
-# Solution: Increase contamination or provide more training data
-detector = AnomalyDetector(contamination=0.15)  # Increase from default 0.1
-```
-
-### Threat Intel Issues
-
-```python
-# Issue: "API key not configured"
-# Solution: Set environment variables or pass keys
-correlator = ThreatIntelligenceCorrelator(api_keys={
-    'virustotal': os.getenv('VT_API_KEY'),
-    'abuseipdb': os.getenv('ABUSEIPDB_KEY'),
-})
-
-# Issue: "Timeout errors"
-# Solution: Increase timeout in aiohttp
-async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
-```
-
-### Classifier Issues
-
-```python
-# Issue: "Low accuracy"
-# Solution: Provide more training data
-print(f"Training data size: {len(incidents)}")
-# Should have at least 100+ incidents per category for good performance
-
-# Issue: "Unknown category"
-# Solution: Add training data for missing categories
-incidents.append({'title': 'New incident type', 'category': 'new_category', 'severity': 'HIGH'})
-```
-
----
-
-## Next Steps
-
-1. **Deploy Services**: Deploy each component to your environment
-2. **Configure APIs**: Set up API keys for threat intelligence sources
-3. **Train Models**: Train anomaly detector and classifier on your data
-4. **Integrate**: Connect to your existing SIEM/SOC tools
-5. **Monitor**: Track performance and adjust parameters
-6. **Expand**: Add more automation and integrations
-
-For questions or issues, consult the ROADMAP.md file or check the GitHub repository.
-
----
-
-## File Locations Summary
-
-```
-cybersecops-platform/
-├── backend/
-│   ├── security-orchestrator/
-│   │   └── models/
-│   │       ├── anomaly_detector.py      # NEW
-│   │       ├── security_model_v2.py      # EXISTING
-│   │       └── predictor.py              # EXISTING
-│   ├── threat-intel/
-│   │   └── threat_correlator.py          # NEW
-│   └── incident-response/
-│       └── app/services/
-│           ├── incident_classifier.py     # NEW
-│           ├── approval_service.py        # TODO
-│           └── action_executor.py         # TODO
-└── docs/
-    ├── ROADMAP.md                         # NEW
-    └── FEATURES.md                        # THIS FILE
-```
-
----
-
-## Summary
-
-All three core components have been implemented:
-
-✅ **Anomaly Detection** - Network, user, and process anomaly detection using Isolation Forest
-✅ **Threat Intelligence** - Multi-source enrichment with caching and confidence scoring
-✅ **Incident Classification** - NLP-based categorization with severity and priority prediction
-
-Remaining components (Playbook Builder, Approval Workflow, Action Executor) are documented in the ROADMAP.md with complete implementation templates ready for development.
+*Last Updated: September 2, 2026*

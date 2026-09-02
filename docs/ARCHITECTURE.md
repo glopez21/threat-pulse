@@ -2,7 +2,7 @@
 
 ## Overview
 
-ThreatPulse is a unified Security Operations Center (SOC) platform built with microservices architecture. It combines incident response, SIEM, network monitoring, vulnerability scanning, threat intelligence, and automation capabilities.
+ThreatPulse is a unified Security Operations Center (SOC) platform built with microservices architecture. It combines SIEM, UEBA, correlation, alerting, vulnerability scanning, network monitoring, threat intelligence, forensics, and SOAR automation.
 
 ---
 
@@ -10,256 +10,193 @@ ThreatPulse is a unified Security Operations Center (SOC) platform built with mi
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                              ThreatPulse Platform                             │
+│                              ThreatPulse Platform                            │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                         React Frontend (SPA)                          │   │
-│  │  Dashboard │ SIEM │ Incidents │ Network │ Vulns │ Threat Intel │ Alerts │   │
-│  └──────────────────────────────┬──────────────────────────────────────┘   │
+│                                                                             │
+│  ┌──────────────────────────────────────────────────────────────────────┐  │
+│  │                    React Frontend (nginx)                             │  │
+│  │  Dashboard │ SIEM │ UEBA │ Alerts │ Vulns │ Network │ Intel │ SOAR  │  │
+│  └──────────────────────────────┬───────────────────────────────────────┘  │
 │                                 │                                          │
-│                                 │ HTTPS                                    │
+│                                 │ nginx reverse proxy (/api/*)             │
 │                                 ▼                                          │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                      Traefik API Gateway                               │   │
-│  │                  (PathPrefix routing, TLS termination)                 │   │
-│  └──────────────────────────────┬──────────────────────────────────────┘   │
+│  ┌──────────────────────────────────────────────────────────────────────┐  │
+│  │                    Backend Services (FastAPI)                         │  │
+│  │                                                                      │  │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                 │  │
+│  │  │  SIEM App   │  │  UEBA Svc   │  │ Correlation │                 │  │
+│  │  │  (ingest,   │  │  (behavior  │  │  (rules,    │                 │  │
+│  │  │   search,   │  │   baselines,│  │   C2 detect,│                 │  │
+│  │  │   rules)    │  │   anomaly)  │  │   sequence) │                 │  │
+│  │  └─────────────┘  └─────────────┘  └─────────────┘                 │  │
+│  │                                                                      │  │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                 │  │
+│  │  │  Alerting   │  │  Vuln Svc   │  │  Network    │                 │  │
+│  │  │  (multi-ch, │  │  (port scan,│  │  Monitor    │                 │  │
+│  │  │   routing,  │  │   CVE, CVSS)│  │  (flows,    │                 │  │
+│  │  │   webhooks) │  │             │  │   analysis) │                 │  │
+│  │  └─────────────┘  └─────────────┘  └─────────────┘                 │  │
+│  │                                                                      │  │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                 │  │
+│  │  │ Orchestrator│  │ Threat Intel│  │ Forensics   │                 │  │
+│  │  │ (automation,│  │ (IOC feeds, │  │ (evidence,  │                 │  │
+│  │  │  n8n, EDR)  │  │  enrichment)│  │  custody)   │                 │  │
+│  │  └─────────────┘  └─────────────┘  └─────────────┘                 │  │
+│  │                                                                      │  │
+│  │  ┌─────────────┐  ┌─────────────┐                                  │  │
+│  │  │  Auth Svc   │  │  Enrichment │                                  │  │
+│  │  │  (JWT/RBAC) │  │  (GeoIP,    │                                  │  │
+│  │  │             │  │   DNS)      │                                  │  │
+│  │  └─────────────┘  └─────────────┘                                  │  │
+│  └──────────────────────────────────────────────────────────────────────┘  │
 │                                 │                                          │
-│         ┌───────────────────────┼───────────────────────┐                  │
-│         │                       │                       │                  │
-│         ▼                       ▼                       ▼                  │
-│  ┌────────────┐         ┌────────────┐         ┌────────────┐          │
-│  │   Auth     │         │   Frontend │         │   Direct   │          │
-│  │   Service  │         │   (React)  │         │   Access   │          │
-│  │  (JWT/RBAC)│         │   Nginx    │         │  (port 80) │          │
-│  └────────────┘         └────────────┘         └────────────┘          │
-│                                 │                                          │
-├─────────────────────────────────┼──────────────────────────────────────────┤
-│                                 │                                          │
-│  ┌─────────────┐  ┌─────────────┴─────────────┐  ┌─────────────┐        │
-│  │  Auth Svc   │  │    Core Services          │  │  Intel Svc  │        │
-│  │  (JWT/RBAC) │  │                           │  │             │        │
-│  └─────────────┘  │  • siem-app               │  │  • threat-  │        │
-│                   │  • incident-response       │  │    intel    │        │
-│                   │  • network-monitor        │  │  • correla- │        │
-│                   │  • vuln-scanner           │  │    tion-svc │        │
-│                   │  • security-orchestrator  │  │  • enrich-   │        │
-│                   │  • container-monitor      │  │    ment-svc │        │
-│                   │                           │  │             │        │
-│                   └───────────────────────────┘  └─────────────┘        │
-│                                                                          │
-├──────────────────────────────────────────────────────────────────────────┤
-│                            Data Layer                                     │
-│                                                                          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌────────────┐ │
-│  │  PostgreSQL  │  │  TimescaleDB │  │    Redis     │  │   GeoIP    │ │
-│  │  (Main DB)   │  │  (SIEM Logs) │  │  (Cache/Pub  │  │  Database  │ │
-│  │              │  │              │  │    /Sub)     │  │            │ │
-│  └──────────────┘  └──────────────┘  └──────────────┘  └────────────┘ │
-│                                                                          │
-├──────────────────────────────────────────────────────────────────────────┤
-│                          Monitoring Stack                                 │
-│                                                                          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                 │
-│  │  Prometheus  │  │    Grafana   │  │  Alertmanager│                 │
-│  │  (Metrics)   │  │  (Dashboards)│  │  (Alerts)    │                 │
-│  └──────────────┘  └──────────────┘  └──────────────┘                 │
-│                                                                          │
-├──────────────────────────────────────────────────────────────────────────┤
-│                          Automation Stack                                 │
-│                                                                          │
-│  ┌──────────────┐  ┌──────────────┐                                    │
-│  │     n8n      │  │   Simulated   │                                    │
-│  │  (Workflow)  │  │    Data      │                                    │
-│  │              │  │  Generator   │                                    │
-│  └──────────────┘  └──────────────┘                                    │
-│                                                                          │
-└──────────────────────────────────────────────────────────────────────────┘
+│  ┌──────────────────────────────┴───────────────────────────────────────┐  │
+│  │                     External Integrations                             │  │
+│  │                                                                      │  │
+│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                 │  │
+│  │  │  Augur SOAR │  │  n8n        │  │  Docker     │                 │  │
+│  │  │  (inbound   │  │  (workflow  │  │  API        │                 │  │
+│  │  │   webhooks) │  │   engine)   │  │  (containers│                 │  │
+│  │  └─────────────┘  └─────────────┘  └─────────────┘                 │  │
+│  └──────────────────────────────────────────────────────────────────────┘  │
+│                                                                             │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                            Data Layer                                        │
+│                                                                             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                    │
+│  │  PostgreSQL  │  │  TimescaleDB │  │    Redis     │                    │
+│  │  (Main DB)   │  │  (SIEM Logs) │  │  (Cache/PubSub)│                  │
+│  │  threatpulse │  │  siem_logs   │  │              │                    │
+│  └──────────────┘  └──────────────┘  └──────────────┘                    │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
 ## Service Inventory
 
-### Core Backend Services
+### Core Services
 
 | Service | Port | Purpose | Database |
 |---------|------|---------|----------|
 | `auth-service` | 8000 | JWT authentication, RBAC, user management | PostgreSQL |
-| `siem-app` | 8000 | Log ingestion, detection rules, event storage | TimescaleDB |
-| `incident-response` | 8000 | Incident lifecycle, evidence, playbooks | PostgreSQL |
-| `network-monitor` | 8000 | Traffic analysis, port/vuln scanning, anomaly | PostgreSQL |
-| `vuln-scanner` | 8000 | CVE tracking, CVSS scoring, nmap scanning | PostgreSQL |
-| `security-orchestrator` | 8000 | ML anomaly detection, AI agent | PostgreSQL |
-| `container-monitor` | 8008 | Docker monitoring, stats, actions | - |
-
-### Intelligence Services
-
-| Service | Port | Purpose | Database |
-|---------|------|---------|----------|
-| `threat-intel` | 8000 | IOC lookup, multi-source feed aggregation | PostgreSQL |
-| `correlation-service` | 8000 | Alert correlation, threshold/sequence rules | PostgreSQL |
+| `siem-app` | 8000 | Log ingestion, detection rules, event storage, alerts | TimescaleDB |
+| `ueba-service` | 8000 | User/entity behavior analytics, anomaly detection | PostgreSQL |
+| `correlation-service` | 8000 | Alert correlation, C2 detection, rule-based matching | PostgreSQL |
+| `alerting-service` | 8000 | Multi-channel notifications, rate limiting, webhook delivery | PostgreSQL |
+| `security-orchestrator` | 8000 | Automation actions, n8n workflows, EDR stats | PostgreSQL |
+| `vuln-scanner` | 8000 | Port scanning, CVE detection, CVSS scoring | PostgreSQL |
+| `network-monitor` | 8010 | Network flow analysis, traffic anomalies | PostgreSQL |
+| `threat-intel` | 8000 | IOC management, multi-source feed aggregation | PostgreSQL |
 | `enrichment-service` | 8000 | GeoIP, DNS resolution, threat intel enrichment | PostgreSQL |
+| `forensics-service` | 8000 | Evidence collection, chain of custody | PostgreSQL |
+| `frontend` | 80 | React SPA, nginx reverse proxy | - |
 
-### Planned Services (Phase 2)
+### External Services (clu5t3r deployment)
 
 | Service | Purpose |
 |---------|---------|
-| `alerting-service` | Multi-channel notifications |
-| `hunting-service` | Sigma/YARA rules, MITRE ATT&CK |
-| `forensics-service` | Evidence collection, chain of custody |
-| `playbook-builder` | Visual SOAR workflow builder |
-| `news-intel-service` | Threat news aggregation |
+| `Augur SOAR` | Security orchestration, inbound webhook event processing |
+| `n8n` | Workflow automation engine (internal, not public-facing) |
+| `PostgreSQL` | Main database (`threatpulse`) |
+| `TimescaleDB` | SIEM log storage (`siem_logs`) |
+| `Redis` | Cache, Pub/Sub event distribution |
 
 ---
 
-## API Gateway Routing
+## API Routing (nginx)
 
-Traefik uses PathPrefix-based routing for cross-machine compatibility.
+The frontend nginx reverse-proxies all `/api/*` paths to backend services:
 
-| Service | External Path | Internal Path | Notes |
-|---------|--------------|---------------|-------|
-| Frontend | `/` | `/` | Catch-all route |
-| Auth | `/api/auth/*` | `/api/auth/*` | No strip prefix |
-| SIEM | `/api/siem/*` | `/*` | Strip `/api/siem` |
-| Incident | `/api/incident/*` | `/*` | Strip `/api/incident` |
-| Network | `/api/network/*` | `/*` | Strip `/api/network` |
-| Vulnerability | `/api/vuln/*` | `/*` | Strip `/api/vuln` |
-| Orchestrator | `/api/orchestrator/*` | `/*` | Strip `/api/orchestrator` |
-| Threat Intel | `/api/threatintel/*` | `/*` | Strip `/api/threatintel` |
-| Correlation | `/api/correlation/*` | `/*` | Strip `/api/correlation` |
-| Enrichment | `/api/enrichment/*` | `/*` | Strip `/api/enrichment` |
-| Grafana | `/api/grafana/*` | `/*` | Strip `/api/grafana` |
-| Prometheus | `/api/prometheus/*` | `/*` | Strip `/api/prometheus` |
-| n8n | `/api/n8n/*` | `/*` | Strip `/api/n8n` |
-| Container | `/api/container/*` | `/*` | Strip `/api/container` |
+| External Path | Backend Service | Internal Path |
+|---------------|----------------|---------------|
+| `/api/auth/*` | auth-service | `/api/auth/*` |
+| `/api/siem/*` | siem-app | `/api/v1/*` |
+| `/api/ueba/*` | ueba-service | `/api/v1/*` |
+| `/api/v1/alerts` | correlation-service | `/api/v1/alerts` |
+| `/api/v1/statistics` | correlation-service | `/api/v1/statistics` |
+| `/api/v1/events` | correlation-service | `/api/v1/events` |
+| `/api/correlation/*` | correlation-service | `/api/v1/*` |
+| `/api/enrichment/*` | correlation-service | `/api/v1/*` |
+| `/api/alerting/*` | alerting-service | `/api/v1/*` |
+| `/api/v1/channels` | alerting-service | `/api/v1/channels` |
+| `/api/v1/notifications` | alerting-service | `/api/v1/notifications` |
+| `/api/automation/*` | security-orchestrator | `/api/v1/automation/*` |
+| `/api/orchestrator/*` | security-orchestrator | `/api/v1/orchestrator/*` |
+| `/api/vuln/*` | vuln-scanner | `/api/v1/*` |
+| `/api/network/*` | network-monitor | `/*` (port 8010) |
+| `/api/threatintel/*` | threat-intel | `/api/threatintel/*` |
+| `/api/forensics/*` | forensics-service | `/api/v1/*` |
+| `/api/graph/*` | graph-service | `/graph/*` |
+| `/api/newsintel/*` | news-intel-service | `/api/v1/*` |
+| `/api/twn/*` | threatwirenews | `/*` |
+| `/api/rag/*` | rag-service | `/api/rag/*` |
 
 ---
 
 ## Data Flow
 
-### Event Ingestion Flow
+### Event Processing Pipeline
 
 ```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│  Simulator  │────▶│   Traefik   │────▶│  SIEM App   │────▶│ TimescaleDB │
-│ (Data Gen)  │     │  (Gateway)  │     │  (Ingest)   │     │  (Storage)  │
-└─────────────┘     └─────────────┘     └──────┬──────┘     └─────────────┘
-                                               │
-                                               ▼
-                                      ┌─────────────────┐
-                                      │  Redis Pub/Sub  │
-                                      │  (siem:events)  │
-                                      └────────┬────────┘
-                                               │
-                    ┌──────────────────────────┼──────────────────────────┐
-                    │                          │                          │
-                    ▼                          ▼                          ▼
-          ┌─────────────────┐      ┌─────────────────┐      ┌─────────────────┐
-          │   Correlation   │      │   Enrichment    │      │   Alerting      │
-          │    Service      │      │    Service      │      │    Service      │
-          └─────────────────┘      └─────────────────┘      └─────────────────┘
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│  Simulator  │────▶│  SIEM App   │────▶│  TimescaleDB│
+│  / Agents   │     │  (Ingest)   │     │  (Storage)  │
+└─────────────┘     └──────┬──────┘     └─────────────┘
+                           │
+                           │ Redis Pub/Sub (siem:events)
+                           ▼
+              ┌────────────────────────┐
+              │   Correlation Engine   │
+              │   (rule matching,      │
+              │    C2 detection)       │
+              └───────────┬────────────┘
+                          │
+              ┌───────────┴────────────┐
+              │                        │
+              ▼                        ▼
+    ┌─────────────────┐      ┌─────────────────┐
+    │  UEBA Service   │      │  Alerting Svc   │
+    │  (behavior      │      │  (multi-channel │
+    │   analysis,     │      │   routing,      │
+    │   anomaly)      │      │   webhooks)     │
+    └─────────────────┘      └────────┬────────┘
+                                      │
+                                      │ Webhook POST
+                                      ▼
+                             ┌─────────────────┐
+                             │   Augur SOAR    │
+                             │  (inbound       │
+                             │   webhooks,     │
+                             │   workflows)    │
+                             └─────────────────┘
 ```
 
-### Incident Response Flow
+### Automation Flow
 
 ```
-┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
-│   Analyst   │────▶│   Incident  │────▶│   Enrich    │────▶│   Alerting  │
-│  (Create)   │     │   Service   │     │   Service   │     │   Service   │
-└─────────────┘     └──────┬──────┘     └─────────────┘     └──────┬──────┘
-                           │                                          │
-                           ▼                                          ▼
-                    ┌─────────────┐                            ┌─────────────┐
-                    │ PostgreSQL  │                            │  Slack/    │
-                    │   (Store)   │                            │  PagerDuty │
-                    └─────────────┘                            └─────────────┘
-```
-
----
-
-## Network Architecture
-
-### Docker Network
-
-```
-threat-pulse-net (bridge)
-├── traefik (gateway)
-├── postgres (port 5432)
-├── timescaledb (port 5433)
-├── redis (port 6379)
-├── auth-service (port 8000)
-├── siem-app (port 8000)
-├── incident-response (port 8000)
-├── network-monitor (host mode)
-├── vuln-scanner (port 8000)
-├── security-orchestrator (port 8000)
-├── threat-intel (port 8000)
-├── correlation-service (port 8000)
-├── enrichment-service (port 8000)
-├── alerting-service (port 8000)
-├── container-monitor (port 8008)
-├── n8n (port 5678)
-└── frontend (port 80)
-```
-
-### Port Mapping
-
-| Service | Container Port | Host Port | Purpose |
-|---------|---------------|-----------|---------|
-| Traefik | 80, 443 | 80, 443 | Main gateway |
-| Traefik Dashboard | 8080 | 8080 | Gateway admin |
-| PostgreSQL | 5432 | 5432 | Main database |
-| TimescaleDB | 5432 | 5433 | SIEM database |
-| Redis | 6379 | 6379 | Cache/PubSub |
-| Grafana | 3000 | 3000 | Dashboards |
-| Prometheus | 9090 | 9090 | Metrics |
-| Alertmanager | 9093 | 9093 | Alert routing |
-| n8n | 5678 | 5678 | Workflow automation |
-| Container Monitor | 8008 | 8008 | Docker API proxy |
-
----
-
-## Frontend Architecture
-
-```
-frontend/
-├── src/
-│   ├── main.tsx              # App bootstrap
-│   ├── App.tsx               # Router configuration
-│   ├── components/           # Reusable UI components
-│   │   ├── Layout.tsx        # Main layout (sidebar, header)
-│   │   ├── AuthGuard.tsx     # Route protection
-│   │   ├── LoginModal.tsx     # Login dialog
-│   │   └── ...
-│   ├── pages/                # Page components
-│   │   ├── Landing.tsx       # Public landing page
-│   │   ├── Dashboard.tsx     # Main dashboard
-│   │   ├── SIEM.tsx         # Log viewer, alerts, correlation
-│   │   ├── Incidents.tsx     # Incident management
-│   │   ├── NetworkMonitor.tsx # Network flows, scanning
-│   │   ├── Vulnerabilities.tsx # CVE dashboard
-│   │   ├── ThreatIntel.tsx   # IOC lookup, feed status
-│   │   ├── Alerts.tsx        # Multi-channel notifications
-│   │   └── UserManagement.tsx # Admin user CRUD
-│   ├── stores/              # Zustand state management
-│   │   └── auth.ts           # Auth state, token persistence
-│   ├── lib/                  # Utilities
-│   │   └── api.ts            # Axios client, interceptors
-│   └── types/                # TypeScript definitions
-│       └── api.ts            # API types
-├── Dockerfile
-├── package.json
-└── vite.config.ts
+Alert (high/critical)
+    │
+    ▼
+Alerting Service
+    │
+    ├─▶ Augur SOAR (webhook)
+    │       │
+    │       ▼
+    │   n8n Workflow (augur-block-ip)
+    │       │
+    │       ▼
+    │   Orchestrator (block_ip action)
+    │       │
+    │       ▼
+    └──▶ iptables / Docker API
 ```
 
 ---
 
 ## Database Schema
 
-### PostgreSQL (Main DB)
-
-Tables across services share the same `threatpulse` database:
+### PostgreSQL (`threatpulse`)
 
 ```
 threatpulse
@@ -275,13 +212,15 @@ threatpulse
 ├── threat_intel_entries (threat-intel)
 ├── alerting_channel_configs (alerting-service)
 ├── alerting_notification_logs (alerting-service)
-├── alerting_subscriptions (alerting-service)
-└── alerting_alerts (alerting-service)
+├── alerting_alerts (alerting-service)
+├── ueba_users (ueba-service)
+├── ueba_profiles (ueba-service)
+├── ueba_alerts (ueba-service)
+├── auth_events (ueba-service)
+└── network_events (ueba-service)
 ```
 
-### TimescaleDB (SIEM)
-
-Time-series optimized for log storage:
+### TimescaleDB (`siem_logs`)
 
 ```
 siem_logs
@@ -293,9 +232,8 @@ siem_logs
 
 ### Redis
 
-Used for:
 - **Session cache**: Auth tokens
-- **Pub/Sub**: Event distribution (`siem:events`, `correlation:alerts`, `alert:new`, `threatintel:hits`)
+- **Pub/Sub channels**: `siem:events`, `correlation:alerts`, `alert:new`, `threatintel:hits`
 - **Rate limiting**: API throttling
 - **Result cache**: Expensive queries (GeoIP, DNS)
 
@@ -307,7 +245,7 @@ Used for:
 
 ```
 ┌────────┐     POST /api/auth/login      ┌────────────┐
-│ Client │ ────────────────────────────▶│ Auth Svc   │
+│ Client │ ────────────────────────────▶ │ Auth Svc   │
 │        │                               │            │
 │        │◀──────────────────────────────│ JWT Token  │
 └────────┘     { token: "eyJ..." }       └────────────┘
@@ -315,7 +253,7 @@ Used for:
      │ Authorization: Bearer eyJ...
      ▼
 ┌────────┐     Validate Token             ┌────────────┐
-│ Other  │ ────────────────────────────▶│ Auth Svc   │
+│ Other  │ ────────────────────────────▶ │ Auth Svc   │
 │ Services│                               │            │
 │        │◀──────────────────────────────│ User Data  │
 └────────┘     { user_id, role }         └────────────┘
@@ -331,93 +269,64 @@ Used for:
 
 ---
 
-## Monitoring Architecture
+## Network Architecture (clu5t3r)
+
+### Docker Network
 
 ```
-┌──────────────┐
-│ Prometheus   │◀── scrape ──┬─────────────────────────────┐
-│  (port 9090) │             │                             │
-└──────┬───────┘             │                             │
-       │                     │                             │
-       │ metrics             │                             │
-       ▼                     ▼                             ▼
-┌──────────────┐      ┌──────────────┐              ┌──────────────┐
-│   Grafana    │      │  Node Exp.   │              │  Services    │
-│  (port 3000) │      │  (host /proc)│              │ /metrics     │
-└──────────────┘      └──────────────┘              └──────────────┘
-
-       │
-       │ alerts
-       ▼
-┌──────────────┐
-│ Alertmanager │───▶ PagerDuty, Slack, Email
-└──────────────┘
+threat-pulse-net (bridge)
+├── threat-pulse-frontend-1 (nginx, port 80)
+├── threat-pulse-siem-app-1 (port 8000)
+├── threat-pulse-ueba-service-1 (port 8000)
+├── threat-pulse-correlation-service-1 (port 8000)
+├── threat-pulse-alerting-service-1 (port 8000)
+├── threat-pulse-security-orchestrator-1 (port 8000)
+├── threat-pulse-vuln-scanner-1 (port 8000)
+├── threat-pulse-network-monitor-1 (port 8010)
+├── threat-pulse-auth-service-1 (port 8000)
+├── threat-pulse-threat-intel-1 (port 8000)
+├── threat-pulse-enrichment-service-1 (port 8000)
+├── threat-pulse-forensics-service-1 (port 8000)
+├── threat-pulse-graph-service-1 (port 8000)
+├── threat-pulse-news-intel-service-1 (port 8000)
+├── threat-pulse-rag-service-1 (port 8000)
+├── threat-pulse-postgres-1 (port 5432)
+├── threat-pulse-redis-1 (port 6379)
+├── augur-api-1 (port 8000)
+├── augur-db-1 (port 5432)
+└── n8n-1 (port 5678, internal only)
 ```
 
----
+### Image Registry
 
-## Directory Structure
+All custom images are stored in a local registry at `localhost:5122`:
 
 ```
-threat-pulse/
-├── backend/
-│   ├── auth-service/           # JWT/RBAC authentication
-│   ├── siem-app/               # Log management
-│   ├── incident-response/      # Incident lifecycle
-│   ├── network-monitor/        # Traffic analysis, scanning
-│   ├── vuln-scanner/           # CVE scanning
-│   ├── security-orchestrator/  # ML/AI analysis
-│   ├── container-monitor/      # Docker integration
-│   ├── correlation-service/     # Alert correlation
-│   ├── enrichment-service/     # GeoIP, DNS, threat intel
-│   ├── threat-intel/            # IOC management, feeds
-│   └── gateway/                # (reserved)
-├── frontend/                   # React/TypeScript SPA
-├── docs/                       # Documentation
-├── automation/
-│   ├── playbooks/              # Playbook templates
-│   └── n8n/                    # n8n workflows
-├── monitoring/
-│   ├── prometheus/             # Prometheus config
-│   ├── grafana/                # Dashboards, provisioning
-│   └── alertmanager/           # Alert routing
-├── config/
-│   └── traefik-dynamic.yml     # Traefik file provider
-├── tools/                      # Standalone utilities
-├── simulator/                  # Data/attack simulator
-├── docker-compose.yml
-└── pyproject.toml
+localhost:5122/threatpulse-<service>:latest
 ```
 
 ---
 
-## Environment Variables
+## Deployment
 
-See `.env.example` for all configuration options.
+### Build & Deploy Pattern
 
-### Required
+```bash
+# 1. Build image
+docker build -q --no-cache -t localhost:5122/threatpulse-<service>:latest ./backend/<service>
 
-| Variable | Description |
-|----------|-------------|
-| `DB_PASSWORD` | PostgreSQL password |
-| `SIEM_DB_PASSWORD` | TimescaleDB password |
-| `JWT_SECRET` | JWT signing secret |
+# 2. Push to registry
+docker push localhost:5122/threatpulse-<service>:latest
 
-### Optional
+# 3. Deploy (force recreate, no dependencies)
+docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml \
+  up -d --force-recreate --no-deps <service>
+```
 
-| Variable | Description |
-|----------|-------------|
-| `GRAFANA_PASSWORD` | Grafana admin password |
-| `N8N_ENCRYPTION_KEY` | n8n workflow encryption |
-| `OLLAMA_HOST` | Local LLM endpoint |
-| `VIRUSTOTAL_API_KEY` | VirusTotal API |
-| `ABUSEIPDB_API_KEY` | AbuseIPDB API |
-| `OTX_API_KEY` | AlienVault OTX API |
-| `SHODAN_API_KEY` | Shodan API |
-| `HYBRID_ANALYSIS_API_KEY` | Hybrid Analysis API |
-| `CF_API_EMAIL` | Cloudflare email (SSL) |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare token (SSL) |
+### Container Naming
+
+Containers follow the pattern: `threat-pulse-<service>-1`
 
 ---
 
-*Last Updated: April 16, 2026*
+*Last Updated: September 2, 2026*
