@@ -1,5 +1,5 @@
 from collections import defaultdict
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List
@@ -210,9 +210,9 @@ async def get_stats():
 
 @app.get("/metrics")
 async def metrics():
-    from prometheus_client import generate_latest
+    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-    return generate_latest()
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 class WebhookInput(BaseModel):
