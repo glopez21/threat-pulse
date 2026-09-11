@@ -31,7 +31,7 @@ VOLUME ["/var/log", "/var/lib/threatpulse-agent", "/var/run/docker.sock"]
 # forwarding is active, exceeding the healthcheck timeout and falsely reporting
 # unhealthy. A kill -0 on PID 1 plus queue-file existence never contends on the DB.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD-SHELL kill -0 1 2>/dev/null && test -f /var/lib/threatpulse-agent/queue.db
+    CMD kill -0 1 2>/dev/null && test -f /var/lib/threatpulse-agent/queue.db
 
 ENTRYPOINT ["threatpulse-agent"]
 CMD ["run"]
