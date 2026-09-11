@@ -167,6 +167,7 @@ jobs:
           for svc in "${services[@]}"; do
             container="threat-pulse-${svc}-1"
             [ "$svc" = "frontend" ] && container="threat-pulse-frontend-1"
+            [ "$svc" = "threatpulse-agent" ] && container="threatpulse-agent"
             ok=false
             for i in $(seq 1 18); do
               st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{if .State.Running}}healthy{{else}}missing{{end}}{{end}}' "$container" 2>/dev/null || echo missing)
