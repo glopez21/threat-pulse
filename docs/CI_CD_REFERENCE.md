@@ -1,137 +1,90 @@
 # ThreatPulse CI/CD Reference
 
-## Pipeline Architecture
+## Pipeline Architecture (Forgejo Actions)
+
+Everything runs on the homelab. Forgejo (`git.4rch3.io`, container `devops-forgejo` on
+clu5t3r) hosts the repo and Actions. A single self-hosted `forgejo-runner` on clu5t3r
+(host execution, root, capacity 1 — jobs run serially) builds, pushes, and deploys.
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        DUAL-PLATFORM CI/CD                              │
-│                                                                         │
-│  ┌─────────────────────────────┐    ┌─────────────────────────────┐    │
-│  │   GitHub (Production)       │    │   GitLab (Development)      │    │
-│  │                             │    │                             │    │
-│  │   .github/workflows/        │    │   .gitlab-ci.yml            │    │
-│  │   ├── ci.yml  (full CI)    │    │   ├── lint + type-check     │    │
-│  │   ├── cd.yml  (deploy)     │    │   ├── unit + int. tests     │    │
-│  │   └── dev.yml (PR quick)  │    │   ├── build (Kaniko)        │    │
-│  │                             │    │   ├── deploy staging         │    │
-│  │   Triggers:                 │    │   ├── smoke test            │    │
-│  │   - Push to main → CD      │    │   └── deploy prod (manual)  │    │
-│  │   - PR → dev.yml (quick)  │    │                             │    │
-│  │   - Any push → ci.yml     │    │   Triggers:                  │    │
-│  │                             │    │   - Push to main → full CD   │    │
-│  │   Registry: ghcr.io         │    │   - Push to develop → build │    │
-│  │                             │    │   - MR → lint + test only    │    │
-│  │                             │    │   - Schedule → security scan │    │
-│  │                             │    │                             │    │
-│  │                             │    │   Registry: GitLab local     │    │
-│  └──────────────┬──────────────┘    └──────────────┬──────────────┘    │
-│                 │                                   │                    │
-│                 ▼                                   ▼                    │
-│        ┌────────────────┐                ┌────────────────┐           │
-│        │  GitHub Actions │                │  GitLab Runner   │           │
-│        │  Runners        │                │  (self-hosted)   │           │
-│        └────────────────┘                └────────────────┘           │
-│                                                                         │
-│        ┌─────────────────────────────────────────────────┐              │
-│        │              Docker Registry                     │              │
-│        │  ghcr.io/glopez21/threat-pulse/*   (GitHub)    │              │
-│        │  gitlab.local:5050/threatpulse/*    (GitLab)     │              │
-│        └─────────────────────────────────────────────────┘              │
-└─────────────────────────────────────────────────────────────────────────┘
+push to main (git.4rch3.io)
+        │
+        ▼
+Forgejo Actions: CI/CD (.forgejo/workflows/ci.yml)
+        │
+        ├─ build-images (matrix x15) ── docker build ── tag localhost:5122/threatpulse-<svc>:<sha12>
+        │        (PR builds never touch :latest)
+        │
+        ├─ Push image (main only) ── tag :latest from SHA build ── push both to devops-registry (:5122)
+        │
+        └─ deploy (main only, needs all builds)
+                 ├─ sync canonical deploy dir /home/x5pyd3rx/threat-pulse to pushed SHA (as x5pyd3rx)
+                 ├─ docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml \
+                 │      up -d --force-recreate --no-deps   (15 app services only; data layer never recreated)
+                 ├─ health gate: healthchecked services must be healthy in 90s;
+                 │      services without healthchecks pass if Running
+                 ├─ success ── write /root/.tp-cd/current-release (rollback anchor)
+                 └─ failure ── retag PREV release as :latest and force-recreate (rollback)
 ```
 
-## Quick Reference
+## App services in build/deploy matrix (15)
 
-| | GitHub (Production) | GitLab (Development) |
+| Service | Context | Notes |
 |---|---|---|
-| **Config file** | `.github/workflows/ci.yml`, `cd.yml`, `dev.yml` | `.gitlab-ci.yml` |
-| **Trigger: push to main** | Full CI → CD (staging → smoke test → manual prod) | Full build → deploy staging |
-| **Trigger: push to develop** | — | Lint + test + build |
-| **Trigger: PR/MR** | `dev.yml` (quick lint + smart build) | Lint + test only |
-| **Trigger: schedule** | — | Weekly security scan |
-| **Container registry** | `ghcr.io/glopez21/threat-pulse/<service>` | `gitlab.local:5050/threatpulse/<service>` |
-| **Deploy target** | Remote host via SSH | Remote host via SSH |
-| **Rollback** | Manual `workflow_dispatch` trigger | Manual job in pipeline |
-| **Build strategy** | Docker Buildx + GHA cache | Kaniko + GitLab cache |
-| **Parallel jobs** | GitHub matrix strategy | GitLab `parallel:` keyword |
+| alerting-service | backend/alerting-service | /metrics not exposed |
+| auth-service | backend/auth-service | /metrics exposed |
+| correlation-service | backend/correlation-service | |
+| forensics-service | backend/forensics-service | |
+| graph-service | backend/graph-service | |
+| network-monitor | backend/network-monitor | /metrics on :8010 |
+| news-intel-service | backend/news-intel-service | |
+| playbook-builder | backend/playbook-builder | |
+| rag-service | backend/rag-service | |
+| security-orchestrator | backend/security-orchestrator | |
+| siem-app | backend/siem-app | syslog 5514/udp published |
+| ueba-service | backend/ueba-service | |
+| vuln-scanner | backend/vuln-scanner | |
+| frontend | frontend | nginx; healthcheck on http://localhost/ |
+| threat-intel | threat-intel | /metrics exposed |
 
-## Services in Build Matrix (22 total)
+Infra (never recreated by deploys): postgres, timescaledb, neo4j, redis, prometheus,
+grafana, alertmanager, node_exporter, n8n, thehive, cortex, 2x elasticsearch.
 
-| Service | Path | Port |
-|---------|------|------|
-| auth-service | backend/auth-service | 8000 |
-| incident-response | backend/incident-response | 8000 |
-| siem-app | backend/siem-app | 8000 |
-| vuln-scanner | backend/vuln-scanner | 8000 |
-| security-orchestrator | backend/security-orchestrator | 8000 |
-| correlation-service | backend/correlation-service | 8000 |
-| enrichment-service | backend/enrichment-service | 8000 |
-| alerting-service | backend/alerting-service | 8000 |
-| container-monitor | backend/container-monitor | 8008 |
-| hunting-service | backend/hunting-service | 8000 |
-| forensics-service | backend/forensics-service | 8000 |
-| playbook-builder | backend/playbook-builder | 8000 |
-| news-intel-service | backend/news-intel-service | 8000 |
-| network-monitor | backend/network-monitor | 8000 |
-| graph-service | backend/graph-service | 8000 |
-| threat-intel | threat-intel | 8000 |
-| **rag-service** | **backend/rag-service** | **8000** |
-| **soc-agent** | **backend/soc-agent** | **8000** |
-| **ueba-service** | **backend/ueba-service** | **8000** |
-| frontend | frontend | 80 |
-| simulator | simulator | 8000 |
+## Operational Notes
 
-## Required Secrets
-
-### GitHub (Settings → Secrets → Actions)
-- `GITHUB_TOKEN` (automatic)
-- `STAGING_HOST` / `STAGING_USER` / `STAGING_SSH_KEY`
-- `PRODUCTION_HOST` / `PRODUCTION_USER` / `PRODUCTION_SSH_KEY`
-- `DEPLOY_ENV_FILE` (contents of .env for deployment)
-
-### GitLab (Settings → CI/CD → Variables)
-- `STAGING_HOST` / `STAGING_USER` / `STAGING_SSH_KEY`
-- `PRODUCTION_HOST` / `PRODUCTION_USER` / `PRODUCTION_SSH_KEY`
-- `CI_REGISTRY_USER` / `CI_REGISTRY_PASSWORD` (automatic for GitLab registry)
+- **Canonical deploy dir**: `/home/x5pyd3rx/threat-pulse` — the deploy job syncs it to
+  the pushed SHA and runs compose from there (correct project name, `.env`, bind mounts).
+  Never run deploys from anywhere else (a stray workspace dir once spawned a rogue
+  `hostexecutor-*` stack).
+- **Rollback marker**: `/root/.tp-cd/current-release` (runner runs as root).
+- **Registry**: `devops-registry` container on clu5t3r, port 5122, currently
+  unauthenticated. `REGISTRY_USER`/`REGISTRY_PASSWORD` repo secrets are empty — the
+  push step skips `docker login` when they are unset. Set them before ever enabling
+  auth on the registry.
+- **Rate limiting**: git.4rch3.io sits behind Traefik `rate-limit@file`. The workflow
+  retries checkout fetches (429s were killing random matrix jobs).
+- **Runner prerequisites**: docker CLI + compose plugin must be visible to root
+  (system-wide plugin in `/usr/libexec/docker/cli-plugins/`) — a missing plugin caused
+  every deploy failure from Aug 27 to Sep 11, 2026.
+- **Image retention**: `scripts/image-retention.sh` (systemd timer
+  `threatpulse-image-retention.timer`, weekly Sun 04:30, `KEEP_DAYS=21`) removes old
+  SHA-tagged threatpulse images while protecting `:latest`, the current release, and
+  anything referenced by a container.
+- **Monitoring**: prometheus scrapes auth-service, network-monitor, threat-intel,
+  node_exporter, traefik, and itself. The other app services expose no `/metrics`
+  endpoint yet (prometheus_client instrumentation is a candidate follow-up).
 
 ## Local Development Workflow
 
 ```bash
-# Quick lint (no Docker needed)
-make lint
-
-# Run unit tests
-make test
-
-# Build and start all services
+make lint          # quick lint (no Docker needed)
+make test          # unit tests
 docker compose up -d
-
-# Build only changed services (development)
-make build-py      # Python services
-make build-frontend  # Frontend only
-
-# Watch logs
 make logs
-
-# Stop everything
 make down
 ```
 
-## Recommended Branch Strategy
+## Branch Strategy
 
-```
-main ───────────────────────────────────── (production)
-  │
-  ├── develop ──────────────────────────── (staging)
-  │     │
-  │     ├── feature/rag-service ────────── (PR → develop)
-  │     ├── feature/soc-agent ──────────── (PR → develop)
-  │     └── feature/ueba-service ───────── (PR → develop)
-  │
-  └── hotfix/critical-fix ─────────────── (PR → main + develop)
-```
-
-- **main** → GitHub Actions CD deploys to production (with manual approval)
-- **develop** → GitLab CI builds and deploys to staging
-- **feature branches** → GitHub `dev.yml` quick lint + GitLab lint-only
-- **hotfix/** → fast-track to both main and develop
+`main` is the only branch on forgejo and deploys automatically on push.
+Older references to a GitHub/GitLab dual pipeline are obsolete.
