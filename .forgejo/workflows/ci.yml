@@ -191,7 +191,12 @@ jobs:
             for svc in "${services[@]}"; do
               docker tag "localhost:5122/threatpulse-${svc}:${PREV}" "localhost:5122/threatpulse-${svc}:latest" 2>/dev/null || true
             done
-            docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate
+            docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate --no-deps \
+              alerting-service auth-service correlation-service \
+              forensics-service graph-service network-monitor \
+              news-intel-service playbook-builder rag-service \
+              security-orchestrator siem-app ueba-service \
+              vuln-scanner frontend threat-intel
             echo "Rollback attempted — check manually" >&2
           fi
           exit 1
