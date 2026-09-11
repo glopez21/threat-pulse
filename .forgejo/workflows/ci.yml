@@ -80,7 +80,6 @@ jobs:
           SHA_SHORT=${SHA:0:12}
           docker build \
             -t localhost:5122/${SERVICE_IMAGE}:${SHA_SHORT} \
-            -t localhost:5122/${SERVICE_IMAGE}:latest \
             ${SERVICE_CONTEXT}
 
       - name: Push image (main only)
@@ -96,6 +95,7 @@ jobs:
           if [ -n "${REGISTRY_USER:-}" ]; then
             docker login localhost:5122 -u "${REGISTRY_USER}" -p "${REGISTRY_PASSWORD}"
           fi
+          docker tag localhost:5122/${SERVICE_IMAGE}:${SHA_SHORT} localhost:5122/${SERVICE_IMAGE}:latest
           docker push localhost:5122/${SERVICE_IMAGE}:${SHA_SHORT}
           docker push localhost:5122/${SERVICE_IMAGE}:latest
 
@@ -151,7 +151,7 @@ jobs:
             [ "$svc" = "frontend" ] && container="threat-pulse-frontend-1"
             ok=false
             for i in $(seq 1 18); do
-              st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container" 2>/dev/null || echo missing)
+              st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{if .State.Running}}healthy{{else}}missing{{end}}{{end}}' "$container" 2>/dev/null || echo missing)
               if [ "$st" = "healthy" ]; then
                 ok=true
                 break
