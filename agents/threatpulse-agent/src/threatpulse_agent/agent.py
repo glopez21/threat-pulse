@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import re
 import signal
 import sys
 import time
@@ -33,7 +34,12 @@ class ThreatPulseAgent:
     def __init__(self, config: AgentConfig):
         self.config = config
         self._running = False
-        self._stats = {"collected": 0, "sent": 0, "failed": 0, "queued": 0}
+        self._stats = {"collected": 0, "dropped": 0, "sent": 0, "failed": 0}
+        self._exclude_res = [
+            re.compile(p.strip(), re.IGNORECASE)
+            for p in config.exclude_patterns_csv.split(",")
+            if p.strip()
+        ]
 
         self.client = ThreatPulseAPIClient(
             api_url=config.api_url,
@@ -81,43 +87,69 @@ class ThreatPulseAgent:
                 except Exception as e:
                     logger.warning("Failed to init DockerStatsCollector: %s", e)
 
+    def _excluded(self, entry: dict[str, Any]) -> bool:
+        message = entry.get("message", "")
+        return any(rx.search(message) for rx in self._exclude_res)
+
     async def collect_once(self) -> int:
         total = 0
         for collector in self.collectors:
             try:
                 entries = collector.collect()
                 if entries:
-                    self.queue.put_batch(entries)
-                    total += len(entries)
+                    if self._exclude_res:
+                        kept = [e for e in entries if not self._excluded(e)]
+                        self._stats["dropped"] += len(entries) - len(kept)
+                        entries = kept
+                    if entries:
+                        self.queue.put_batch(entries)
+                        total += len(entries)
             except Exception as e:
                 logger.error("Collector %s failed: %s", type(collector).__name__, e)
         self._stats["collected"] += total
         return total
 
     async def ship_once(self) -> int:
-        batch = self.queue.claim(batch_size=self.config.batch_size)
-        if not batch:
-            return 0
+        """Drain up to max_batches_per_cycle batches. Returns total shipped."""
+        total_shipped = 0
+        for _ in range(self.config.max_batches_per_cycle):
+            batch = self.queue.claim(batch_size=self.config.batch_size)
+            if not batch:
+                break
 
-        entries = [b["payload"] for b in batch]
-        ids = [b["id"] for b in batch]
+            entries = [b["payload"] for b in batch]
+            ids = [b["id"] for b in batch]
 
-        ingested = await self.client.send_batch(entries)
-        if ingested > 0:
-            self.queue.ack_batch(ids[:ingested])
-            self._stats["sent"] += ingested
+            ingested = await self.client.send_batch(entries)
+            if ingested > 0:
+                self.queue.ack_batch(ids[:ingested])
+                self._stats["sent"] += ingested
+                total_shipped += ingested
 
-        if ingested < len(entries):
-            failed_ids = ids[ingested:]
-            failed_entries = entries[ingested:]
-            failures = [(fid, "API rejected") for fid in failed_ids]
-            self.queue.fail_batch(failures)
-            self._stats["failed"] += len(failed_ids)
+            if ingested < len(entries):
+                failed_ids = ids[ingested:]
+                failures = [(fid, "API rejected") for fid in failed_ids]
+                self.queue.fail_batch(failures)
+                self._stats["failed"] += len(failed_ids)
+                break
 
-        return ingested
+            if len(batch) < self.config.batch_size:
+                break
+
+        return total_shipped
 
     async def _run_loop(self):
         self._running = True
+        logger.info(
+            "Agent starting — api=%s collectors=%d batch=%d batches/cycle=%d queue=%s max_depth=%d excludes=%d",
+            self.config.api_url,
+            len(self.collectors),
+            self.config.batch_size,
+            self.config.max_batches_per_cycle,
+            self.config.queue_path,
+            self.config.queue_max_depth,
+            len(self._exclude_res),
+        )
         healthy = await self.client.check_health()
         if not healthy:
             logger.warning("Cannot reach ThreatPulse API at %s", self.config.api_url)
@@ -130,7 +162,25 @@ class ThreatPulseAgent:
             except Exception as e:
                 logger.error("Collection cycle failed: %s", e)
 
-            await self.ship_once()
+            try:
+                await self.ship_once()
+            except Exception as e:
+                logger.error("Shipping cycle failed: %s", e)
+
+            try:
+                self.queue.sweep(max_depth=self.config.queue_max_depth)
+            except Exception as e:
+                logger.error("Queue sweep failed: %s", e)
+
+            logger.info(
+                "cycle — collected: %d, dropped: %d, sent: %d, failed: %d, queued: %d, dead: %d",
+                self._stats["collected"],
+                self._stats["dropped"],
+                self._stats["sent"],
+                self._stats["failed"],
+                self.queue.depth(),
+                self.queue.dead_letters(),
+            )
 
             heartbeat_cycle += 1
             if heartbeat_cycle % 5 == 0:
@@ -152,8 +202,9 @@ class ThreatPulseAgent:
         self.queue.close()
         await self.client.close()
         logger.info(
-            "Final stats — collected: %d, sent: %d, failed: %d, queued: %d",
+            "Final stats — collected: %d, dropped: %d, sent: %d, failed: %d, queued: %d",
             self._stats["collected"],
+            self._stats["dropped"],
             self._stats["sent"],
             self._stats["failed"],
             self.queue.depth(),

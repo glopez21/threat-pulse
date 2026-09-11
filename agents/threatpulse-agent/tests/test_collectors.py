@@ -98,6 +98,8 @@ class TestFileCollector:
 
             collector.collect()
 
+            # real rotation: old file renamed, new file (new inode) takes its place
+            log_file.rename(Path(tmpdir) / "rotated.log.1")
             log_file.write_text("new\ncontent\n")
             entries = collector.collect()
             assert len(entries) == 2

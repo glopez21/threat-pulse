@@ -8,7 +8,11 @@ def test_default_config():
     config = AgentConfig()
     assert config.api_url == "http://localhost/api/siem"
     assert config.interval == 30
-    assert config.batch_size == 100
+    assert config.batch_size == 500
+    assert config.max_batches_per_cycle == 10
+    assert config.queue_max_depth == 500_000
+    assert config.queue_max_retries == 5
+    assert "entered promiscuous mode" in config.exclude_patterns_csv
     assert config.tls_verify is True
 
 

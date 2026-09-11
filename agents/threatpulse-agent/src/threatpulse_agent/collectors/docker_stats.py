@@ -21,10 +21,10 @@ _UNITS = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 *
 
 def _parse_bytes(s: str) -> int:
     s = s.strip()
-    for unit, multiplier in _UNITS.items():
-        if unit in s:
+    for unit in sorted(_UNITS, key=len, reverse=True):
+        if s.endswith(unit):
             try:
-                return int(float(s.replace(unit, "").strip()) * multiplier)
+                return int(float(s[: -len(unit)].strip()) * _UNITS[unit])
             except (ValueError, TypeError):
                 return 0
     try:

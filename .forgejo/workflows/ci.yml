@@ -60,6 +60,9 @@ jobs:
           - name: threat-intel
             context: ./threat-intel
             image: threatpulse-threat-intel
+          - name: threatpulse-agent
+            context: ./agents/threatpulse-agent
+            image: threatpulse-agent
     steps:
       - name: Checkout
         env:
@@ -140,12 +143,14 @@ jobs:
             forensics-service graph-service network-monitor
             news-intel-service playbook-builder rag-service
             security-orchestrator siem-app ueba-service
-            vuln-scanner frontend threat-intel
+            vuln-scanner frontend threat-intel threatpulse-agent
           )
 
           echo "Deploying ${SHA_SHORT} — pulling fresh images..."
           for svc in "${services[@]}"; do
-            image="localhost:5122/threatpulse-${svc}:${SHA_SHORT}"
+            repo="threatpulse-${svc}"
+            [ "${svc}" = "threatpulse-agent" ] && repo="threatpulse-agent"
+            image="localhost:5122/${repo}:${SHA_SHORT}"
             docker pull "${image}" 2>/dev/null || true
           done
 
@@ -155,7 +160,7 @@ jobs:
             forensics-service graph-service network-monitor \
             news-intel-service playbook-builder rag-service \
             security-orchestrator siem-app ueba-service \
-            vuln-scanner frontend threat-intel
+            vuln-scanner frontend threat-intel threatpulse-agent
 
           echo "Waiting for healthchecks (90s timeout)..."
           healthy=true
@@ -189,14 +194,16 @@ jobs:
           if [ -n "${PREV}" ] && [ "${PREV}" != "${SHA_SHORT}" ]; then
             echo "Rolling back to ${PREV}" >&2
             for svc in "${services[@]}"; do
-              docker tag "localhost:5122/threatpulse-${svc}:${PREV}" "localhost:5122/threatpulse-${svc}:latest" 2>/dev/null || true
+              repo="threatpulse-${svc}"
+              [ "${svc}" = "threatpulse-agent" ] && repo="threatpulse-agent"
+              docker tag "localhost:5122/${repo}:${PREV}" "localhost:5122/${repo}:latest" 2>/dev/null || true
             done
             docker compose -f docker-compose.yml -f docker-compose.clu5t3r.yml up -d --force-recreate --no-deps \
               alerting-service auth-service correlation-service \
               forensics-service graph-service network-monitor \
               news-intel-service playbook-builder rag-service \
               security-orchestrator siem-app ueba-service \
-              vuln-scanner frontend threat-intel
+              vuln-scanner frontend threat-intel threatpulse-agent
             echo "Rollback attempted — check manually" >&2
           fi
           exit 1

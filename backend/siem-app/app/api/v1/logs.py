@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +18,7 @@ from app.schemas.siem import (
     LogStats,
     LogBatchRequest,
 )
-from app.models.security import LogEntry
+from app.models.security import LogEntry, DetectionRule
 from app.services.security_service import LogProcessor, ThreatDetector
 from app.services.ueba_forwarder import forward_to_ueba
 
@@ -146,12 +147,97 @@ async def ingest_logs_batch(batch: LogBatchRequest, db: AsyncSession = Depends(g
     if not batch.logs:
         raise HTTPException(status_code=400, detail="No logs provided")
 
-    ingested_ids = []
-    for entry in batch.logs[:1000]:
-        log = await _process_log_entry(entry, db)
-        ingested_ids.append(log.id)
+    logs_in = batch.logs[:1000]
 
-    return {"ingested": len(ingested_ids), "log_ids": ingested_ids}
+    # Bulk insert: normalize in memory, single commit for all rows
+    log_objs = []
+    for entry in logs_in:
+        if not entry.timestamp:
+            entry.timestamp = datetime.now(timezone.utc)
+        normalized = LogProcessor.normalize_log(entry.model_dump(exclude_none=True))
+        log_objs.append(
+            LogEntry(
+                timestamp=entry.timestamp,
+                level=normalized.get("level", entry.level),
+                source_name=entry.source,
+                message=entry.message,
+                raw_data=entry.raw_data,
+                normalized_data=normalized,
+                ip_address=entry.ip_address or normalized.get("ip_address"),
+                user=entry.user,
+                category=normalized.get("category", entry.category),
+            )
+        )
+    db.add_all(log_objs)
+    await db.commit()
+
+    # Detection: load enabled rules once, match in memory
+    result = await db.execute(select(DetectionRule).where(DetectionRule.is_enabled == True))
+    rules = result.scalars().all()
+
+    new_alerts: list = []
+    for log in log_objs:
+        alerts = await _match_rules(db, rules, log)
+        for alert in alerts:
+            db.add(alert)
+            new_alerts.append(alert)
+    if new_alerts:
+        await db.commit()
+
+    for alert in new_alerts:
+        asyncio.ensure_future(_publish_alert(alert))
+
+    for log in log_objs:
+        asyncio.ensure_future(_publish_siem_event(log))
+        asyncio.ensure_future(forward_to_ueba(log))
+
+    return {"ingested": len(log_objs), "log_ids": [log.id for log in log_objs]}
+
+
+async def _match_rules(db: AsyncSession, rules, log: LogEntry) -> list:
+    """In-memory equivalent of ThreatDetector.check_log without per-entry rule queries."""
+    from app.models.security import Alert, ThreatIntelligence
+    from app.services.security_service import _publish_to_correlation
+
+    alerts = []
+    for rule in rules:
+        matched = False
+        if rule.pattern:
+            try:
+                if re.search(rule.pattern, log.message, re.IGNORECASE):
+                    matched = True
+            except re.error:
+                pass
+        if not matched and rule.conditions:
+            conditions = rule.conditions
+            if conditions.get("level") and log.level == conditions["level"]:
+                matched = True
+            if conditions.get("category") and log.category == conditions["category"]:
+                matched = True
+            if conditions.get("ip_blacklist") and log.ip_address:
+                ti = await db.execute(
+                    select(ThreatIntelligence).where(
+                        ThreatIntelligence.indicator_value == log.ip_address,
+                        ThreatIntelligence.indicator_type == "ip",
+                    )
+                )
+                if ti.scalar_one_or_none():
+                    matched = True
+        if matched:
+            alerts.append(
+                Alert(
+                    title=f"{rule.name} - {log.source}",
+                    description=f"Detected by rule: {rule.description or rule.name}",
+                    severity=rule.severity,
+                    status="open",
+                    rule_id=rule.id,
+                    log_entry_id=log.id,
+                    source_ip=log.ip_address,
+                )
+            )
+
+    _publish_to_correlation(log)
+    return alerts
 
 
 @router.get("", response_model=List[LogEntryResponse])
