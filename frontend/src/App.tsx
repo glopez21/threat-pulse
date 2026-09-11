@@ -1,23 +1,33 @@
+import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import Layout from './components/Layout'
 import AuthGuard from './components/AuthGuard'
 import ErrorBoundary from './components/ErrorBoundary'
 import Landing from './pages/Landing'
-import Dashboard from './pages/Dashboard'
-import SIEM from './pages/SIEM'
-import NetworkMonitor from './pages/NetworkMonitor'
-import Vulnerabilities from './pages/Vulnerabilities'
-import ThreatIntel from './pages/ThreatIntel'
-import Alerts from './pages/Alerts'
-import Playbooks from './pages/Playbooks'
-import Settings from './pages/Settings'
-import SystemStatus from './pages/SystemStatus'
-import ActivityLog from './pages/ActivityLog'
-import UserManagement from './pages/UserManagement'
-import Automation from './pages/Automation'
-import NewsIntel from './pages/NewsIntel'
-import AnomalyDetection from './pages/AnomalyDetection'
+
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const SIEM = lazy(() => import('./pages/SIEM'))
+const NetworkMonitor = lazy(() => import('./pages/NetworkMonitor'))
+const Vulnerabilities = lazy(() => import('./pages/Vulnerabilities'))
+const ThreatIntel = lazy(() => import('./pages/ThreatIntel'))
+const Alerts = lazy(() => import('./pages/Alerts'))
+const Playbooks = lazy(() => import('./pages/Playbooks'))
+const Settings = lazy(() => import('./pages/Settings'))
+const SystemStatus = lazy(() => import('./pages/SystemStatus'))
+const ActivityLog = lazy(() => import('./pages/ActivityLog'))
+const UserManagement = lazy(() => import('./pages/UserManagement'))
+const Automation = lazy(() => import('./pages/Automation'))
+const NewsIntel = lazy(() => import('./pages/NewsIntel'))
+const AnomalyDetection = lazy(() => import('./pages/AnomalyDetection'))
+
+function PageLoader() {
+  return (
+    <div className="flex h-[60vh] items-center justify-center">
+      <div className="animate-pulse text-[#00ff88]">Loading…</div>
+    </div>
+  )
+}
 
 function App() {
   return (
@@ -35,20 +45,20 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route element={<AuthGuard><Layout /></AuthGuard>}>
-          <Route path="/siem" element={<ErrorBoundary><SIEM /></ErrorBoundary>} />
-          <Route path="/network" element={<ErrorBoundary><NetworkMonitor /></ErrorBoundary>} />
-          <Route path="/vulnerabilities" element={<ErrorBoundary><Vulnerabilities /></ErrorBoundary>} />
-          <Route path="/threat-intel" element={<ErrorBoundary><ThreatIntel /></ErrorBoundary>} />
-          <Route path="/alerts" element={<ErrorBoundary><Alerts /></ErrorBoundary>} />
-          <Route path="/automation" element={<ErrorBoundary><Automation /></ErrorBoundary>} />
-          <Route path="/playbooks" element={<ErrorBoundary><Playbooks /></ErrorBoundary>} />
-          <Route path="/system-status" element={<ErrorBoundary><SystemStatus /></ErrorBoundary>} />
-          <Route path="/activity-log" element={<ErrorBoundary><ActivityLog /></ErrorBoundary>} />
-          <Route path="/users" element={<ErrorBoundary><UserManagement /></ErrorBoundary>} />
-          <Route path="/settings" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
-          <Route path="/dashboard" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
-          <Route path="/news" element={<ErrorBoundary><NewsIntel /></ErrorBoundary>} />
-          <Route path="/anomaly" element={<ErrorBoundary><AnomalyDetection /></ErrorBoundary>} />
+          <Route path="/siem" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><SIEM /></Suspense></ErrorBoundary>} />
+          <Route path="/network" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><NetworkMonitor /></Suspense></ErrorBoundary>} />
+          <Route path="/vulnerabilities" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Vulnerabilities /></Suspense></ErrorBoundary>} />
+          <Route path="/threat-intel" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><ThreatIntel /></Suspense></ErrorBoundary>} />
+          <Route path="/alerts" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Alerts /></Suspense></ErrorBoundary>} />
+          <Route path="/automation" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Automation /></Suspense></ErrorBoundary>} />
+          <Route path="/playbooks" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Playbooks /></Suspense></ErrorBoundary>} />
+          <Route path="/system-status" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><SystemStatus /></Suspense></ErrorBoundary>} />
+          <Route path="/activity-log" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><ActivityLog /></Suspense></ErrorBoundary>} />
+          <Route path="/users" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><UserManagement /></Suspense></ErrorBoundary>} />
+          <Route path="/settings" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Settings /></Suspense></ErrorBoundary>} />
+          <Route path="/dashboard" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Dashboard /></Suspense></ErrorBoundary>} />
+          <Route path="/news" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><NewsIntel /></Suspense></ErrorBoundary>} />
+          <Route path="/anomaly" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><AnomalyDetection /></Suspense></ErrorBoundary>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
