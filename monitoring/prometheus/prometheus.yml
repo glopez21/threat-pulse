@@ -47,7 +47,61 @@ scrape_configs:
       - targets: ['threat-intel:8000']
     metrics_path: /metrics
 
-  # Services that do not expose a /metrics endpoint yet are omitted to
-  # keep the target list clean:
-  #   incident-response, siem-app, vuln-scanner, security-orchestrator,
-  #   redis (no exporter), postgres (no exporter)
+  # Remaining app services (all expose /metrics via app.metrics setup)
+  - job_name: 'siem-app'
+    static_configs:
+      - targets: ['siem-app:8000']
+    metrics_path: /metrics
+
+  - job_name: 'alerting-service'
+    static_configs:
+      - targets: ['alerting-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'correlation-service'
+    static_configs:
+      - targets: ['correlation-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'forensics-service'
+    static_configs:
+      - targets: ['forensics-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'graph-service'
+    static_configs:
+      - targets: ['graph-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'news-intel-service'
+    static_configs:
+      - targets: ['news-intel-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'playbook-builder'
+    static_configs:
+      - targets: ['playbook-builder:8000']
+    metrics_path: /metrics
+
+  - job_name: 'rag-service'
+    static_configs:
+      - targets: ['rag-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'security-orchestrator'
+    static_configs:
+      - targets: ['security-orchestrator:8000']
+    metrics_path: /metrics
+
+  - job_name: 'ueba-service'
+    static_configs:
+      - targets: ['ueba-service:8000']
+    metrics_path: /metrics
+
+  - job_name: 'vuln-scanner'
+    static_configs:
+      - targets: ['vuln-scanner:8000']
+    metrics_path: /metrics
+
+  # Not scraped: incident-response / hunting-service / container-monitor
+  # (undeployed), soc-agent (removed), redis/postgres (no exporters).

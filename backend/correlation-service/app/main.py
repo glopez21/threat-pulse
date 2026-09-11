@@ -37,12 +37,16 @@ async def lifespan(app: FastAPI):
     await close_db()
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title="Correlation Service",
     description="Alert correlation engine for ThreatPulse. Analyzes event streams for multi-step attack patterns using threshold, sequence, and aggregation rules mapped to MITRE ATT&CK.",
     version="2.0.0",
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

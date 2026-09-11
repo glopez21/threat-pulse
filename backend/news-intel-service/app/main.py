@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown complete")
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title=settings.app_name,
     description="Cybersecurity news aggregation with automatic IOC extraction, CVE tracking, and AI-powered summarization.",
@@ -39,6 +41,8 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+setup_metrics(app)
 
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])

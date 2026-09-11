@@ -39,12 +39,16 @@ async def lifespan(app: FastAPI):
     await close_db()
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title="SIEM System",
     description="Security Information and Event Management System",
     version="1.0.0",
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

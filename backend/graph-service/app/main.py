@@ -25,12 +25,16 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown complete")
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title=settings.app_name,
     description="Real-time network graph built from SIEM events and threat intelligence data.",
     version="1.0.0",
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

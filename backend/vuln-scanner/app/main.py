@@ -32,12 +32,16 @@ async def lifespan(app: FastAPI):
     await close_db()
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title="Vulnerability Scanner",
     description="Automated vulnerability assessment and scanning",
     version="1.0.0",
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

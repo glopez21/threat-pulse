@@ -50,12 +50,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         await app.state.session_manager.close()
 
 
+from metrics import setup_metrics
+
 app = FastAPI(
     title="Threat Pulse RAG Service",
     description="RAG-powered Threat Intelligence Q&A service",
     version="0.1.0",
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

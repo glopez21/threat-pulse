@@ -136,6 +136,8 @@ async def load_channel_configs():
 
 
 # Create FastAPI application
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title=settings.app_name,
     description="""
@@ -156,6 +158,8 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+setup_metrics(app)
 
 # Add CORS middleware
 app.add_middleware(

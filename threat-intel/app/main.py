@@ -23,11 +23,15 @@ rate_limiter = create_rate_limiter(
 webhook_manager = create_webhook_manager()
 webhook_sender = WebhookSender()
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title="Threat Intelligence Service",
     description="Threat intelligence aggregation and lookup service",
     version="1.0.0",
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,

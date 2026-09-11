@@ -40,12 +40,16 @@ async def lifespan(app: FastAPI):
         await workflow_manager.stop_scheduler()
 
 
+from app.metrics import setup_metrics
+
 app = FastAPI(
     title="Security Orchestrator",
     description="AI-powered security orchestration with anomaly detection",
     version=settings.version,
     lifespan=lifespan,
 )
+
+setup_metrics(app)
 
 app.add_middleware(
     CORSMiddleware,
