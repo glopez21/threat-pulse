@@ -169,6 +169,17 @@ services:
     image: localhost:5122/threatpulse-vuln-scanner:latest
     build: !reset null
 
+  wazuh-adapter:
+    image: localhost:5122/threatpulse-wazuh-adapter:latest
+    build: !reset null
+    environment:
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_DASHBOARD_URL: ${WAZUH_DASHBOARD_URL:-}
+    networks:
+      - threat-pulse-net
+      - wazuh_default
+
   postgres:
     ports: !reset []
 
@@ -266,6 +277,9 @@ networks:
     external: true
   augur-default:
     name: augur_default
+    external: true
+  wazuh_default:
+    name: wazuh_default
     external: true
 
 volumes:

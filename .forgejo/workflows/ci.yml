@@ -54,6 +54,9 @@ jobs:
           - name: vuln-scanner
             context: ./backend/vuln-scanner
             image: threatpulse-vuln-scanner
+          - name: wazuh-adapter
+            context: ./backend/wazuh-adapter
+            image: threatpulse-wazuh-adapter
           - name: frontend
             context: ./frontend
             image: threatpulse-frontend
@@ -144,6 +147,7 @@ jobs:
             news-intel-service playbook-builder rag-service
             security-orchestrator siem-app ueba-service
             vuln-scanner frontend threat-intel threatpulse-agent
+            wazuh-adapter
           )
 
           echo "Deploying ${SHA_SHORT} — pulling fresh images..."
@@ -160,7 +164,8 @@ jobs:
             forensics-service graph-service network-monitor \
             news-intel-service playbook-builder rag-service \
             security-orchestrator siem-app ueba-service \
-            vuln-scanner frontend threat-intel threatpulse-agent
+            vuln-scanner frontend threat-intel threatpulse-agent \
+            wazuh-adapter
 
           echo "Waiting for healthchecks (90s timeout)..."
           healthy=true

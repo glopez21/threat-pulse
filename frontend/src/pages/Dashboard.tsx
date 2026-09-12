@@ -4,7 +4,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import { FiAlertTriangle, FiShield, FiActivity, FiClock, FiPlay, FiAlertCircle, FiExternalLink, FiMonitor, FiLock, FiDownload, FiGlobe, FiSearch, FiXOctagon, FiTarget, FiRefreshCw, FiCheckCircle, FiSend, FiEye } from 'react-icons/fi'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import api from '../lib/api'
+import api, { wazuhApi } from '../lib/api'
 import { DashboardStats } from '../types/api'
 import Modal from '../components/Modal'
 
@@ -30,21 +30,30 @@ export default function Dashboard() {
     }
   }
 
-  const { data: edrStats } = useQuery({
-    queryKey: ['edr-stats'],
+  const { data: wazuhStats } = useQuery({
+    queryKey: ['wazuh-stats'],
     queryFn: async () => {
       try {
-        const res = await api.get('/api/orchestrator/edr/stats')
+        const res = await wazuhApi.get('/stats')
         return res.data
       } catch {
-        return {
-          total_endpoints: 152, healthy_endpoints: 148, isolated_endpoints: 2,
-          compromised_endpoints: 2, quarantined_files: 5, active_threats: 3,
-          last_scan: new Date().toISOString(),
-        }
+        return null
       }
     },
-    refetchInterval: 30000,
+    refetchInterval: 60000,
+  })
+
+  const { data: wazuhRecent } = useQuery({
+    queryKey: ['wazuh-recent'],
+    queryFn: async () => {
+      try {
+        const res = await wazuhApi.get('/recent?limit=8&min_level=7')
+        return res.data.detections || []
+      } catch {
+        return null
+      }
+    },
+    refetchInterval: 60000,
   })
 
   const { data: stats } = useQuery<DashboardStats>({
@@ -165,7 +174,7 @@ export default function Dashboard() {
     { label: 'Correlation Alerts', value: alerts?.length || 0, icon: FiAlertTriangle, color: 'text-cyber-danger', trend: `${alertSeverityData.find(d => d.name === 'Critical')?.value || 0} critical`, modal: 'correlation' },
     { label: 'Critical Alerts', value: criticalAlerts.length || stats?.critical_alerts || 0, icon: FiShield, color: 'text-cyber-warning', trend: `${criticalAlerts.filter((a: any) => a.status !== 'resolved').length} unresolved`, modal: 'critical' },
     { label: 'Vulnerabilities', value: vulns?.total ?? stats?.vulnerabilities_found ?? 47, icon: FiActivity, color: 'text-cyber-secondary', trend: 'scan for details', modal: 'vulnerabilities' },
-    { label: 'Endpoints', value: `${edrStats?.healthy_endpoints || 148}/${edrStats?.total_endpoints || 152}`, icon: FiMonitor, color: 'text-green-400', trend: `${edrStats?.isolated_endpoints || 2} isolated`, modal: 'endpoints' },
+    { label: 'Endpoints', value: wazuhStats ? `${wazuhStats.agents.active ?? 0}/${wazuhStats.agents.total ?? 0}` : '—', icon: FiMonitor, color: 'text-green-400', trend: wazuhStats ? `${wazuhStats.agents.disconnected ?? 0} disconnected` : 'wazuh offline', modal: 'endpoints' },
   ]
 
   // --- Action handlers ---
@@ -529,49 +538,59 @@ export default function Dashboard() {
         size="lg"
       >
         <div className="space-y-4">
-          {/* Stats Row */}
+          {/* Wazuh agent fleet */}
           <div className="grid grid-cols-4 gap-3">
             <div className="bg-cyber-dark p-3 rounded-lg text-center">
-              <p className="text-2xl font-bold text-green-400">{edrStats?.healthy_endpoints || 148}</p>
-              <p className="text-xs text-gray-400">Healthy</p>
+              <p className="text-2xl font-bold text-green-400">{wazuhStats?.agents?.active ?? '—'}</p>
+              <p className="text-xs text-gray-400">Active</p>
             </div>
             <div className="bg-cyber-dark p-3 rounded-lg text-center">
-              <p className="text-2xl font-bold text-cyber-warning">{edrStats?.isolated_endpoints || 2}</p>
-              <p className="text-xs text-gray-400">Isolated</p>
+              <p className="text-2xl font-bold text-cyber-warning">{wazuhStats?.agents?.disconnected ?? '—'}</p>
+              <p className="text-xs text-gray-400">Disconnected</p>
             </div>
             <div className="bg-cyber-dark p-3 rounded-lg text-center">
-              <p className="text-2xl font-bold text-cyber-danger">{edrStats?.compromised_endpoints || 2}</p>
-              <p className="text-xs text-gray-400">Compromised</p>
+              <p className="text-2xl font-bold text-cyber-secondary">{wazuhStats?.agents?.total ?? '—'}</p>
+              <p className="text-xs text-gray-400">Total</p>
             </div>
             <div className="bg-cyber-dark p-3 rounded-lg text-center">
-              <p className="text-2xl font-bold text-cyber-secondary">{edrStats?.quarantined_files || 5}</p>
-              <p className="text-xs text-gray-400">Quarantined</p>
+              <p className="text-2xl font-bold text-cyber-danger">{wazuhStats?.alerts_24h?.critical_24h ?? '—'}</p>
+              <p className="text-xs text-gray-400">Critical 24h</p>
             </div>
           </div>
 
-          {/* Active Threats */}
+          {/* Wazuh detections (level >= 7, last 24h) */}
           <div>
             <h3 className="text-sm font-semibold text-gray-300 mb-2 flex items-center gap-2">
               <FiAlertCircle className="text-cyber-danger" />
-              Active Threats ({edrStats?.active_threats || 3})
+              Wazuh Detections {wazuhStats?.alerts_24h?.total_24h != null ? `(${wazuhStats.alerts_24h.total_24h.toLocaleString()} / 24h)` : '(—)'}
             </h3>
             <div className="space-y-2">
-              {[
-                { host: 'WORKSTATION-01', threat: 'Trojan.GenericKD.45678', severity: 'high', time: '10 min ago' },
-                { host: 'SERVER-03', threat: 'Ransomware.A', severity: 'critical', time: '25 min ago' },
-                { host: 'LAPTOP-15', threat: 'Adware.PUP.1234', severity: 'medium', time: '1 hour ago' },
-              ].map((threat, idx) => (
-                <div key={idx} className="flex items-center justify-between p-2 bg-cyber-dark rounded text-sm">
+              {(wazuhRecent ?? []).length === 0 && (
+                <p className="text-gray-500 text-xs">{wazuhRecent === null ? 'Wazuh adapter offline' : 'No detections above level 7 in the last 24h'}</p>
+              )}
+              {(wazuhRecent ?? []).slice(0, 6).map((d: any) => (
+                <div key={d.id} className="flex items-center justify-between p-2 bg-cyber-dark rounded text-sm">
                   <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${threat.severity === 'critical' ? 'bg-cyber-danger' : threat.severity === 'high' ? 'bg-cyber-warning' : 'bg-yellow-500'}`} />
-                    <span className="text-gray-200">{threat.host}</span>
+                    <span className={`w-2 h-2 rounded-full ${(d.level ?? 0) >= 13 ? 'bg-cyber-danger' : (d.level ?? 0) >= 10 ? 'bg-cyber-warning' : 'bg-yellow-500'}`} />
+                    <span className="text-gray-200">{d.agent_name}</span>
                   </div>
-                  <span className="text-gray-400 font-mono text-xs">{threat.threat}</span>
-                  <span className="text-gray-500 text-xs">{threat.time}</span>
+                  <span className="text-gray-400 font-mono text-xs truncate max-w-[40%]" title={d.rule_description}>{d.rule_description}</span>
+                  <span className="text-gray-500 text-xs">lvl {d.level}</span>
                 </div>
               ))}
             </div>
           </div>
+
+          {wazuhStats?.dashboard_url && (
+            <a
+              href={wazuhStats.dashboard_url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-cyber-primary/10 border border-cyber-primary/30 text-cyber-primary rounded text-sm font-medium hover:bg-cyber-primary/20 transition-colors"
+            >
+              <FiExternalLink /> Open Wazuh Dashboard
+            </a>
+          )}
 
           {/* Quick Actions */}
           <div className="flex gap-2 pt-2">

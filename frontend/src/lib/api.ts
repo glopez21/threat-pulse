@@ -303,6 +303,18 @@ alertingApi.interceptors.response.use(
   }
 )
 
+const WAZUH_BASE = import.meta.env.VITE_WAZUH_URL || '/api/wazuh'
+
+export const wazuhApi = axios.create({
+  baseURL: WAZUH_BASE,
+  headers: { 'Content-Type': 'application/json' },
+})
+wazuhApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+
 const AUTOMATION_BASE = import.meta.env.VITE_AUTOMATION_URL || '/api/automation'
 
 export const orchestratorApi = axios.create({

@@ -13,6 +13,8 @@ networks:
   threat-pulse-net:
     external: true
     name: ${TRAEFIK_NETWORK:-devnet}
+  wazuh_default:
+    external: true
 
 volumes:
   postgres-data:
@@ -437,6 +439,39 @@ services:
       - "traefik.http.services.alerting.loadbalancer.server.port=8000"
       - "traefik.http.middlewares.alerting-stripprefix.stripprefix.prefixes=/api/alerting"
       - "traefik.http.routers.alerting.middlewares=alerting-stripprefix"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
+
+  # ============================================
+  # WAZUH ADAPTER (EDR bridge)
+  # ============================================
+
+  wazuh-adapter:
+    build:
+      context: ./backend/wazuh-adapter
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      WAZUH_API_URL: https://wazuh-wazuh.manager-1:55000
+      WAZUH_API_USER: ${WAZUH_API_USER:-wazuh-wui}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_INDEXER_URL: https://wazuh-wazuh.indexer-1:9200
+      WAZUH_INDEXER_USER: ${WAZUH_INDEXER_USER:-admin}
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_ALERTS_INDEX: ${WAZUH_ALERTS_INDEX:-wazuh-alerts-4.x-*}
+      WAZUH_DASHBOARD_URL: ${WAZUH_DASHBOARD_URL:-}
+      MIN_ALERT_LEVEL: ${WAZUH_MIN_ALERT_LEVEL:-7}
+      POLL_INTERVAL_SECONDS: ${WAZUH_POLL_INTERVAL_SECONDS:-60}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+      - wazuh_default
     deploy:
       resources:
         limits:
