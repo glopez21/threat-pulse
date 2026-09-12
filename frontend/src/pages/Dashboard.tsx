@@ -26,7 +26,7 @@ export default function Dashboard() {
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault()
     if (globalSearch.trim()) {
-      navigate(`/threatintel?search=${encodeURIComponent(globalSearch.trim())}`)
+      navigate(`/threat-intel?search=${encodeURIComponent(globalSearch.trim())}`)
     }
   }
 
@@ -582,7 +582,7 @@ export default function Dashboard() {
               <FiLock /> Isolate
             </button>
             <button
-              onClick={() => { setActiveModal(null); navigate('/endpoints') }}
+              onClick={() => { setActiveModal(null); navigate('/system-status') }}
               className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-cyber-primary text-cyber-dark rounded text-sm font-medium"
             >
               <FiGlobe /> View All

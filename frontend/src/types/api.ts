@@ -600,6 +600,24 @@ export type NotificationStatus = 'pending' | 'sent' | 'failed' | 'rate_limited'
  * 
  * Represents an alert that has been sent through the alerting system.
  */
+export type AlertStatus =
+  | 'new'
+  | 'open'
+  | 'triaged'
+  | 'assigned'
+  | 'resolving'
+  | 'resolved'
+  | 'escalated'
+  | 'in_augur'
+  | 'closed_by_augur'
+  | 'reopened'
+
+export interface AlertTransitionResponse {
+  id: number
+  status: AlertStatus
+  available_transitions: AlertStatus[]
+}
+
 export interface AlertRecord {
   id: number
   title: string
@@ -609,12 +627,24 @@ export interface AlertRecord {
   source_ip?: string
   user?: string
   metadata: Record<string, unknown>
-  status?: string // open | in_review | analyzed | resolved
+  status?: AlertStatus
   analyst?: string
   analyst_notes?: string
   analyzed_at?: string
   forwarded_to_augur?: boolean
   augur_forwarded_at?: string
+  dedupe_key?: string
+  occurrence_count?: number
+  first_seen_at?: string
+  last_seen_at?: string
+  assigned_to?: string
+  assigned_at?: string
+  resolved_at?: string
+  reopened_at?: string
+  escalation_id?: string
+  augur_case_id?: string
+  augur_case_url?: string
+  closed_at?: string
   created_at: string
 }
 
@@ -627,6 +657,22 @@ export interface AlertAnalyzeRequest {
 export interface AlertForwardRequest {
   analyst?: string
   notes?: string
+}
+
+export interface AlertTransitionRequest {
+  target: AlertStatus
+  assignee?: string
+  analyst?: string
+  notes?: string
+  escalate?: boolean
+}
+
+export interface AugurWebhookPayload {
+  alert_id: number
+  event: 'accepted' | 'in_progress' | 'resolved' | 'closed' | 'rejected'
+  case_id?: string
+  case_url?: string
+  note?: string
 }
 
 /**

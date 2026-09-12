@@ -7,6 +7,7 @@ from app.api.v1 import logs, alerts, rules, dashboard
 from app.api.v1 import webhooks
 from app.services.rule_catalog import ensure_seed_rules
 from app.services.syslog_listener import SyslogListener
+from app.services.timescale import prepare_timescale
 from sqlalchemy import text
 
 _syslog_listener = SyslogListener()
@@ -33,6 +34,7 @@ async def lifespan(app: FastAPI):
             )
     except Exception as e:
         print(f"Warning: could not ensure schema for siem alerts: {e}")
+    await prepare_timescale(engine, retention_days=settings.LOG_RETENTION_DAYS)
     await _syslog_listener.start()
     yield
     await _syslog_listener.stop()

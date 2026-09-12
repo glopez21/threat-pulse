@@ -19,11 +19,19 @@ interface Props {
   mode: 'analyze' | 'forward'
   itemLabel: string
   currentStatus?: string
-  onAnalyze: (status: string, analyst: string, notes: string) => void
+  statusOptions?: { value: string; label: string }[]
+  onAnalyze: (status: string, analyst: string, notes: string, assignee?: string) => void
   onForward: (analyst: string, notes: string) => void
   onClose: () => void
   isBusy: boolean
 }
+
+const statusOptionsDefault = [
+  { value: 'open', label: 'Open' },
+  { value: 'in_review', label: 'In Review' },
+  { value: 'analyzed', label: 'Analyzed' },
+  { value: 'resolved', label: 'Resolved' },
+]
 
 const statusColors: Record<string, string> = {
   open: 'text-red-400 bg-red-500/10',
@@ -40,6 +48,7 @@ export default function AnalyzeForwardModal({
   mode,
   itemLabel,
   currentStatus,
+  statusOptions,
   onAnalyze,
   onForward,
   onClose,
@@ -48,9 +57,13 @@ export default function AnalyzeForwardModal({
   const user = useAuthStore((s) => s.user)
   const defaultAnalyst = user?.username || 'unknown'
 
-  const [status, setStatus] = useState('analyzed')
+  const defaultStatus =
+    statusOptions && statusOptions.length > 0 ? statusOptions[0].value : 'analyzed'
+
+  const [status, setStatus] = useState(defaultStatus)
   const [analyst, setAnalyst] = useState(defaultAnalyst)
   const [notes, setNotes] = useState('')
+  const [assignee, setAssignee] = useState('')
 
   const title = mode === 'analyze'
     ? `Analyze ${itemLabel}`
@@ -73,7 +86,7 @@ export default function AnalyzeForwardModal({
             : 'Forward this item to the Augur tier-2 hub for deeper analysis.'}
         </p>
 
-        {mode === 'forward' && currentStatus && currentStatus !== 'analyzed' && (
+        {mode === 'forward' && currentStatus && !['resolved', 'closed_by_augur', 'triaged'].includes(currentStatus) && (
           <p className="text-xs text-yellow-400 bg-yellow-500/10 border border-yellow-500/20 rounded px-3 py-2">
             Tip: Analyzing first (status=analyzed) is recommended before forwarding.
           </p>
@@ -84,14 +97,32 @@ export default function AnalyzeForwardModal({
             <label className="block text-sm text-gray-400 mb-2">Status</label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => {
+                setStatus(e.target.value)
+                if (e.target.value !== 'assigned') setAssignee('')
+              }}
               className="w-full px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-200"
             >
-              <option value="open">Open</option>
-              <option value="in_review">In Review</option>
-              <option value="analyzed">Analyzed</option>
-              <option value="resolved">Resolved</option>
+              {(statusOptions ?? statusOptionsDefault).map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
+          </div>
+        )}
+
+        {mode === 'analyze' && status === 'assigned' && (
+          <div>
+            <label className="block text-sm text-gray-400 mb-2">Assignee</label>
+            <input
+              type="text"
+              value={assignee}
+              onChange={(e) => setAssignee(e.target.value)}
+              placeholder="Analyst to own this alert"
+              className="w-full px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-200"
+              required
+            />
           </div>
         )}
 
@@ -139,10 +170,11 @@ export default function AnalyzeForwardModal({
         <button
           type="button"
           onClick={() => {
-            if (mode === 'analyze') onAnalyze(status, analyst, notes)
+            if (mode === 'analyze')
+              onAnalyze(status, analyst, notes, status === 'assigned' ? assignee : undefined)
             else onForward(analyst, notes)
           }}
-          disabled={isBusy}
+          disabled={isBusy || (mode === 'analyze' && status === 'assigned' && !assignee)}
           className="flex-1 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:opacity-90 disabled:opacity-50"
         >
           {isBusy

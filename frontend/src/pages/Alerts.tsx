@@ -30,6 +30,7 @@ import { handleApiError } from '../types/api'
 import AnalyzeForwardModal from '../components/AnalyzeForwardModal'
 import type {
   AlertRecord,
+  AlertStatus,
   ChannelConfig,
   NotificationStats,
   AvailableChannelType,
@@ -47,12 +48,44 @@ const severityColors: Record<AlertSeverity, string> = {
   info: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
 }
 
-const analystStatusColors: Record<string, string> = {
-  open: 'text-red-400 bg-red-500/10',
-  in_review: 'text-yellow-400 bg-yellow-500/10',
-  analyzed: 'text-cyber-primary bg-cyber-primary/10',
-  resolved: 'text-green-400 bg-green-500/10',
+const statusLabels: Record<string, { label: string; color: string }> = {
+  new: { label: 'New', color: 'text-red-400 bg-red-500/10' },
+  open: { label: 'Open', color: 'text-red-400 bg-red-500/10' },
+  triaged: { label: 'Triaged', color: 'text-yellow-400 bg-yellow-500/10' },
+  assigned: { label: 'Assigned', color: 'text-cyan-400 bg-cyan-500/10' },
+  resolving: { label: 'Resolving', color: 'text-blue-400 bg-blue-500/10' },
+  resolved: { label: 'Resolved', color: 'text-green-400 bg-green-500/10' },
+  escalated: { label: 'Escalated', color: 'text-orange-400 bg-orange-500/10' },
+  in_augur: { label: 'In Augur', color: 'text-cyber-secondary bg-cyber-secondary/10' },
+  closed_by_augur: { label: 'Closed by Augur', color: 'text-green-400 bg-green-500/10' },
+  reopened: { label: 'Reopened', color: 'text-red-400 bg-red-500/10' },
 }
+
+/** Lifecycle transition map (mirror of backend services/lifecycle.py). */
+const ALLOWED_TRANSITIONS: Record<AlertStatus, AlertStatus[]> = {
+  new: ['triaged', 'resolved', 'escalated'],
+  open: ['triaged', 'resolved', 'escalated'],
+  triaged: ['assigned', 'resolving'],
+  assigned: ['resolving', 'escalated'],
+  resolving: ['resolved', 'escalated'],
+  resolved: ['reopened'],
+  escalated: ['in_augur'],
+  in_augur: ['closed_by_augur', 'reopened'],
+  closed_by_augur: ['reopened'],
+  reopened: ['triaged', 'resolved', 'escalated'],
+}
+
+const LIFE_CYCLE_STATUSES: AlertStatus[] = [
+  'new',
+  'triaged',
+  'assigned',
+  'resolving',
+  'resolved',
+  'escalated',
+  'in_augur',
+  'closed_by_augur',
+  'reopened',
+]
 
 /** Channel type icons and colors */
 const channelInfo: Record<ChannelType, { icon: typeof FiMail; color: string; name: string }> = {
@@ -96,6 +129,7 @@ export default function Alerts() {
   const [activeTab, setActiveTab] = useState<Tab>('alerts')
   const [showAddChannel, setShowAddChannel] = useState(false)
   const [selectedChannelType, setSelectedChannelType] = useState<ChannelType>('email')
+  const [statusFilter, setStatusFilter] = useState<AlertStatus | 'all'>('all')
   const [modalTarget, setModalTarget] = useState<{
     alert: AlertRecord
     mode: 'analyze' | 'forward'
@@ -114,11 +148,28 @@ export default function Alerts() {
   const { data: alerts, isLoading: alertsLoading } = useQuery<AlertRecord[]>({
     queryKey: ['alerting-alerts'],
     queryFn: async () => {
-      const res = await alertingApi.get('/api/v1/alerts/?page=1&per_page=200')
+      const res = await alertingApi.get('/api/v1/alerts/?skip=0&limit=200')
       return toArray<AlertRecord>(res.data, 'alerts')
     },
     refetchInterval: 30000,
   })
+
+  const statusCounts = useMemo(() => {
+    const counts = new Map<AlertStatus, number>()
+    for (const a of alerts ?? []) {
+      const s = a.status || 'open'
+      counts.set(s as AlertStatus, (counts.get(s as AlertStatus) ?? 0) + 1)
+    }
+    return counts
+  }, [alerts])
+
+  const visibleAlerts = useMemo(
+    () =>
+      (alerts ?? []).filter(
+        (a) => statusFilter === 'all' || a.status === statusFilter || (!a.status && statusFilter === 'open'),
+      ),
+    [alerts, statusFilter],
+  )
 
   /** Fetch notification stats */
   const { data: stats, isLoading: statsLoading } = useQuery<NotificationStats>({
@@ -213,35 +264,48 @@ export default function Alerts() {
     onError: (error) => handleApiError(error),
   })
 
-  /** Analyze alert mutation */
-  const analyzeAlert = useMutation({
-    mutationFn: async ({ id, status, analyst, notes }: { id: number; status: string; analyst: string; notes: string }) => {
-      const res = await alertingApi.patch(`/api/v1/alerts/${id}/analyze`, {
-        status,
+  /** Transition alert through lifecycle mutation */
+  const transitionAlert = useMutation({
+    mutationFn: async ({
+      id,
+      status: target,
+      analyst,
+      notes,
+      assignee,
+    }: {
+      id: number
+      status: string
+      analyst: string
+      notes: string
+      assignee?: string
+    }) => {
+      const res = await alertingApi.patch(`/api/v1/alerts/${id}/transition`, {
+        target,
         analyst,
         notes,
+        ...(assignee ? { assignee } : {}),
       })
       return res.data
     },
     onSuccess: () => {
-      toast.success('Alert analyzed')
+      toast.success('Alert updated')
       setModalTarget(null)
       queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
     },
     onError: (error) => handleApiError(error),
   })
 
-  /** Forward alert to Augur mutation */
-  const forwardAlert = useMutation({
+  /** Escalate alert to Augur mutation */
+  const escalateAlert = useMutation({
     mutationFn: async ({ id, analyst, notes }: { id: number; analyst: string; notes: string }) => {
-      const res = await alertingApi.post(`/api/v1/alerts/${id}/forward-augur`, {
+      const res = await alertingApi.post(`/api/v1/alerts/${id}/escalate`, {
         analyst,
         notes,
       })
       return res.data
     },
     onSuccess: () => {
-      toast.success('Alert forwarded to Augur')
+      toast.success('Alert escalated to Augur')
       setModalTarget(null)
       queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
     },
@@ -322,6 +386,33 @@ export default function Alerts() {
       {/* Alert Feed */}
       {activeTab === 'alerts' && (
         <div className="space-y-4">
+          {/* Status filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setStatusFilter('all')}
+              className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                statusFilter === 'all'
+                  ? 'border-cyber-primary text-cyber-primary bg-cyber-primary/10'
+                  : 'border-cyber-primary/20 text-gray-400 hover:border-cyber-primary/40'
+              }`}
+            >
+              All · {(alerts ?? []).length}
+            </button>
+            {LIFE_CYCLE_STATUSES.map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                  statusFilter === s
+                    ? 'border-cyber-primary text-cyber-primary bg-cyber-primary/10'
+                    : 'border-cyber-primary/20 text-gray-400 hover:border-cyber-primary/40'
+                }`}
+              >
+                {statusLabels[s].label} · {statusCounts.get(s) ?? 0}
+              </button>
+            ))}
+          </div>
+
           {alertsLoading ? (
             <div className="text-center py-8 text-gray-500">Loading alerts...</div>
           ) : (alerts ?? []).length === 0 ? (
@@ -330,79 +421,115 @@ export default function Alerts() {
             </div>
           ) : (
             <div className="space-y-2">
-              {(alerts ?? []).map((alert) => (
-                <div
-                  key={alert.id}
-                  className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex flex-wrap items-start gap-x-6 gap-y-1"
-                >
-                  <span
-                    className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
+              {visibleAlerts.map((alert) => {
+                const badge = statusLabels[alert.status || 'open'] || statusLabels.open
+                const allowed = ALLOWED_TRANSITIONS[alert.status || 'open'] || []
+                const current = alert.status || 'open'
+                return (
+                  <div
+                    key={alert.id}
+                    className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex flex-wrap items-start gap-x-6 gap-y-1"
                   >
-                    {alert.severity.toUpperCase()}
-                  </span>
-                  <div className="flex-1 min-w-[240px]">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-gray-200">{alert.title}</h3>
-                      {alert.user && (
-                        <span className="text-xs text-gray-500">
-                          user <span className="text-gray-300 font-mono">{alert.user}</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
-                    <div className="flex gap-4 mt-2 text-xs text-gray-500 flex-wrap">
-                      <span>
-                        Source: <span className="text-gray-300">{alert.source}</span>
-                      </span>
-                      {alert.source_ip && (
-                        <span>
-                          IP: <span className="font-mono text-orange-300">{alert.source_ip}</span>
-                        </span>
-                      )}
-                      <span className="flex items-center gap-1">
-                        <FiClock />
-                        {ago(alert.created_at)}
-                      </span>
-                      {alert.analyst && (
-                        <span>
-                          Analyst: <span className="text-cyber-primary">{alert.analyst}</span>
-                        </span>
-                      )}
-                    </div>
-                    {alert.analyst_notes && (
-                      <p className="text-xs text-gray-500 mt-1 italic border-l-2 border-cyber-primary/30 pl-2">
-                        {alert.analyst_notes}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end gap-2">
                     <span
-                      className={`px-2 py-0.5 rounded text-xs ${analystStatusColors[alert.status || 'open'] || 'text-gray-400 bg-gray-500/10'}`}
+                      className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
                     >
-                      {alert.status || 'open'}
+                      {alert.severity.toUpperCase()}
                     </span>
-                    {alert.forwarded_to_augur && (
-                      <span className="text-[10px] text-cyber-secondary">To Augur</span>
+                    {alert.occurrence_count && alert.occurrence_count > 1 && (
+                      <span className="shrink-0 mt-0.5 px-2 py-0.5 rounded text-xs bg-cyber-primary/10 text-cyber-primary border border-cyber-primary/30">
+                        x{alert.occurrence_count}
+                      </span>
                     )}
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => setModalTarget({ alert, mode: 'analyze' })}
-                        disabled={analyzeAlert.isPending || forwardAlert.isPending}
-                        className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
-                      >
-                        Analyze
-                      </button>
-                      <button
-                        onClick={() => setModalTarget({ alert, mode: 'forward' })}
-                        disabled={forwardAlert.isPending || alert.forwarded_to_augur}
-                        className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
-                      >
-                        Forward
-                      </button>
+                    <div className="flex-1 min-w-[240px]">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                        {alert.user && (
+                          <span className="text-xs text-gray-500">
+                            user <span className="text-gray-300 font-mono">{alert.user}</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
+                      <div className="flex gap-4 mt-2 text-xs text-gray-500 flex-wrap">
+                        <span>
+                          Source: <span className="text-gray-300">{alert.source}</span>
+                        </span>
+                        {alert.source_ip && (
+                          <span>
+                            IP: <span className="font-mono text-orange-300">{alert.source_ip}</span>
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1">
+                          <FiClock />
+                          {ago(alert.last_seen_at || alert.created_at)}
+                        </span>
+                        {alert.assigned_to && (
+                          <span>
+                            Assigned: <span className="text-cyber-primary">{alert.assigned_to}</span>
+                          </span>
+                        )}
+                        {alert.augur_case_id && (
+                          <span>
+                            Augur case:{' '}
+                            <span className="text-cyber-secondary">{alert.augur_case_id}</span>
+                          </span>
+                        )}
+                        {alert.occurrence_count && alert.occurrence_count > 1 && (
+                          <span>
+                            First:{' '}
+                            <span className="text-gray-400">{ago(alert.first_seen_at || alert.created_at)}</span>
+                          </span>
+                        )}
+                      </div>
+                      {alert.analyst_notes && (
+                        <p className="text-xs text-gray-500 mt-1 italic border-l-2 border-cyber-primary/30 pl-2">
+                          {alert.analyst_notes}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      <span className={`px-2 py-0.5 rounded text-xs ${badge.color}`}>
+                        {badge.label}
+                      </span>
+                      {alert.forwarded_to_augur && (
+                        <span className="text-[10px] text-cyber-secondary">To Augur</span>
+                      )}
+                      <div className="flex gap-1">
+                        {allowed.length > 0 && (
+                          <button
+                            onClick={() =>
+                              setModalTarget({
+                                alert,
+                                mode: 'analyze',
+                              })
+                            }
+                            disabled={transitionAlert.isPending}
+                            className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                          >
+                            {current === 'reopened' || current === 'new' || current === 'open'
+                              ? 'Triage'
+                              : 'Update'}
+                          </button>
+                        )}
+                        {allowed.includes('escalated' as AlertStatus) && (
+                          <button
+                            onClick={() =>
+                              setModalTarget({
+                                alert,
+                                mode: 'forward',
+                              })
+                            }
+                            disabled={escalateAlert.isPending}
+                            className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
+                          >
+                            Escalate
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -590,14 +717,28 @@ export default function Alerts() {
           mode={modalTarget.mode}
           itemLabel={`alert #${modalTarget.alert.id}`}
           currentStatus={modalTarget.alert.status || 'open'}
-          onAnalyze={(status, analyst, notes) =>
-            analyzeAlert.mutate({ id: modalTarget.alert.id, status, analyst, notes })
+          statusOptions={
+            modalTarget.mode === 'analyze'
+              ? (ALLOWED_TRANSITIONS[modalTarget.alert.status || 'open'] || []).map((t) => ({
+                  value: t,
+                  label: statusLabels[t].label,
+                }))
+              : undefined
+          }
+          onAnalyze={(status, analyst, notes, assignee) =>
+            transitionAlert.mutate({
+              id: modalTarget.alert.id,
+              status,
+              analyst,
+              notes,
+              assignee,
+            })
           }
           onForward={(analyst, notes) =>
-            forwardAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
+            escalateAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
           }
           onClose={() => setModalTarget(null)}
-          isBusy={analyzeAlert.isPending || forwardAlert.isPending}
+          isBusy={transitionAlert.isPending || escalateAlert.isPending}
         />
       )}
     </div>

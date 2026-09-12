@@ -17,7 +17,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import init_db, close_db
 from app.subscriber import alert_subscriber
-from app.api.v1 import alerts, channels, notifications
+from app.api.v1 import alerts, channels, notifications, webhooks
 from app.channels import channel_registry, create_channel_from_config
 from app.database import async_session_factory
 from app.models.alert import ChannelConfig
@@ -67,10 +67,28 @@ async def lifespan(app: FastAPI):
                         ADD COLUMN IF NOT EXISTS analyst_notes TEXT,
                         ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMPTZ,
                         ADD COLUMN IF NOT EXISTS forwarded_to_augur BOOLEAN DEFAULT FALSE,
-                        ADD COLUMN IF NOT EXISTS augur_forwarded_at TIMESTAMPTZ;
+                        ADD COLUMN IF NOT EXISTS augur_forwarded_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS dedupe_key VARCHAR(500),
+                        ADD COLUMN IF NOT EXISTS occurrence_count INTEGER DEFAULT 1,
+                        ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS assigned_to VARCHAR(100),
+                        ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS escalation_id VARCHAR(200),
+                        ADD COLUMN IF NOT EXISTS augur_case_id VARCHAR(200),
+                        ADD COLUMN IF NOT EXISTS augur_case_url VARCHAR(500),
+                        ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
                     """
                 )
             )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_alerting_alerts_dedupe_key "
+                "ON alerting_alerts (dedupe_key)"
+            )
+        )
         logger.info("Schema ensured for alerting_alerts")
     except Exception as e:
         logger.warning(f"Could not ensure schema for alerting_alerts: {e}")
@@ -181,6 +199,10 @@ app.include_router(
 )
 app.include_router(
     notifications.router,
+    prefix=settings.api_prefix,
+)
+app.include_router(
+    webhooks.router,
     prefix=settings.api_prefix,
 )
 

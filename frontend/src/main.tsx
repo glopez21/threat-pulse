@@ -33,6 +33,8 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false, // Don'tauto-refetch on window focus
       retry: 1, // Retry failed requests once before showing error
+      staleTime: 30_000, // Treat data as fresh for 30s to avoid duplicate refetches
+      gcTime: 5 * 60_000, // Keep unused query data cached for 5 minutes
     },
   },
 })

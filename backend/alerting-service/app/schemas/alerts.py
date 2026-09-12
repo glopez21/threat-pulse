@@ -44,6 +44,23 @@ class NotificationStatus(str, Enum):
     RATE_LIMITED = "rate_limited"
 
 
+class AlertStatus(str, Enum):
+    """
+    Alert/case lifecycle states (Tier-1 system of record).
+    """
+
+    NEW = "new"
+    OPEN = "open"
+    TRIAGED = "triaged"
+    ASSIGNED = "assigned"
+    RESOLVING = "resolving"
+    RESOLVED = "resolved"
+    ESCALATED = "escalated"
+    IN_AUGUR = "in_augur"
+    CLOSED_BY_AUGUR = "closed_by_augur"
+    REOPENED = "reopened"
+
+
 class AlertBase(BaseModel):
     """
     Base schema for incoming alerts.
@@ -73,13 +90,26 @@ class AlertResponse(AlertBase):
     """
 
     id: int
-    status: str = "open"  # open | in_review | analyzed | resolved
+    status: str = "open"
     analyst: Optional[str] = None
     analyst_notes: Optional[str] = None
     analyzed_at: Optional[datetime] = None
     forwarded_to_augur: bool = False
     augur_forwarded_at: Optional[datetime] = None
     created_at: datetime
+
+    # lifecycle state
+    occurrence_count: int = 1
+    first_seen_at: Optional[datetime] = None
+    last_seen_at: Optional[datetime] = None
+    assigned_to: Optional[str] = None
+    assigned_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    escalated_at: Optional[datetime] = None
+    escalation_id: Optional[str] = None
+    augur_case_id: Optional[str] = None
+    augur_case_url: Optional[str] = None
+    closed_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -101,6 +131,44 @@ class AlertForwardRequest(BaseModel):
 
     analyst: Optional[str] = Field(default=None, max_length=100)
     notes: Optional[str] = Field(default="", max_length=5000)
+
+
+class AlertTransitionRequest(BaseModel):
+    """
+    Schema for an explicit alert lifecycle transition.
+
+    ``target`` must be a legal next state per the lifecycle state machine
+    (see app.services.lifecycle). Optional ``assignee`` is required when the
+    target is ``assigned``; ``notes``/``analyst`` are recorded as provenance.
+    """
+
+    target: AlertStatus
+    assignee: Optional[str] = Field(default=None, max_length=100)
+    analyst: Optional[str] = Field(default=None, max_length=100)
+    notes: Optional[str] = Field(default="", max_length=5000)
+
+
+class AugurWebhookPayload(BaseModel):
+    """
+    Inbound callback from the Augur tier-2 hub.
+
+    Augur posts this to  POST /api/v1/webhooks/augur  when an escalated TP
+    case changes state so ThreatPulse (the Tier-1 system of record) can
+    close the loop locally.
+
+    ``event`` values:
+      - accepted      -> the case was accepted by Augur  (in_augur)
+      - in_progress   -> Augur is actively working it    (in_augur)
+      - resolved      -> Augur considers it handled       (closed_by_augur)
+      - closed        -> identical to resolved            (closed_by_augur)
+      - rejected      -> back to the analyst queue        (reopened)
+    """
+
+    alert_id: int
+    event: str
+    case_id: Optional[str] = None
+    case_url: Optional[str] = None
+    note: Optional[str] = Field(default="", max_length=5000)
 
 
 class AlertEvent(AlertBase):

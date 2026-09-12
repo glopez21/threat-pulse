@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { FiSearch, FiDownload, FiRefreshCw, FiShield, FiPlus, FiToggleLeft, FiToggleRight, FiAlertTriangle } from 'react-icons/fi'
 import toast from 'react-hot-toast'
@@ -60,8 +60,18 @@ export default function SIEM() {
         total_pages: Math.ceil(items.length / 50) || 1,
       }
     },
-    refetchInterval: 5000,
+    refetchInterval: 15000,
   })
+
+  const filteredLogs = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (logs?.data || []).filter((l) =>
+      !q ||
+      l.message?.toLowerCase().includes(q) ||
+      l.source?.toLowerCase().includes(q) ||
+      (l.ip_address || l.source_ip || '').toLowerCase().includes(q)
+    )
+  }, [logs?.data, search])
 
   const { data: correlationAlerts } = useQuery<CorrelationAlert[]>({
     queryKey: ['correlation-alerts'],
@@ -224,8 +234,14 @@ export default function SIEM() {
                     No logs found
                   </td>
                 </tr>
+              ) : filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
+                    No results{search.trim() ? ` for "${search.trim()}"` : ''}
+                  </td>
+                </tr>
               ) : (
-                logs?.data.map((log) => (
+                filteredLogs.map((log) => (
                   <tr key={log.id} className="border-b border-cyber-primary/5 hover:bg-cyber-primary/5 transition-colors">
                     <td className="px-4 py-2 text-gray-400">
                       {new Date(log.timestamp).toLocaleString()}

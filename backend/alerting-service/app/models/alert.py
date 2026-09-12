@@ -54,6 +54,27 @@ class SeverityLevelEnum(str, enum.Enum):
     CRITICAL = "critical"
 
 
+class AlertStatusEnum(str, enum.Enum):
+    """
+    Alert/case lifecycle states for the Tier-1 console.
+
+    States and the transition graph live in app.services.lifecycle; the
+    'open' value is kept as a legacy alias for 'new' so existing records
+    (the 156k rows created before the lifecycle existed) remain valid.
+    """
+
+    NEW = "new"
+    OPEN = "open"
+    TRIAGED = "triaged"
+    ASSIGNED = "assigned"
+    RESOLVING = "resolving"
+    RESOLVED = "resolved"
+    ESCALATED = "escalated"
+    IN_AUGUR = "in_augur"
+    CLOSED_BY_AUGUR = "closed_by_augur"
+    REOPENED = "reopened"
+
+
 class ChannelConfig(Base):
     """
     Channel configuration model.
@@ -147,13 +168,27 @@ class AlertRecord(Base):
     user = Column(String(100), nullable=True)
     alert_metadata = Column(JSON, default=dict)
     incident_id = Column(Integer, nullable=True)
-    status = Column(String(20), default="open", index=True)  # open | in_review | analyzed | resolved
-    analyst = Column(String(100), nullable=True)  # analyst who performed the review
+    status = Column(String(20), default="open", index=True)
+    analyst = Column(String(100), nullable=True)
     analyst_notes = Column(Text, nullable=True)
     analyzed_at = Column(DateTime(timezone=True), nullable=True)
     forwarded_to_augur = Column(Boolean, default=False)
     augur_forwarded_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.utcnow(), index=True)
+
+    # --- lifecycle additions ---
+    dedupe_key = Column(String(500), nullable=True, index=True)
+    occurrence_count = Column(Integer, default=1, nullable=False)
+    first_seen_at = Column(DateTime(timezone=True), nullable=True)
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
+    assigned_to = Column(String(100), nullable=True)
+    assigned_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    reopened_at = Column(DateTime(timezone=True), nullable=True)
+    escalation_id = Column(String(200), nullable=True)
+    augur_case_id = Column(String(200), nullable=True)
+    augur_case_url = Column(String(500), nullable=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
 
     # NOTE: NotificationLog.alert_id stores an external alert id (string), not a
     # FK to this table's PK, so no ORM relationship is defined here.

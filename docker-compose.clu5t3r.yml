@@ -15,6 +15,7 @@ services:
       ROUTING_MEDIUM_CHANNELS: '["slack","augur"]'
       ROUTING_LOW_CHANNELS: '["email","augur"]'
       ROUTING_INFO_CHANNELS: '["augur"]'
+      AUGUR_CALLBACK_TOKEN: ${AUGUR_CALLBACK_TOKEN:-}
     networks:
       - threat-pulse-net
       - augur-default

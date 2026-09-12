@@ -4,18 +4,44 @@ Alert routing service.
 Handles routing alerts to appropriate channels based on severity and configuration.
 """
 
+import hashlib
 import logging
 from typing import Dict, List, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
 
 from app.channels import channel_registry, BaseChannel
 from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.config import settings
 from app.database import async_session_factory
 from app.models.alert import NotificationLog, AlertRecord
+from app.services.lifecycle import ACTIVE_STATUSES
 
 
 logger = logging.getLogger(__name__)
+
+
+def dedupe_key(alert: AlertEvent) -> Optional[str]:
+    """
+    Stable identity for an alert so repeated/fan-out copies collapse together.
+
+    Two alerts with the same title/source/source_ip/user are treated as the
+    same underlying condition even if timestamps differ.
+    """
+    try:
+        raw = "|".join(
+            [
+                (alert.source or "unknown").strip().lower(),
+                (alert.title or "").strip().lower(),
+                (alert.source_ip or "").strip().lower(),
+                (alert.user or "").strip().lower(),
+            ]
+        )
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+    except Exception as e:
+        logger.debug(f"dedupe_key failed: {e}")
+        return None
 
 
 class AlertRouter:
@@ -61,7 +87,8 @@ class AlertRouter:
         return self.routing_rules.get(severity, [])
 
     async def route_alert(
-        self, alert: AlertEvent, explicit_channels: Optional[List[str]] = None
+        self, alert: AlertEvent, explicit_channels: Optional[List[str]] = None,
+        record_id: Optional[int] = None,
     ) -> Dict[str, bool]:
         """
         Route an alert to appropriate channels.
@@ -70,6 +97,8 @@ class AlertRouter:
             alert: Alert event to route
             explicit_channels: Optional list of channel names to use
                               (overrides severity-based routing)
+            record_id: If set, reuse this existing AlertRecord (endpoint path)
+                       instead of creating/updating one here.
 
         Returns:
             Dictionary mapping channel names to success status
@@ -87,8 +116,8 @@ class AlertRouter:
             )
             channel_names = self.get_channels_for_severity(severity)
 
-        # Store alert record
-        alert_record = await self._store_alert_record(alert)
+        # Store/de-duplicate the alert record
+        alert_record = await self._store_alert_record(alert, record_id=record_id)
 
         # Route to each channel
         for channel_name in channel_names:
@@ -112,34 +141,106 @@ class AlertRouter:
 
         return results
 
-    async def _store_alert_record(self, alert: AlertEvent) -> Optional[AlertRecord]:
+    async def _store_alert_record(
+        self, alert: AlertEvent, record_id: Optional[int] = None
+    ) -> Optional[AlertRecord]:
         """
-        Store alert in database for auditing.
+        Store (or update) alert in database for auditing.
 
-        Args:
-            alert: Alert event to store
-
-        Returns:
-            Created AlertRecord or None on error
+        Applies deduplication: if an active record with the same identity key
+        was first seen within the configured window, its occurrence counter is
+        incremented instead of inserting a new row. This bounds the alert
+        table against hot/fan-out noise while preserving history via the
+        counter and last-seen timestamps.
         """
         try:
+            now = datetime.now(timezone.utc)
             async with async_session_factory() as session:
-                record = AlertRecord(
-                    external_id=alert.alert_id,
-                    title=alert.title,
-                    message=alert.message,
-                    severity=alert.severity.value
-                    if isinstance(alert.severity, SeverityLevel)
-                    else alert.severity,
-                    source=alert.source,
-                    source_ip=alert.source_ip,
-                    user=alert.user,
-                    alert_metadata=alert.metadata,
-                    incident_id=alert.metadata.get("incident_id"),
-                )
-                session.add(record)
-                await session.commit()
-                await session.refresh(record)
+                # Path 1: endpoint already created the record; reuse it.
+                if record_id is not None:
+                    existing = await session.get(AlertRecord, record_id)
+                    if existing:
+                        record = existing
+                    else:
+                        record = AlertRecord(
+                            external_id=alert.alert_id,
+                            title=alert.title,
+                            message=alert.message,
+                            severity=alert.severity.value
+                            if isinstance(alert.severity, SeverityLevel)
+                            else alert.severity,
+                            source=alert.source,
+                            source_ip=alert.source_ip,
+                            user=alert.user,
+                            alert_metadata=alert.metadata,
+                            incident_id=alert.metadata.get("incident_id"),
+                            occurrence_count=1,
+                            first_seen_at=now,
+                            last_seen_at=now,
+                        )
+                        session.add(record)
+                        await session.commit()
+                        await session.refresh(record)
+                        return record
+                else:
+                    # Path 2: subscriber path - dedupe against active records.
+                    key = dedupe_key(alert)
+                    record = None
+                    if key:
+                        window = datetime.now(timezone.utc) - timedelta(
+                            seconds=settings.dedupe_window_seconds
+                        )
+                        result = await session.execute(
+                            select(AlertRecord)
+                            .where(
+                                AlertRecord.dedupe_key == key,
+                                AlertRecord.status.in_(list(ACTIVE_STATUSES)),
+                                AlertRecord.last_seen_at >= window,
+                            )
+                            .order_by(AlertRecord.last_seen_at.desc())
+                            .limit(1)
+                        )
+                        record = result.scalars().first()
+                    if record is not None:
+                        record.occurrence_count = (record.occurrence_count or 1) + 1
+                        record.last_seen_at = now
+                        message = alert.message or record.message
+                        if message and message != record.message:
+                            record.message = f"{record.message}\n… {message[:2000]}"
+                        record.alert_metadata = {
+                            **(record.alert_metadata or {}),
+                            "last_merged_title": alert.title,
+                            "last_merged_id": alert.alert_id,
+                        }
+                        await session.commit()
+                        await session.refresh(record)
+                        logger.info(
+                            "Dedup merged alert '%s' into existing record #%s "
+                            "(occurrences=%s)",
+                            alert.title[:60], record.id, record.occurrence_count,
+                        )
+                        return record
+                    record = AlertRecord(
+                        external_id=alert.alert_id,
+                        title=alert.title,
+                        message=alert.message,
+                        severity=alert.severity.value
+                        if isinstance(alert.severity, SeverityLevel)
+                        else alert.severity,
+                        source=alert.source,
+                        source_ip=alert.source_ip,
+                        user=alert.user,
+                        alert_metadata=alert.metadata,
+                        incident_id=alert.metadata.get("incident_id"),
+                        dedupe_key=key,
+                        occurrence_count=1,
+                        first_seen_at=now,
+                        last_seen_at=now,
+                    )
+                    session.add(record)
+                    await session.commit()
+                    await session.refresh(record)
+                    return record
                 return record
         except Exception as e:
             logger.error(f"Error storing alert record: {e}")

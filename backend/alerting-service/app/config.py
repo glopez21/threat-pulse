@@ -86,6 +86,15 @@ class Settings(BaseSettings):
     automation_dedupe_seconds: int = 300
     incident_dedupe_seconds: int = 3600
 
+    # Alert lifecycle / deduplication
+    # Two alerts with the same dedupe key within this many seconds collapse
+    # into a single open record (occurrence_count incremented) instead of
+    # creating a new row -- bounds the alert table against hot/fan-out noise.
+    dedupe_window_seconds: int = 3600
+    # Secret that the Augur reverse webhook must present (X-ThreatPulse-Token)
+    # so external callbacks can transition TP alerts. Empty = callbacks disabled.
+    augur_callback_token: str = ""
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",
