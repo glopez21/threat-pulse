@@ -1,14 +1,15 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
-from app.core.database import init_db, close_db, engine
-from app.api.v1 import logs, alerts, rules, dashboard
-from app.api.v1 import webhooks
+from app.api.v1 import alerts, dashboard, logs, rules, webhooks
+from app.core.config import settings
+from app.core.database import close_db, engine, init_db
 from app.services.rule_catalog import ensure_seed_rules
 from app.services.syslog_listener import SyslogListener
 from app.services.timescale import prepare_timescale
-from sqlalchemy import text
 
 _syslog_listener = SyslogListener()
 

@@ -54,6 +54,7 @@ async def _promote_to_hypertable(engine: AsyncEngine, retry_days: int) -> None:
 
     logger.info("Promoting log_entries to a TimescaleDB hypertable (one-time migration)")
     async with engine.begin() as conn:
+        await conn.execute(text("SET LOCAL lock_timeout = '15s'"))
         # Remove the FK from the (empty) alerts table so the log_entries
         # PK can be dropped without constraint conflicts.
         await conn.execute(
@@ -96,6 +97,7 @@ async def _enable_compression(engine: AsyncEngine) -> None:
         return
 
     async with engine.begin() as conn:
+        await conn.execute(text("SET LOCAL lock_timeout = '15s'"))
         await conn.execute(
             text(
                 "ALTER TABLE log_entries SET ("
@@ -120,6 +122,7 @@ async def _add_retention(engine: AsyncEngine, retention_days: int) -> None:
         return
 
     async with engine.begin() as conn:
+        await conn.execute(text("SET LOCAL lock_timeout = '15s'"))
         await conn.execute(
             text(
                 "SELECT add_retention_policy('log_entries', "
