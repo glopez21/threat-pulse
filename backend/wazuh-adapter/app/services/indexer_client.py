@@ -71,7 +71,7 @@ class IndexerClient:
             },
             "aggs": {
                 "by_level": {"terms": {"field": "rule.level", "size": 20, "missing": 0}},
-                "by_rule": {"terms": {"field": "rule.description.keyword", "size": 8}},
+                "by_rule": {"terms": {"field": "rule.id", "size": 8}},
                 "by_agent": {"terms": {"field": "agent.name", "size": 8}},
                 "critical_24h": {
                     "filter": {"range": {"rule.level": {"gte": 13}}},

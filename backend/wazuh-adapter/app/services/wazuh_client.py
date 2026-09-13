@@ -26,11 +26,7 @@ class WazuhAPIClient:
             async with httpx.AsyncClient(verify=settings.VERIFY_TLS) as client:
                 resp = await client.post(
                     f"{settings.WAZUH_API_URL}/security/user/authenticate",
-                    headers={"Content-Type": "application/json"},
-                    json={
-                        "username": settings.WAZUH_API_USER,
-                        "password": settings.WAZUH_API_PASSWORD,
-                    },
+                    auth=(settings.WAZUH_API_USER, settings.WAZUH_API_PASSWORD),
                     timeout=settings.REQUEST_TIMEOUT,
                 )
                 resp.raise_for_status()

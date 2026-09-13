@@ -5,6 +5,7 @@ manager API (agents) and the indexer (alert volumes/detections). Results are
 cached briefly so a busy dashboard doesn't hammer the indexer.
 """
 
+import functools
 import logging
 import time
 
@@ -23,6 +24,7 @@ _cache: dict[str, tuple[float, object]] = {}
 
 def _cached(key: str, ttl: int):
     def wrap(fn):
+        @functools.wraps(fn)
         async def inner(*args, **kwargs):
             now = time.monotonic()
             hit = _cache.get(key)
@@ -41,12 +43,13 @@ def _cached(key: str, ttl: int):
 @_cached("stats", settings.EDR_CACHE_TTL_SECONDS)
 async def stats():
     agents_data = await wazuh_api.agents_summary()
+    status = (agents_data or {}).get("status") or {}
     agents_stats = {
-        "total": _nested(agents_data, "total"),
-        "active": _nested(agents_data, "active"),
-        "disconnected": _nested(agents_data, "disconnected"),
-        "never_connected": _nested(agents_data, "never_connected"),
-        "unconnected": _nested(agents_data, "unconnected"),
+        "total": sum(status.values()),
+        "active": status.get("active", 0),
+        "disconnected": status.get("disconnected", 0),
+        "never_connected": status.get("never_connected", 0),
+        "unconnected": status.get("unconnected", 0),
     }
     return {
         "agents": agents_stats,
@@ -68,10 +71,3 @@ async def recent(
     min_level: int = Query(7, ge=0, le=15),
 ):
     return {"detections": await indexer.recent(limit=limit, min_level=min_level)}
-
-
-def _nested(data: dict, key: str):
-    item = (data or {}).get(key)
-    if isinstance(item, dict):
-        return item.get("items", 0)
-    return item or 0
