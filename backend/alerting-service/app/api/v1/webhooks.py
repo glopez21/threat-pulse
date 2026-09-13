@@ -4,12 +4,18 @@ Inbound webhook receivers.
 The Augur tier-2 hub posts lifecycle callbacks here when an escalated
 ThreatPulse case changes state, so ThreatPulse (the Tier-1 system of record)
 can update its alert without polling.
+
+Augur also mirrors every ingested alert back to this endpoint as an event
+echo (``event_type=threatpulse_alert``). Echoes carry no alert id and are
+acknowledged without changing alert state.
 """
 
 import logging
 from datetime import UTC, datetime
+from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,27 +45,26 @@ EVENT_TARGETS = {
 }
 
 
-@router.post("/augur")
-async def augur_callback(
-    body: AugurWebhookPayload,
-    x_threatpulse_token: str = Header(default=""),
-    db: AsyncSession = Depends(get_db),
-):
+def classify_augur_payload(payload: dict[str, Any]) -> str:
     """
-    Apply a state update from the Augur tier-2 hub.
+    Classify an inbound body from Augur.
 
-    The callback must present the configured ``augur_callback_token`` via the
-    ``X-ThreatPulse-Token`` header (config: AUGUR_CALLBACK_TOKEN). When the
-    token is not configured, callback processing is disabled and a 503 is
-    returned so Augur can retry later.
+    Returns ``"lifecycle"`` for incident callbacks (have ``alert_id`` and
+    ``event``), ``"echo"`` for mirrored event feeds, or ``"unknown"``.
     """
-    if not settings.augur_callback_token:
-        raise HTTPException(
-            status_code=503,
-            detail="Augur callbacks are not enabled (AUGUR_CALLBACK_TOKEN unset)",
-        )
-    if x_threatpulse_token != settings.augur_callback_token:
-        raise HTTPException(status_code=401, detail="Invalid callback token")
+    if payload.get("event") and "alert_id" in payload:
+        return "lifecycle"
+    if payload.get("event_type") == "threatpulse_alert":
+        return "echo"
+    return "unknown"
+
+
+async def _apply_lifecycle_callback(payload: dict, db: AsyncSession) -> dict:
+    """Validate and apply a lifecycle callback produced by Augur."""
+    try:
+        body = AugurWebhookPayload(**payload)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Malformed Augur callback")
 
     result = await db.execute(select(AlertRecord).where(AlertRecord.id == body.alert_id))
     record = result.scalar_one_or_none()
@@ -134,3 +139,40 @@ async def augur_callback(
         "status": record.status,
         "case_id": record.augur_case_id,
     }
+
+
+@router.post("/augur")
+async def augur_callback(
+    body: dict[str, Any] = Body(...),
+    x_threatpulse_token: str = Header(default=""),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Receives callbacks from the Augur tier-2 hub.
+
+    Requires the configured ``augur_callback_token`` via the
+    ``X-ThreatPulse-Token`` header (config: AUGUR_CALLBACK_TOKEN). When the
+    token is not configured, callback processing is disabled and a 503 is
+    returned so Augur can retry later.
+
+    Lifecycle callbacks update the alert state (in_augur / closed_by_augur /
+    reopened). Event echoes are acknowledged and discarded.
+    """
+    if not settings.augur_callback_token:
+        raise HTTPException(
+            status_code=503,
+            detail="Augur callbacks are not enabled (AUGUR_CALLBACK_TOKEN unset)",
+        )
+    if x_threatpulse_token != settings.augur_callback_token:
+        raise HTTPException(status_code=401, detail="Invalid callback token")
+
+    kind = classify_augur_payload(body)
+    if kind == "echo":
+        logger.debug(
+            "Ignoring Augur event echo (event_type=threatpulse_alert, id=%s)",
+            body.get("id"),
+        )
+        return {"ok": True, "handled": False, "event_type": "threatpulse_alert"}
+    if kind == "lifecycle":
+        return await _apply_lifecycle_callback(body, db)
+    raise HTTPException(status_code=422, detail="Unsupported Augur payload")
