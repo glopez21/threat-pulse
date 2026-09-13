@@ -101,8 +101,15 @@ class WebhookChannel(BaseChannel):
             value = getattr(alert, field, None)
             if value is not None:
                 payload[field] = value
-        if alert.metadata:
-            payload["metadata"] = alert.metadata
+
+        # Carry the ThreatPulse alert id into the event metadata so Augur's
+        # incident layer can resolve it and issue reverse callbacks to
+        # TP's /api/v1/webhooks/augur (which requires alert_id).
+        meta = dict(alert.metadata or {})
+        if alert.alert_id:
+            meta.setdefault("tp_alert_id", alert.alert_id)
+        if meta:
+            payload["metadata"] = meta
 
         context: Dict[str, Any] = {}
         if alert.source_ip:

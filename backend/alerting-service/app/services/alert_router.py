@@ -119,6 +119,12 @@ class AlertRouter:
         # Store/de-duplicate the alert record
         alert_record = await self._store_alert_record(alert, record_id=record_id)
 
+        # Propagate the TP record id into the alert so downstream channels
+        # (notably the Augur webhook) reference the Tier-1 alert by its
+        # canonical id, enabling Augur's reverse callbacks to target it.
+        if alert_record and not alert.alert_id:
+            alert.alert_id = str(alert_record.id)
+
         # Route to each channel
         for channel_name in channel_names:
             channel = channel_registry.get_channel(channel_name)
