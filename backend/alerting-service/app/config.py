@@ -86,6 +86,15 @@ class Settings(BaseSettings):
     automation_dedupe_seconds: int = 300
     incident_dedupe_seconds: int = 3600
 
+    # Automatic escalation to the Augur tier-2 hub.
+    # When enabled, high/critical alerts from ``auto_escalate_sources`` are
+    # forwarded to Augur (moved to ``escalated``) as soon as they are ingested,
+    # without waiting for an analyst to hit the escalate endpoint.
+    auto_escalate_enabled: bool = True
+    auto_escalate_sources: list[str] = ["wazuh"]
+    # Minimum seconds between auto-escalation attempts for the same alert record.
+    auto_escalate_dedupe_seconds: int = 3600
+
     # Alert lifecycle / deduplication
     # Two alerts with the same dedupe key within this many seconds collapse
     # into a single open record (occurrence_count incremented) instead of
@@ -101,6 +110,7 @@ class Settings(BaseSettings):
         "routing_medium_channels",
         "routing_low_channels",
         "routing_info_channels",
+        "auto_escalate_sources",
         mode="before",
     )
     @classmethod

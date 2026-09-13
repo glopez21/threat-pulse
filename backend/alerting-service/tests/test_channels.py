@@ -255,5 +255,51 @@ class TestBaseChannel:
         assert channel._format_severity_emoji("unknown") == "🔵"
 
 
+class TestWebhookAugurLinkage:
+    """Tests for the Augur webhook payload carrying the ThreatPulse alert id.
+
+    This is the linkage that lets Augur resolve a TP alert and issue reverse
+    callbacks to /api/v1/webhooks/augur (which requires a numeric alert_id).
+    """
+
+    def _webhook(self):
+        from app.channels.webhook import WebhookChannel
+
+        return WebhookChannel(config={"url": "http://augur-test/", "enabled": True})
+
+    def test_payload_exposes_tp_alert_id_when_present(self):
+        from app.schemas.alerts import AlertEvent
+
+        channel = self._webhook()
+        alert = AlertEvent(
+            title="sshd brute force",
+            message="brute force detected",
+            severity=SeverityLevel.HIGH,
+            source="wazuh",
+            source_ip="127.0.0.1",
+            alert_id="159102",
+            metadata={"rule_id": "5763"},
+        )
+        payload = channel._format_message_impl(alert)
+        assert payload["payload"]["metadata"]["tp_alert_id"] == "159102"
+        assert payload["payload"]["alert_id"] == "159102"
+        assert payload["payload"]["metadata"]["rule_id"] == "5763"
+
+    def test_payload_omits_alert_id_when_absent(self):
+        from app.schemas.alerts import AlertEvent
+
+        channel = self._webhook()
+        alert = AlertEvent(
+            title="no id yet",
+            message="message",
+            severity=SeverityLevel.MEDIUM,
+            source="wazuh",
+            metadata={"rule_id": "5551"},
+        )
+        payload = channel._format_message_impl(alert)
+        assert "tp_alert_id" not in payload["payload"].get("metadata", {})
+        assert "alert_id" not in payload["payload"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

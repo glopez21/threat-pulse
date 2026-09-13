@@ -24,8 +24,8 @@ from app.schemas.alerts import (
     SeverityLevel,
 )
 from app.models.alert import AlertRecord, NotificationLog, ChannelConfig
-from app.channels import create_channel_from_config
 from app.services.alert_router import alert_router, dedupe_key as _dedupe_key
+from app.services.escalation import forward_escalation
 from app.services.lifecycle import (
     validate_transition,
     available_transitions,
@@ -381,89 +381,16 @@ async def escalate_alert(
     if not record:
         raise HTTPException(status_code=404, detail="Alert not found")
 
-    try:
-        target = validate_transition(record.status, ESCALATED)
-        if target != ESCALATED:
-            # already effectively escalated; allow idempotent re-forward
-            target = record.status
-    except TransitionError as e:
-        raise HTTPException(status_code=409, detail=e.message)
-
-    # Look up the configured 'augur' webhook channel
-    config_result = await db.execute(
-        select(ChannelConfig).where(ChannelConfig.name == "augur")
+    ok, error_code, message = await forward_escalation(
+        db, record, notes=body.notes or "", analyst=body.analyst or ""
     )
-    config = config_result.scalar_one_or_none()
+    if not ok:
+        if error_code == "transition":
+            raise HTTPException(status_code=409, detail=message)
+        if error_code == "no_channel":
+            raise HTTPException(status_code=404, detail=message)
+        raise HTTPException(status_code=502, detail=message)
 
-    if not config:
-        raise HTTPException(
-            status_code=404,
-            detail="No 'augur' channel configured",
-        )
-
-    channel = create_channel_from_config(
-        config.channel_type,
-        {
-            "config": config.config,
-            "enabled": True,
-            "severity_min": config.severity_min,
-        },
-    )
-
-    if not channel:
-        raise HTTPException(
-            status_code=502,
-            detail="Configured 'augur' channel could not be instantiated",
-        )
-
-    escalation_id = f"tp-alert-{record.id}"
-
-    event = AlertEvent(
-        title=record.title,
-        message=record.message,
-        severity=record.severity,
-        source=record.source,
-        source_ip=record.source_ip,
-        user=record.user,
-        metadata={
-            **(record.alert_metadata or {}),
-            "escalation_id": escalation_id,
-            "notes": body.notes or "",
-            "occurrences": record.occurrence_count or 1,
-            "first_seen_at": record.first_seen_at.isoformat()
-            if record.first_seen_at
-            else None,
-            "tp_alert_id": record.id,
-        },
-        alert_id=f"alert-{record.id}",
-    )
-    if body.analyst:
-        event.metadata["analyst"] = body.analyst
-
-    try:
-        success = await channel.send_async(event)
-    except Exception as e:  # pragma: no cover - defensive
-        logger.error(f"Error escalating alert {record.id} to Augur: {e}")
-        success = False
-
-    if not success:
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to forward alert to Augur",
-        )
-
-    now = datetime.now(timezone.utc)
-    record.status = ESCALATED
-    record.forwarded_to_augur = True
-    record.augur_forwarded_at = now
-    record.escalation_id = escalation_id
-    if body.analyst:
-        record.analyst = body.analyst or record.analyst
-    if body.notes:
-        record.analyst_notes = body.notes
-
-    await db.commit()
-    await db.refresh(record)
     return _to_response(record)
 
 

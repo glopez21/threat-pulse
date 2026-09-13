@@ -18,6 +18,7 @@ from app.database import async_session_factory
 from app.models.alert import AlertRecord
 from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.services.alert_router import alert_router
+from app.services.escalation import forward_escalation
 
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ class AlertSubscriber:
         # dedupe caches: timestamp of last automation/incident per key
         self._automation_recent: Dict[str, float] = {}
         self._incident_recent: Dict[str, float] = {}
+        self._escalation_recent: Dict[str, float] = {}
         self._incident_down_warned = False
         self._incident_down_url = ""
 
@@ -294,6 +296,65 @@ class AlertSubscriber:
             logger.error(f"Error creating incident: {e}")
             return False
 
+    async def _auto_escalate(self, alert) -> None:
+        """
+        Escalate high/critical alerts from the configured sources to Augur
+        without an analyst: forward the alert as an escalation (which moves it
+        to ``escalated``) so Augur's reverse callbacks can drive the case.
+
+        Best-effort; failures are logged but do not raise.
+        """
+        try:
+            if not settings.auto_escalate_enabled:
+                return
+            sources = settings.auto_escalate_sources or []
+            if (alert.source or "").lower() not in [s.lower() for s in sources]:
+                return
+            if not alert.alert_id:
+                logger.info("Auto-escalation skipped: no TP record id on %s", alert.title[:50])
+                return
+            try:
+                alert_pk = int(alert.alert_id)
+            except (TypeError, ValueError):
+                logger.info("Auto-escalation skipped: non-numeric alert id %r", alert.alert_id)
+                return
+
+            now = time.time()
+            key = f"escalate:{alert_pk}"
+            if now - self._escalation_recent.get(key, 0.0) < settings.auto_escalate_dedupe_seconds:
+                return
+            self._escalation_recent[key] = now
+            if len(self._escalation_recent) > 2000:
+                self._escalation_recent = {
+                    k: v for k, v in self._escalation_recent.items()
+                    if now - v < settings.auto_escalate_dedupe_seconds
+                }
+
+            async with async_session_factory() as session:
+                record = await session.get(AlertRecord, alert_pk)
+                if record is None:
+                    return
+                ok, error_code, message = await forward_escalation(
+                    session,
+                    record,
+                    notes=(
+                        "Auto-escalated by Tier-1 policy "
+                        f"(severity {alert.severity.value}, source {alert.source})"
+                    ),
+                    analyst="tier1-auto",
+                )
+            if ok:
+                logger.info(
+                    "Auto-escalated alert #%s to Augur: %s", alert_pk, alert.title[:60]
+                )
+            else:
+                logger.info(
+                    "Auto-escalation for alert #%s skipped (%s): %s",
+                    alert_pk, error_code, message[:120],
+                )
+        except Exception as e:
+            logger.error(f"Error auto-escalating alert: {e}")
+
     async def _handle_message(self, channel: str, message: str) -> None:
         """
         Handle a received message from a channel.
@@ -333,6 +394,7 @@ class AlertSubscriber:
             if alert.severity in (SeverityLevel.HIGH, SeverityLevel.CRITICAL):
                 await self._create_incident(alert)
                 await self._trigger_automation(alert)
+                await self._auto_escalate(alert)
 
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON in message from {channel}: {e}")
