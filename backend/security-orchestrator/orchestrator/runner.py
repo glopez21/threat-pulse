@@ -14,11 +14,10 @@ This module:
 ================================================================================
 """
 
-import subprocess
 import json
 import os
+import subprocess
 import sys
-from typing import Dict, List
 
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -68,18 +67,14 @@ class OrchestratorRunner:
         if CustomModel:
             try:
                 # Load or create predictor
-                base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
                 try:
                     self.custom_model = SeverityPredictor()
-                    console.print(
-                        "[green]✓[/green] Custom AI model loaded (keyword-based)"
-                    )
+                    console.print("[green]✓[/green] Custom AI model loaded (keyword-based)")
                 except Exception as e:
                     if verbose:
-                        console.print(
-                            f"[yellow]! Could not load predictor: {e}[/yellow]"
-                        )
+                        console.print(f"[yellow]! Could not load predictor: {e}[/yellow]")
                 else:
                     # Try original model
                     model_path = os.path.join(
@@ -92,9 +87,7 @@ class OrchestratorRunner:
                         console.print("[green]✓[/green] Custom AI model loaded")
             except Exception as e:
                 if verbose:
-                    console.print(
-                        f"[yellow]! Could not load custom model: {e}[/yellow]"
-                    )
+                    console.print(f"[yellow]! Could not load custom model: {e}[/yellow]")
         else:
             console.print("[yellow]! Custom model not available[/yellow]")
 
@@ -105,9 +98,7 @@ class OrchestratorRunner:
                 if self.ai_client.is_available():
                     console.print("[green]✓[/green] Ollama AI agent connected")
                 else:
-                    console.print(
-                        "[yellow]![/yellow] AI agent not available (Ollama not running)"
-                    )
+                    console.print("[yellow]![/yellow] AI agent not available (Ollama not running)")
             except Exception as e:
                 if self.verbose:
                     console.print(f"[dim]AI client init: {e}[/dim]")
@@ -120,15 +111,13 @@ class OrchestratorRunner:
         status_table.add_column("Component", style="cyan")
         status_table.add_column("Status", style="green")
 
-        status_table.add_row(
-            "AI Agent", "Connected" if self.ai_client else "Unavailable"
-        )
+        status_table.add_row("AI Agent", "Connected" if self.ai_client else "Unavailable")
         status_table.add_row("Scripts Dir", self.config.get("scripts_dir"))
         status_table.add_row("Results", str(len(self.results)))
 
         console.print(status_table)
 
-    def _run_script(self, script_name: str, args: List[str] = None) -> Dict:
+    def _run_script(self, script_name: str, args: list[str] = None) -> dict:
         """
         Run a security script and capture output.
 
@@ -256,7 +245,7 @@ class OrchestratorRunner:
         Args:
             watch: Enable continuous monitoring
         """
-        console.print(f"\n[cyan]Starting threat detection...[/cyan]")
+        console.print("\n[cyan]Starting threat detection...[/cyan]")
 
         args = ["--log", "/var/log/auth.log"]  # Default
         if watch:
@@ -313,7 +302,7 @@ class OrchestratorRunner:
 
         response = self.ai_client.query(question, context=context)
 
-        console.print(f"\n[green]AI Response:[/green]")
+        console.print("\n[green]AI Response:[/green]")
         console.print(response)
 
         return {"response": response}
@@ -415,9 +404,7 @@ class OrchestratorRunner:
             if isinstance(port_scan, dict):
                 output = port_scan.get("stdout", "")
 
-                result = self.custom_model.predict(
-                    description=output, cvss=5.0, cwe=None
-                )
+                result = self.custom_model.predict(description=output, cvss=5.0, cwe=None)
 
                 if result["risk"]:
                     console.print(f"  [{result['risk']}] Port scan analyzed")
@@ -438,9 +425,7 @@ def main():
     parser.add_argument("--target", "-t", help="Target host/network to scan")
     parser.add_argument("--scan", help="Alias for --target")
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
-    parser.add_argument(
-        "--interactive", "-i", action="store_true", help="Interactive mode"
-    )
+    parser.add_argument("--interactive", "-i", action="store_true", help="Interactive mode")
     parser.add_argument("--ai", action="store_true", help="Enable AI analysis")
     args, unknown = parser.parse_known_args()
 
@@ -465,7 +450,7 @@ def main():
             except KeyboardInterrupt:
                 break
     elif target:
-        results = runner.run_full_assessment(target)
+        runner.run_full_assessment(target)
         if args.ai and runner.ai_client:
             runner.run_ai_query("Analyze these results and provide recommendations.")
     else:

@@ -1,6 +1,6 @@
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TriageRequest(BaseModel):
@@ -18,15 +18,15 @@ class ApprovalRequest(BaseModel):
     session_id: str
     action_id: int
     approved: bool
-    decision_by: Optional[str] = None
+    decision_by: str | None = None
 
 
 class SessionTurn(BaseModel):
     turn_number: int
-    thought: Optional[str] = None
-    action: Optional[str] = None
-    action_input: Optional[dict] = None
-    observation: Optional[str] = None
+    thought: str | None = None
+    action: str | None = None
+    action_input: dict | None = None
+    observation: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -34,9 +34,9 @@ class SessionTurn(BaseModel):
 
 class SessionResponse(BaseModel):
     session_id: str
-    alert_id: Optional[str] = None
+    alert_id: str | None = None
     status: str
-    conclusion: Optional[str] = None
+    conclusion: str | None = None
     turn_count: int
     turns: list[SessionTurn] = []
     created_at: datetime

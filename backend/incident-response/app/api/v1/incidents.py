@@ -1,16 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional, List
-
 from app.core.database import get_db
+from app.models.incident import Incident
 from app.schemas.incident import (
     IncidentCreate,
     IncidentResponse,
     IncidentStats,
 )
-from app.models.incident import Incident
 from app.services.incident_service import IncidentService
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -19,18 +17,16 @@ router = APIRouter()
 async def create_incident(
     incident_data: IncidentCreate, created_by: int = 1, db: AsyncSession = Depends(get_db)
 ):
-    incident = await IncidentService.create_incident(
-        db, incident_data.model_dump(), created_by
-    )
+    incident = await IncidentService.create_incident(db, incident_data.model_dump(), created_by)
     return incident
 
 
-@router.get("", response_model=List[IncidentResponse])
+@router.get("", response_model=list[IncidentResponse])
 async def list_incidents(
-    severity: Optional[str] = None,
-    status: Optional[str] = None,
-    category: Optional[str] = None,
-    assigned_to: Optional[int] = None,
+    severity: str | None = None,
+    status: str | None = None,
+    category: str | None = None,
+    assigned_to: int | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -46,9 +42,7 @@ async def list_incidents(
     if assigned_to:
         query = query.where(Incident.assigned_to == assigned_to)
 
-    result = await db.execute(
-        query.order_by(Incident.created_at.desc()).offset(skip).limit(limit)
-    )
+    result = await db.execute(query.order_by(Incident.created_at.desc()).offset(skip).limit(limit))
     return result.scalars().all()
 
 
@@ -88,9 +82,7 @@ async def get_incident(incident_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Incident).where(Incident.id == incident_id))
     incident = result.scalar_one_or_none()
     if not incident:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
     return incident
 
 
@@ -100,9 +92,7 @@ async def update_incident_status(
 ):
     incident = await IncidentService.update_status(db, incident_id, status, user_id)
     if not incident:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
     return {"status": "updated", "new_status": status}
 
 
@@ -115,7 +105,5 @@ async def assign_incident(
 ):
     incident = await IncidentService.assign_incident(db, incident_id, analyst_id, assigned_by)
     if not incident:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Incident not found")
     return {"status": "assigned", "analyst_id": analyst_id}

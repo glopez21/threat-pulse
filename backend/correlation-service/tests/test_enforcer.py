@@ -3,11 +3,11 @@
 import threading
 
 from app.services.enforcer import (
-    Enforcer,
-    EnforcementAction,
-    ENFORCEMENT_RULES,
     ACTION_BLOCK_IP,
     ACTION_SEND_WEBHOOK,
+    ENFORCEMENT_RULES,
+    EnforcementAction,
+    Enforcer,
 )
 
 
@@ -31,7 +31,13 @@ class TestEnforcementRules:
 
     def test_severity_order(self):
         from app.services.enforcer import SEVERITY_ORDER
-        assert SEVERITY_ORDER["low"] < SEVERITY_ORDER["medium"] < SEVERITY_ORDER["high"] < SEVERITY_ORDER["critical"]
+
+        assert (
+            SEVERITY_ORDER["low"]
+            < SEVERITY_ORDER["medium"]
+            < SEVERITY_ORDER["high"]
+            < SEVERITY_ORDER["critical"]
+        )
 
 
 class TestEnforcerEvaluate:
@@ -116,32 +122,38 @@ class TestEnforcerLog:
     def test_action_log_limit(self):
         enforcer = Enforcer()
         for i in range(10):
-            enforcer.evaluate_alert({
-                "rule_name": "brute_force_ssh",
-                "severity": "high",
-                "source_ip": f"10.0.0.{i}",
-            })
+            enforcer.evaluate_alert(
+                {
+                    "rule_name": "brute_force_ssh",
+                    "severity": "high",
+                    "source_ip": f"10.0.0.{i}",
+                }
+            )
         log = enforcer.get_action_log(limit=3)
         assert len(log) == 3
 
     def test_action_log_includes_success(self):
         enforcer = Enforcer()
-        enforcer.evaluate_alert({
-            "rule_name": "brute_force_ssh",
-            "severity": "high",
-            "source_ip": "10.0.0.88",
-        })
+        enforcer.evaluate_alert(
+            {
+                "rule_name": "brute_force_ssh",
+                "severity": "high",
+                "source_ip": "10.0.0.88",
+            }
+        )
         log = enforcer.get_action_log()
         assert "success" in log[0]
         assert "executed_at" in log[0]
 
     def test_stats(self):
         enforcer = Enforcer()
-        enforcer.evaluate_alert({
-            "rule_name": "brute_force_ssh",
-            "severity": "high",
-            "source_ip": "10.0.0.1",
-        })
+        enforcer.evaluate_alert(
+            {
+                "rule_name": "brute_force_ssh",
+                "severity": "high",
+                "source_ip": "10.0.0.1",
+            }
+        )
         stats = enforcer.get_stats()
         assert stats["total_actions"] >= 1
         assert stats["by_type"].get(ACTION_BLOCK_IP, 0) >= 1
@@ -163,13 +175,19 @@ class TestEnforcementAction:
     def test_cooldowns_thread_safe(self):
         enforcer = Enforcer()
         results = []
+
         def fire():
             for _ in range(3):
-                results.append(enforcer.evaluate_alert({
-                    "rule_name": "brute_force_ssh",
-                    "severity": "high",
-                    "source_ip": "10.0.0.99",
-                }))
+                results.append(
+                    enforcer.evaluate_alert(
+                        {
+                            "rule_name": "brute_force_ssh",
+                            "severity": "high",
+                            "source_ip": "10.0.0.99",
+                        }
+                    )
+                )
+
         threads = [threading.Thread(target=fire) for _ in range(5)]
         for t in threads:
             t.start()

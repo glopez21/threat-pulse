@@ -5,12 +5,12 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
+from app.api.v1.agents import router as agents_router
+from app.api.v1.auth_routes import router as auth_router
 from app.core.config import settings
-from app.core.database import init_db, close_db, async_session_factory
+from app.core.database import async_session_factory, close_db, init_db
 from app.core.security import get_password_hash
 from app.models.user import UserModel
-from app.api.v1.auth_routes import router as auth_router
-from app.api.v1.agents import router as agents_router
 
 logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
@@ -88,9 +88,11 @@ async def health():
 @app.get("/metrics")
 async def metrics():
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000)

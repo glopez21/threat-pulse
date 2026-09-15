@@ -1,9 +1,4 @@
-from typing import Optional
 from uuid import UUID
-
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.schemas import (
     AlertListResponse,
@@ -21,10 +16,13 @@ from api.schemas import (
 )
 from db.database import async_session_factory
 from db.models import UebaAlert, UserScore
+from fastapi import APIRouter, Depends, HTTPException, Query
 from ingestion.auth_consumer import AuthEventConsumer
 from ingestion.data_consumer import DataEventConsumer
 from ingestion.net_consumer import NetEventConsumer
 from ingestion.proc_consumer import ProcEventConsumer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -79,9 +77,7 @@ async def list_users(
     axes, with the triggering axes and most-recent activity time derived
     from their stored UEBA scores.
     """
-    result = await db.execute(
-        select(UserScore).order_by(UserScore.timestamp.desc()).limit(2000)
-    )
+    result = await db.execute(select(UserScore).order_by(UserScore.timestamp.desc()).limit(2000))
     rows = result.scalars().all()
 
     alert_result = await db.execute(
@@ -118,7 +114,8 @@ async def list_users(
     summaries = []
     for user_id, entry in sorted(users.items(), key=lambda kv: kv[1]["score"], reverse=True):
         axes_triggered = [
-            axis for axis, score in sorted(entry["axes"].items(), key=lambda kv: kv[1], reverse=True)
+            axis
+            for axis, score in sorted(entry["axes"].items(), key=lambda kv: kv[1], reverse=True)
             if score >= 0.5
         ] or [max(entry["axes"], key=entry["axes"].get, default="")]
         score = entry["score"]
@@ -145,7 +142,9 @@ async def list_users(
 
 
 @router.get("/users/{user_id}/score", response_model=UserScoreResponse)
-async def get_user_score(user_id: str, axis: Optional[str] = Query(default="all"), db: AsyncSession = Depends(get_db)):
+async def get_user_score(
+    user_id: str, axis: str | None = Query(default="all"), db: AsyncSession = Depends(get_db)
+):
     stmt = (
         select(UserScore)
         .where(UserScore.user_id == user_id)
@@ -172,11 +171,16 @@ async def get_user_score(user_id: str, axis: Optional[str] = Query(default="all"
 @router.get("/users/{user_id}/timeline", response_model=ScoreTimelineResponse)
 async def get_user_timeline(
     user_id: str,
-    axis: Optional[str] = Query(default="all"),
+    axis: str | None = Query(default="all"),
     limit: int = Query(default=100, le=1000),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(UserScore).where(UserScore.user_id == user_id).order_by(UserScore.timestamp.desc()).limit(limit)
+    stmt = (
+        select(UserScore)
+        .where(UserScore.user_id == user_id)
+        .order_by(UserScore.timestamp.desc())
+        .limit(limit)
+    )
     if axis != "all":
         stmt = stmt.where(UserScore.axis == axis)
 
@@ -188,7 +192,9 @@ async def get_user_timeline(
     return ScoreTimelineResponse(
         user_id=user_id,
         points=[
-            ScoreTimelinePoint(timestamp=s.timestamp, score=s.score, axis=s.axis, features=s.features or {})
+            ScoreTimelinePoint(
+                timestamp=s.timestamp, score=s.score, axis=s.axis, features=s.features or {}
+            )
             for s in scores
         ],
     )
@@ -196,9 +202,9 @@ async def get_user_timeline(
 
 @router.get("/alerts", response_model=AlertListResponse)
 async def list_alerts(
-    status: Optional[str] = Query(default=None),
-    severity: Optional[str] = Query(default=None),
-    user_id: Optional[str] = Query(default=None),
+    status: str | None = Query(default=None),
+    severity: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
     limit: int = Query(default=50, le=500),
     offset: int = Query(default=0),
     db: AsyncSession = Depends(get_db),
@@ -246,7 +252,9 @@ async def list_alerts(
 
 
 @router.patch("/alerts/{alert_id}")
-async def update_alert_status(alert_id: UUID, update: AlertStatusUpdate, db: AsyncSession = Depends(get_db)):
+async def update_alert_status(
+    alert_id: UUID, update: AlertStatusUpdate, db: AsyncSession = Depends(get_db)
+):
     result = await db.execute(select(UebaAlert).where(UebaAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:

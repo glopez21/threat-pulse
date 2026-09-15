@@ -1,20 +1,18 @@
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List
-
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
 
 from db.database import async_session_factory
 from db.models import NetEvent
 from features.beaconing import BeaconingDetector
+from sqlalchemy import select
 
 
 class NetFeatureEngine:
-    async def compute_features(self, host_id: str, window_hours: int = 1) -> Dict[str, float]:
-        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    async def compute_features(self, host_id: str, window_hours: int = 1) -> dict[str, float]:
+        since = datetime.now(UTC) - timedelta(hours=window_hours)
         events = await self._fetch_events(host_id, since)
         return self._extract(events)
 
-    async def _fetch_events(self, host_id: str, since: datetime) -> List[NetEvent]:
+    async def _fetch_events(self, host_id: str, since: datetime) -> list[NetEvent]:
         async with async_session_factory() as session:
             stmt = (
                 select(NetEvent)
@@ -24,7 +22,7 @@ class NetFeatureEngine:
             result = await session.execute(stmt)
             return list(result.scalars().all())
 
-    def _extract(self, events: List[NetEvent]) -> Dict[str, float]:
+    def _extract(self, events: list[NetEvent]) -> dict[str, float]:
         total = len(events)
         if total == 0:
             return {

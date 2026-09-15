@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from db.models import ProcEvent
@@ -19,7 +19,7 @@ class ProcEventConsumer(BaseEventConsumer):
     async def to_orm(self, payload: Any) -> ProcEvent:
         return ProcEvent(
             id=uuid.uuid4(),
-            timestamp=payload.timestamp or datetime.now(timezone.utc),
+            timestamp=payload.timestamp or datetime.now(UTC),
             host_id=payload.host_id,
             process_name=payload.process_name,
             process_path=payload.process_path,

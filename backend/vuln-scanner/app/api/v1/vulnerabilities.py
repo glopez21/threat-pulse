@@ -1,34 +1,32 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
-
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
+from app.models.vulnerability import ScanSchedule, Target, Vulnerability
 from app.schemas.vulnerability import (
-    VulnerabilityResponse,
-    VulnerabilityListItem,
     PaginatedVulnerabilities,
-    VulnStats,
     ScanScheduleCreate,
     ScanScheduleResponse,
     VulnAnalyzeRequest,
+    VulnerabilityListItem,
+    VulnerabilityResponse,
     VulnForwardRequest,
+    VulnStats,
 )
-from app.models.vulnerability import Vulnerability, Target, ScanSchedule
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
 
 @router.get("", response_model=PaginatedVulnerabilities)
 async def list_vulnerabilities(
-    severity: Optional[str] = None,
-    target_id: Optional[int] = None,
-    status: Optional[str] = None,
-    false_positive: Optional[bool] = None,
+    severity: str | None = None,
+    target_id: int | None = None,
+    status: str | None = None,
+    false_positive: bool | None = None,
     page: int = 1,
     per_page: int = 20,
     db: AsyncSession = Depends(get_db),
@@ -111,9 +109,7 @@ async def list_vulnerabilities(
 
 @router.get("/stats", response_model=VulnStats)
 async def get_vulnerability_stats(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.false_positive == False)
-    )
+    result = await db.execute(select(Vulnerability).where(not Vulnerability.false_positive))
     vulns = result.scalars().all()
 
     by_severity = {"critical": 0, "high": 0, "medium": 0, "low": 0}
@@ -139,14 +135,10 @@ async def get_vulnerability_stats(db: AsyncSession = Depends(get_db)):
 
 @router.get("/{vuln_id}", response_model=VulnerabilityResponse)
 async def get_vulnerability(vuln_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.id == vuln_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.id == vuln_id))
     vuln = result.scalar_one_or_none()
     if not vuln:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found")
     return vuln
 
 
@@ -154,14 +146,10 @@ async def get_vulnerability(vuln_id: int, db: AsyncSession = Depends(get_db)):
 async def update_vulnerability_status(
     vuln_id: int, status: str, db: AsyncSession = Depends(get_db)
 ):
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.id == vuln_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.id == vuln_id))
     vuln = result.scalar_one_or_none()
     if not vuln:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found")
 
     vuln.status = status
     await db.commit()
@@ -170,14 +158,10 @@ async def update_vulnerability_status(
 
 @router.post("/{vuln_id}/false-positive")
 async def mark_false_positive(vuln_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.id == vuln_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.id == vuln_id))
     vuln = result.scalar_one_or_none()
     if not vuln:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found")
 
     vuln.false_positive = True
     vuln.status = "resolved"
@@ -194,19 +178,15 @@ async def analyze_vulnerability(
     """
     Mark a vulnerability as reviewed by an analyst.
     """
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.id == vuln_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.id == vuln_id))
     vuln = result.scalar_one_or_none()
     if not vuln:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found")
 
     vuln.status = body.status
     vuln.analyst = body.analyst
     vuln.analyst_notes = body.notes or vuln.analyst_notes
-    vuln.analyzed_at = datetime.now(timezone.utc)
+    vuln.analyzed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(vuln)
@@ -222,19 +202,13 @@ async def forward_vulnerability_to_augur(
     """
     Forward an analyzed vulnerability to the Augur tier-2 hub.
     """
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.id == vuln_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.id == vuln_id))
     vuln = result.scalar_one_or_none()
     if not vuln:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vulnerability not found")
 
     if not settings.AUGUR_WEBHOOK_URL:
-        raise HTTPException(
-            status_code=404, detail="Augur webhook URL not configured"
-        )
+        raise HTTPException(status_code=404, detail="Augur webhook URL not configured")
 
     tresult = await db.execute(select(Target).where(Target.id == vuln.target_id))
     target = tresult.scalar_one_or_none()
@@ -245,7 +219,7 @@ async def forward_vulnerability_to_augur(
         "severity": vuln.severity,
         "source": "threatpulse-vuln-scanner",
         "agent_id": "threatpulse-vuln-scanner",
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f"),
         "title": vuln.name[:512],
         "payload": {
             "description": vuln.description,
@@ -274,12 +248,10 @@ async def forward_vulnerability_to_augur(
                     detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
                 )
     except httpx.HTTPError as e:
-        raise HTTPException(
-            status_code=502, detail=f"Failed to forward to Augur: {e}"
-        )
+        raise HTTPException(status_code=502, detail=f"Failed to forward to Augur: {e}")
 
     vuln.forwarded_to_augur = True
-    vuln.augur_forwarded_at = datetime.now(timezone.utc)
+    vuln.augur_forwarded_at = datetime.now(UTC)
     if body.analyst:
         vuln.analyst = body.analyst or vuln.analyst
     if body.notes:
@@ -295,9 +267,7 @@ async def forward_vulnerability_to_augur(
     response_model=ScanScheduleResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_schedule(
-    schedule_data: ScanScheduleCreate, db: AsyncSession = Depends(get_db)
-):
+async def create_schedule(schedule_data: ScanScheduleCreate, db: AsyncSession = Depends(get_db)):
     schedule = ScanSchedule(**schedule_data.model_dump())
     db.add(schedule)
     await db.commit()
@@ -305,24 +275,20 @@ async def create_schedule(
     return schedule
 
 
-@router.get("/schedules", response_model=List[ScanScheduleResponse])
+@router.get("/schedules", response_model=list[ScanScheduleResponse])
 async def list_schedules(active_only: bool = False, db: AsyncSession = Depends(get_db)):
     stmt = select(ScanSchedule)
     if active_only:
-        stmt = stmt.where(ScanSchedule.is_active == True)
+        stmt = stmt.where(ScanSchedule.is_active)
     result = await db.execute(stmt)
     return result.scalars().all()
 
 
 @router.delete("/schedules/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_schedule(schedule_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(ScanSchedule).where(ScanSchedule.id == schedule_id)
-    )
+    result = await db.execute(select(ScanSchedule).where(ScanSchedule.id == schedule_id))
     schedule = result.scalar_one_or_none()
     if not schedule:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found")
     await db.delete(schedule)
     await db.commit()

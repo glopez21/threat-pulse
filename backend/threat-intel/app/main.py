@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
-from app.core.database import init_db, close_db
 from app.api.v1.enrich import router as enrich_router
+from app.core.config import settings
+from app.core.database import close_db, init_db
 from app.services.enrichment_subscriber import enrichment_subscriber
 
 logging.basicConfig(
@@ -57,4 +57,5 @@ async def health():
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000)

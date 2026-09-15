@@ -8,12 +8,15 @@ Contains all authentication and authorization functions.
 
 import hashlib
 from functools import wraps
-from flask import session, jsonify
+
+from flask import jsonify, session
+
 from config import USERS
 
 # =============================================================================
 # PASSWORD HELPERS
 # =============================================================================
+
 
 def hash_password(password):
     """
@@ -30,22 +33,24 @@ def verify_password(password, password_hash):
     """
     return hash_password(password) == password_hash
 
+
 # =============================================================================
 # USER SESSION MANAGEMENT
 # =============================================================================
+
 
 def get_current_user():
     """
     Get the currently logged-in user from session.
     """
-    return session.get('user')
+    return session.get("user")
 
 
 def get_user_role():
     """
     Get the role of the currently logged-in user.
     """
-    return session.get('role')
+    return session.get("role")
 
 
 def login_user(username):
@@ -54,8 +59,8 @@ def login_user(username):
     """
     user_data = USERS.get(username)
     if user_data:
-        session['user'] = username
-        session['role'] = user_data['role']
+        session["user"] = username
+        session["role"] = user_data["role"]
 
 
 def logout_user():
@@ -64,19 +69,23 @@ def logout_user():
     """
     session.clear()
 
+
 # =============================================================================
 # AUTHENTICATION DECORATORS
 # =============================================================================
+
 
 def require_auth(f):
     """
     Decorator to require authentication for a route.
     """
+
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not get_current_user():
-            return jsonify({'error': 'Authentication required'}), 401
+            return jsonify({"error": "Authentication required"}), 401
         return f(*args, **kwargs)
+
     return decorated_function
 
 
@@ -89,29 +98,33 @@ def require_role(role):
         def admin_only_route():
             ...
     """
+
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             user = get_current_user()
             if not user:
-                return jsonify({'error': 'Authentication required'}), 401
+                return jsonify({"error": "Authentication required"}), 401
 
             user_data = USERS.get(user)
             if not user_data:
-                return jsonify({'error': 'User not found'}), 403
+                return jsonify({"error": "User not found"}), 403
 
             # Check if user has required role
-            if user_data['role'] not in ['admin', role]:
-                return jsonify({'error': 'Insufficient permissions'}), 403
+            if user_data["role"] not in ["admin", role]:
+                return jsonify({"error": "Insufficient permissions"}), 403
 
             return f(*args, **kwargs)
+
         return decorated_function
+
     return decorator
 
 
 # =============================================================================
 # LOGIN LOGIC
 # =============================================================================
+
 
 def authenticate_user(username, password):
     """
@@ -124,11 +137,7 @@ def authenticate_user(username, password):
     if not user_data:
         return None
 
-    if not verify_password(password, user_data['password_hash']):
+    if not verify_password(password, user_data["password_hash"]):
         return None
 
-    return {
-        'username': username,
-        'role': user_data['role'],
-        'email': user_data['email']
-    }
+    return {"username": username, "role": user_data["role"], "email": user_data["email"]}

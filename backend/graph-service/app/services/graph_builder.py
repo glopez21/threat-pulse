@@ -106,13 +106,11 @@ class GraphBuilder:
             return
         try:
             async with self.driver.session() as session:
-                query = (
-                    f"""
+                query = f"""
                     MATCH (a:Node {{id: $source}})
                     MATCH (b:Node {{id: $target}})
                     MERGE (a)-[r:{rel_type}]->(b)
                     """
-                )
                 if properties:
                     query += " SET r += $properties"
                 await session.run(
@@ -272,9 +270,7 @@ class GraphBuilder:
         await self.disconnect()
         logger.info("Graph builder stopped")
 
-    async def query_graph(
-        self, node_type: str | None = None, limit: int = 100
-    ) -> dict:
+    async def query_graph(self, node_type: str | None = None, limit: int = 100) -> dict:
         if not self.driver:
             return {"nodes": [], "edges": []}
 
@@ -313,19 +309,13 @@ class GraphBuilder:
                 async for record in result:
                     src_id = record["source_id"]
                     if src_id and src_id not in nodes_map:
-                        src_label = (
-                            src_id.split(":", 1)[1] if ":" in src_id else src_id
-                        )
+                        src_label = src_id.split(":", 1)[1] if ":" in src_id else src_id
                         src_type = (
                             record["source_labels"][1]
                             if len(record["source_labels"]) > 1
                             else record["source_labels"][0]
                         )
-                        src_props = (
-                            dict(record["source_props"])
-                            if record["source_props"]
-                            else {}
-                        )
+                        src_props = dict(record["source_props"]) if record["source_props"] else {}
                         nodes_map[src_id] = {
                             "id": src_id,
                             "label": src_label,
@@ -335,19 +325,13 @@ class GraphBuilder:
 
                     tgt_id = record["target_id"]
                     if tgt_id and tgt_id not in nodes_map:
-                        tgt_label = (
-                            tgt_id.split(":", 1)[1] if ":" in tgt_id else tgt_id
-                        )
+                        tgt_label = tgt_id.split(":", 1)[1] if ":" in tgt_id else tgt_id
                         tgt_type = (
                             record["target_labels"][1]
                             if len(record["target_labels"]) > 1
                             else record["target_labels"][0]
                         )
-                        tgt_props = (
-                            dict(record["target_props"])
-                            if record["target_props"]
-                            else {}
-                        )
+                        tgt_props = dict(record["target_props"]) if record["target_props"] else {}
                         nodes_map[tgt_id] = {
                             "id": tgt_id,
                             "label": tgt_label,
@@ -356,12 +340,16 @@ class GraphBuilder:
                         }
 
                     if src_id and tgt_id and record["rel_type"]:
-                        edges.append({
-                            "source": src_id,
-                            "target": tgt_id,
-                            "label": record["rel_type"],
-                            "properties": dict(record["rel_props"]) if record["rel_props"] else {},
-                        })
+                        edges.append(
+                            {
+                                "source": src_id,
+                                "target": tgt_id,
+                                "label": record["rel_type"],
+                                "properties": (
+                                    dict(record["rel_props"]) if record["rel_props"] else {}
+                                ),
+                            }
+                        )
 
                 return {
                     "nodes": list(nodes_map.values()),

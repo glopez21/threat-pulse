@@ -1,13 +1,12 @@
 import asyncio
 import json
 import logging
-from typing import Optional
 
 import redis.asyncio as redis
 
 from app.core.config import settings
-from app.core.database import async_session_factory
 from app.core.correlator import ThreatIntelligenceCorrelator
+from app.core.database import async_session_factory
 from app.models.threat import ThreatLookup
 from app.services.ioc_extractor import extract_iocs_from_event
 
@@ -16,10 +15,10 @@ logger = logging.getLogger(__name__)
 
 class EnrichmentSubscriber:
     def __init__(self):
-        self.redis_client: Optional[redis.Redis] = None
-        self.pubsub: Optional[redis.client.PubSub] = None
+        self.redis_client: redis.Redis | None = None
+        self.pubsub: redis.client.PubSub | None = None
         self._running = False
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
     async def connect(self) -> None:
         try:
@@ -46,7 +45,7 @@ class EnrichmentSubscriber:
         logger.info("Disconnected from Redis")
 
     async def _enrich_and_store(
-        self, ioc_value: str, ioc_type: str, event_id: Optional[int] = None
+        self, ioc_value: str, ioc_type: str, event_id: int | None = None
     ) -> None:
         try:
             api_keys = {
@@ -114,9 +113,7 @@ class EnrichmentSubscriber:
 
             tasks = []
             for ioc in iocs:
-                tasks.append(
-                    self._enrich_and_store(ioc.value, ioc.ioc_type, event_id)
-                )
+                tasks.append(self._enrich_and_store(ioc.value, ioc.ioc_type, event_id))
 
             await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -135,9 +132,7 @@ class EnrichmentSubscriber:
         self._running = True
         while self._running:
             try:
-                msg = await self.pubsub.get_message(
-                    ignore_subscribe_messages=True, timeout=1.0
-                )
+                msg = await self.pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if msg:
                     channel = msg.get("channel")
                     data = msg.get("data")

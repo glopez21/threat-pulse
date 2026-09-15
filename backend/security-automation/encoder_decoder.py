@@ -21,9 +21,9 @@ COMMON USE CASES:
 """
 
 import base64
-import urllib.parse
-import html
 import binascii
+import html
+import urllib.parse
 
 
 def encode_base64(data):
@@ -39,8 +39,8 @@ def encode_base64(data):
     Example: "Hello" -> "SGVsbG8="
     """
     if isinstance(data, str):
-        data = data.encode('utf-8')
-    return base64.b64encode(data).decode('ascii')
+        data = data.encode("utf-8")
+    return base64.b64encode(data).decode("ascii")
 
 
 def decode_base64(data):
@@ -51,8 +51,8 @@ def decode_base64(data):
     """
     try:
         if isinstance(data, str):
-            data = data.encode('ascii')
-        return base64.b64decode(data).decode('utf-8')
+            data = data.encode("ascii")
+        return base64.b64decode(data).decode("utf-8")
     except Exception as e:
         return f"Error: {e}"
 
@@ -69,7 +69,7 @@ def encode_url(data):
 
     RFC 3986 standard
     """
-    return urllib.parse.quote(data, safe='')
+    return urllib.parse.quote(data, safe="")
 
 
 def decode_url(data):
@@ -91,8 +91,8 @@ def encode_hex(data):
     Example: "Hi" -> "4869"
     """
     if isinstance(data, str):
-        data = data.encode('utf-8')
-    return binascii.hexlify(data).decode('ascii')
+        data = data.encode("utf-8")
+    return binascii.hexlify(data).decode("ascii")
 
 
 def decode_hex(data):
@@ -100,7 +100,7 @@ def decode_hex(data):
     Decode from hexadecimal.
     """
     try:
-        return binascii.unhexlify(data).decode('utf-8')
+        return binascii.unhexlify(data).decode("utf-8")
     except Exception as e:
         return f"Error: {e}"
 
@@ -144,12 +144,12 @@ def encode_rot13(data):
     for char in data:
         if char.isalpha():
             # Determine ASCII offset (uppercase vs lowercase)
-            base = ord('A') if char.isupper() else ord('a')
+            base = ord("A") if char.isupper() else ord("a")
             # ROT13: shift by 13, wrap around alphabet
             result.append(chr((ord(char) - base + 13) % 26 + base))
         else:
             result.append(char)
-    return ''.join(result)
+    return "".join(result)
 
 
 def binary_to_text(binary):
@@ -160,9 +160,9 @@ def binary_to_text(binary):
     """
     try:
         # Remove spaces and split into 8-bit chunks
-        binary = binary.replace(' ', '')
-        chars = [binary[i:i+8] for i in range(0, len(binary), 8)]
-        return ''.join(chr(int(c, 2)) for c in chars)
+        binary = binary.replace(" ", "")
+        chars = [binary[i : i + 8] for i in range(0, len(binary), 8)]
+        return "".join(chr(int(c, 2)) for c in chars)
     except Exception as e:
         return f"Error: {e}"
 
@@ -173,7 +173,7 @@ def text_to_binary(text):
 
     Example: "Hi" -> "01001000 01101001"
     """
-    return ' '.join(format(ord(c), '08b') for c in text)
+    return " ".join(format(ord(c), "08b") for c in text)
 
 
 def detect_encoding(data):
@@ -187,7 +187,7 @@ def detect_encoding(data):
     # Try Base64
     if len(data) >= 4:
         # Base64 uses only specific characters
-        base64_chars = set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=')
+        base64_chars = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
         if all(c in base64_chars or c.isspace() for c in data.strip()):
             results.append("Possible Base64")
 
@@ -200,11 +200,11 @@ def detect_encoding(data):
             pass
 
     # Try URL encoded
-    if '%' in data and len(data) >= 3:
+    if "%" in data and len(data) >= 3:
         results.append("Possible URL encoded")
 
     # Try HTML entities
-    if '&' in data and ';' in data:
+    if "&" in data and ";" in data:
         results.append("Possible HTML entities")
 
     return results if results else ["Unknown encoding"]
@@ -234,33 +234,33 @@ def interactive_menu():
 
         choice = input("\nSelect option: ").strip()
 
-        if choice == '0':
+        if choice == "0":
             break
 
         data = input("Enter data: ").strip()
 
         try:
-            if choice == '1':
+            if choice == "1":
                 print(f"Result: {encode_base64(data)}")
-            elif choice == '2':
+            elif choice == "2":
                 print(f"Result: {decode_base64(data)}")
-            elif choice == '3':
+            elif choice == "3":
                 print(f"Result: {encode_url(data)}")
-            elif choice == '4':
+            elif choice == "4":
                 print(f"Result: {decode_url(data)}")
-            elif choice == '5':
+            elif choice == "5":
                 print(f"Result: {encode_hex(data)}")
-            elif choice == '6':
+            elif choice == "6":
                 print(f"Result: {decode_hex(data)}")
-            elif choice == '7':
+            elif choice == "7":
                 print(f"Result: {encode_html(data)}")
-            elif choice == '8':
+            elif choice == "8":
                 print(f"Result: {decode_html(data)}")
-            elif choice == '9':
+            elif choice == "9":
                 print(f"Result: {encode_rot13(data)}")
-            elif choice == '10':
+            elif choice == "10":
                 print(f"Binary: {text_to_binary(data)}")
-            elif choice == '11':
+            elif choice == "11":
                 print(f"Possible encodings: {detect_encoding(data)}")
         except Exception as e:
             print(f"Error: {e}")
@@ -268,5 +268,5 @@ def interactive_menu():
         input("\nPress Enter to continue...")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     interactive_menu()

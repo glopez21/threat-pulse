@@ -51,8 +51,7 @@ async def get_graph_stats():
             edge_result = await session.run("MATCH ()-[r]->() RETURN count(r) AS count")
             total_edges = (await edge_result.single())["count"]
 
-            type_result = await session.run(
-                """
+            type_result = await session.run("""
                 MATCH (n:Node)
                 WITH labels(n) AS lbls
                 UNWIND lbls AS label
@@ -60,8 +59,7 @@ async def get_graph_stats():
                 WHERE label <> 'Node'
                 RETURN label, count(*) AS count
                 ORDER BY count DESC
-                """
-            )
+                """)
             type_counts = {r["label"]: r["count"] async for r in type_result}
 
         return {
@@ -92,11 +90,13 @@ async def search_graph(q: str = Query(..., min_length=2)):
             )
             results = []
             async for record in result:
-                results.append({
-                    "id": record["id"],
-                    "labels": list(record["labels"]),
-                    "properties": dict(record["props"]),
-                })
+                results.append(
+                    {
+                        "id": record["id"],
+                        "labels": list(record["labels"]),
+                        "properties": dict(record["props"]),
+                    }
+                )
 
         return {"results": results, "total": len(results)}
     except Exception as e:

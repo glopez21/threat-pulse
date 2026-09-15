@@ -41,7 +41,9 @@ async def get_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/{playbook_id}", response_model=PlaybookResponse)
-async def update_playbook(playbook_id: int, data: PlaybookUpdate, db: AsyncSession = Depends(get_db)):
+async def update_playbook(
+    playbook_id: int, data: PlaybookUpdate, db: AsyncSession = Depends(get_db)
+):
     result = await db.execute(select(Playbook).where(Playbook.id == playbook_id))
     pb = result.scalar_one_or_none()
     if not pb:
@@ -65,13 +67,16 @@ async def delete_playbook(playbook_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/{playbook_id}/steps", response_model=list[PlaybookStepResponse])
 async def list_steps(playbook_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(PlaybookStep).where(PlaybookStep.playbook_id == playbook_id)
+        select(PlaybookStep)
+        .where(PlaybookStep.playbook_id == playbook_id)
         .order_by(PlaybookStep.step_order)
     )
     return result.scalars().all()
 
 
-@router.post("/{playbook_id}/steps", response_model=PlaybookStepResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{playbook_id}/steps", response_model=PlaybookStepResponse, status_code=status.HTTP_201_CREATED
+)
 async def add_step(playbook_id: int, data: PlaybookStepCreate, db: AsyncSession = Depends(get_db)):
     step = PlaybookStep(playbook_id=playbook_id, **data.model_dump())
     db.add(step)
@@ -88,16 +93,38 @@ async def list_templates():
             "description": "Automated response to malware detection — enrich, block, isolate, notify",
             "trigger_type": "event",
             "steps": [
-                {"step_order": 1, "name": "Enrich Indicators", "action": "enrich_ioc",
-                 "parameters": {"sources": ["virustotal", "abuseipdb"]}},
-                {"step_order": 2, "name": "Block Malicious IPs", "action": "block_ip",
-                 "parameters": {"duration": "24h"}, "auto_approve": False},
-                {"step_order": 3, "name": "Isolate Host", "action": "isolate_host",
-                 "parameters": {}, "auto_approve": False},
-                {"step_order": 4, "name": "Create Ticket", "action": "create_ticket",
-                 "parameters": {"priority": "high"}},
-                {"step_order": 5, "name": "Notify SOC", "action": "notify_slack",
-                 "parameters": {"message": "Malware playbook executed"}},
+                {
+                    "step_order": 1,
+                    "name": "Enrich Indicators",
+                    "action": "enrich_ioc",
+                    "parameters": {"sources": ["virustotal", "abuseipdb"]},
+                },
+                {
+                    "step_order": 2,
+                    "name": "Block Malicious IPs",
+                    "action": "block_ip",
+                    "parameters": {"duration": "24h"},
+                    "auto_approve": False,
+                },
+                {
+                    "step_order": 3,
+                    "name": "Isolate Host",
+                    "action": "isolate_host",
+                    "parameters": {},
+                    "auto_approve": False,
+                },
+                {
+                    "step_order": 4,
+                    "name": "Create Ticket",
+                    "action": "create_ticket",
+                    "parameters": {"priority": "high"},
+                },
+                {
+                    "step_order": 5,
+                    "name": "Notify SOC",
+                    "action": "notify_slack",
+                    "parameters": {"message": "Malware playbook executed"},
+                },
             ],
         },
         "phishing_response": {
@@ -105,14 +132,30 @@ async def list_templates():
             "description": "Standard phishing incident response workflow",
             "trigger_type": "alert",
             "steps": [
-                {"step_order": 1, "name": "Collect Email Artifacts", "action": "collect_evidence",
-                 "parameters": {"types": ["email_headers", "attachments"]}},
-                {"step_order": 2, "name": "Enrich URLs", "action": "enrich_ioc",
-                 "parameters": {"sources": ["virustotal"]}},
-                {"step_order": 3, "name": "Block Indicators", "action": "block_ip",
-                 "parameters": {"duration": "72h"}},
-                {"step_order": 4, "name": "Create Incident Ticket", "action": "create_ticket",
-                 "parameters": {"priority": "medium"}},
+                {
+                    "step_order": 1,
+                    "name": "Collect Email Artifacts",
+                    "action": "collect_evidence",
+                    "parameters": {"types": ["email_headers", "attachments"]},
+                },
+                {
+                    "step_order": 2,
+                    "name": "Enrich URLs",
+                    "action": "enrich_ioc",
+                    "parameters": {"sources": ["virustotal"]},
+                },
+                {
+                    "step_order": 3,
+                    "name": "Block Indicators",
+                    "action": "block_ip",
+                    "parameters": {"duration": "72h"},
+                },
+                {
+                    "step_order": 4,
+                    "name": "Create Incident Ticket",
+                    "action": "create_ticket",
+                    "parameters": {"priority": "medium"},
+                },
             ],
         },
         "ioc_enrichment": {
@@ -120,12 +163,24 @@ async def list_templates():
             "description": "Automatically enrich new IOCs from multiple threat intel sources",
             "trigger_type": "event",
             "steps": [
-                {"step_order": 1, "name": "Query VirusTotal", "action": "enrich_ioc",
-                 "parameters": {"sources": ["virustotal"]}},
-                {"step_order": 2, "name": "Query AbuseIPDB", "action": "enrich_ioc",
-                 "parameters": {"sources": ["abuseipdb"]}},
-                {"step_order": 3, "name": "Create Enrichment Ticket", "action": "create_ticket",
-                 "parameters": {"priority": "low"}},
+                {
+                    "step_order": 1,
+                    "name": "Query VirusTotal",
+                    "action": "enrich_ioc",
+                    "parameters": {"sources": ["virustotal"]},
+                },
+                {
+                    "step_order": 2,
+                    "name": "Query AbuseIPDB",
+                    "action": "enrich_ioc",
+                    "parameters": {"sources": ["abuseipdb"]},
+                },
+                {
+                    "step_order": 3,
+                    "name": "Create Enrichment Ticket",
+                    "action": "create_ticket",
+                    "parameters": {"priority": "low"},
+                },
             ],
         },
     }

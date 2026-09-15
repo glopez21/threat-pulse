@@ -1,30 +1,26 @@
 import json
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
-from typing import Any, Dict
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from alerting.publisher import redis_client
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class BaseEventConsumer(ABC):
     STREAM_KEY: str = ""
 
     @abstractmethod
-    async def validate(self, payload: Any) -> None:
-        ...
+    async def validate(self, payload: Any) -> None: ...
 
     @abstractmethod
-    async def enrich(self, payload: Any) -> Any:
-        ...
+    async def enrich(self, payload: Any) -> Any: ...
 
     @abstractmethod
-    async def to_orm(self, payload: Any) -> Any:
-        ...
+    async def to_orm(self, payload: Any) -> Any: ...
 
-    async def publish_to_stream(self, event_data: Dict[str, Any]) -> None:
+    async def publish_to_stream(self, event_data: dict[str, Any]) -> None:
         if redis_client is None:
             return
         await redis_client.xadd(self.STREAM_KEY, event_data, maxlen=10000)
@@ -40,8 +36,11 @@ class BaseEventConsumer(ABC):
             {
                 "event_id": str(orm_obj.id),
                 "type": self.STREAM_KEY,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "payload": json.dumps(enriched.model_dump() if hasattr(enriched, "model_dump") else enriched, default=str),
+                "timestamp": datetime.now(UTC).isoformat(),
+                "payload": json.dumps(
+                    enriched.model_dump() if hasattr(enriched, "model_dump") else enriched,
+                    default=str,
+                ),
             }
         )
 

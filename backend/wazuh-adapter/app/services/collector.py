@@ -9,13 +9,13 @@ from datetime import UTC, datetime, timedelta
 import redis.asyncio as redis
 
 from app.core.config import settings
-from app.services.indexer_client import indexer
-from app.services.mapper import aggregate_hits, build_alert
 from app.metrics import (
     WAZUH_ALERTS_PUBLISHED,
     WAZUH_INDEXER_ERRORS,
     WAZUH_POLLS_TOTAL,
 )
+from app.services.indexer_client import indexer
+from app.services.mapper import aggregate_hits, build_alert
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,9 @@ class Collector:
         cur = await r.get(settings.CURSOR_KEY)
         if cur:
             return cur
-        fallback = (datetime.now(UTC) - timedelta(seconds=settings.LOOKBACK_START_SECONDS)).isoformat()
+        fallback = (
+            datetime.now(UTC) - timedelta(seconds=settings.LOOKBACK_START_SECONDS)
+        ).isoformat()
         return fallback
 
     async def poll_once(self) -> int:
@@ -62,7 +64,10 @@ class Collector:
                     logger.exception("failed to publish wazuh alert to %s", settings.ALERT_CHANNEL)
             logger.info(
                 "wazuh poll: %d hits since %s -> %d alert(s) published (>=lvl %d)",
-                len(hits), since, published, settings.MIN_ALERT_LEVEL,
+                len(hits),
+                since,
+                published,
+                settings.MIN_ALERT_LEVEL,
             )
 
         # Advance cursor even if nothing published, so the window stays bounded.

@@ -59,9 +59,7 @@ class MLPipeline:
         self._running = True
         while self._running:
             try:
-                msg = await self.pubsub.get_message(
-                    ignore_subscribe_messages=True, timeout=1.0
-                )
+                msg = await self.pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                 if msg:
                     data = msg.get("data")
                     if data:
@@ -108,7 +106,8 @@ class MLPipeline:
     def get_training_data(self, data_type: str, hours: int = 24) -> pd.DataFrame:
         cutoff = datetime.now(UTC) - timedelta(hours=hours)
         recent = [
-            e for e in self.collected_events
+            e
+            for e in self.collected_events
             if e.get("timestamp", "").startswith(cutoff.strftime("%Y-%m-%d"))
         ]
         if not recent:
@@ -116,8 +115,11 @@ class MLPipeline:
 
         if data_type == "network":
             cols = [
-                "bytes_sent", "bytes_received", "packets_sent",
-                "packets_received", "failed_connections",
+                "bytes_sent",
+                "bytes_received",
+                "packets_sent",
+                "packets_received",
+                "failed_connections",
             ]
             rows = [{c: e.get(c, 0) for c in cols} for e in recent]
             return pd.DataFrame(rows) if rows else pd.DataFrame(columns=cols)
@@ -188,16 +190,17 @@ def list_saved_models() -> list[dict]:
     models = []
     for p in MODEL_DIR.glob("*.pkl"):
         data = load(p)
-        models.append({
-            "name": p.stem,
-            "path": str(p),
-            "size_bytes": p.stat().st_size,
-            "models_loaded": list(data.get("models", {}).keys()),
-            "samples_trained": {
-                k: v.get("samples_trained", 0)
-                for k, v in data.get("baselines", {}).items()
-            },
-        })
+        models.append(
+            {
+                "name": p.stem,
+                "path": str(p),
+                "size_bytes": p.stat().st_size,
+                "models_loaded": list(data.get("models", {}).keys()),
+                "samples_trained": {
+                    k: v.get("samples_trained", 0) for k, v in data.get("baselines", {}).items()
+                },
+            }
+        )
     return models
 
 

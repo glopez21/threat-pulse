@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import init_db, close_db
 from app.api.v1 import enrich
+from app.core.database import close_db, init_db
 
 
 @asynccontextmanager

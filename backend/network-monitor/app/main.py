@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import init_db, close_db
-from app.api.v1 import traffic, detection, dashboard, scanner, vuln, detect, wifi, correlation
+from app.api.v1 import correlation, dashboard, detect, detection, scanner, traffic, vuln, wifi
+from app.core.database import close_db, init_db
 
 
 @asynccontextmanager
@@ -55,4 +56,5 @@ async def health():
 @app.get("/metrics")
 async def metrics():
     from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)

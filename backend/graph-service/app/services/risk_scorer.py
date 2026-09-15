@@ -43,7 +43,7 @@ def score_path(
             risk += RISK_WEIGHTS["vulnerability_cvss"] * (avg_cvss / 10.0)
 
     hop_penalty = 1.0 / (len(path_nodes))
-    risk *= (1 - RISK_WEIGHTS["hop_distance"] * hop_penalty)
+    risk *= 1 - RISK_WEIGHTS["hop_distance"] * hop_penalty
 
     for rel in path_rels:
         alert_severity = rel.get("severity", None)
@@ -57,37 +57,47 @@ def get_containment_actions(entity: str, risk_level: str, entity_type: str = "ip
     actions = []
 
     if risk_level in ["critical", "high"]:
-        actions.append({
-            "action": "block_ip" if entity_type == "ip" else "isolate_host",
-            "target": entity,
-            "where": "perimeter_firewall" if entity_type == "ip" else "switchport",
-            "priority": "immediate" if risk_level == "critical" else "high",
-            "description": f"Block {entity} at perimeter" if entity_type == "ip" else f"Isolate {entity}",
-        })
+        actions.append(
+            {
+                "action": "block_ip" if entity_type == "ip" else "isolate_host",
+                "target": entity,
+                "where": "perimeter_firewall" if entity_type == "ip" else "switchport",
+                "priority": "immediate" if risk_level == "critical" else "high",
+                "description": (
+                    f"Block {entity} at perimeter" if entity_type == "ip" else f"Isolate {entity}"
+                ),
+            }
+        )
 
     if risk_level == "critical":
-        actions.append({
-            "action": "snapshot_forensics",
-            "target": entity,
-            "where": "memory_disk",
-            "priority": "medium",
-            "description": f"Capture forensic snapshot of {entity}",
-        })
-        actions.append({
-            "action": "rotate_credentials",
-            "target": entity,
-            "where": "vault",
-            "priority": "high",
-            "description": f"Rotate credentials associated with {entity}",
-        })
+        actions.append(
+            {
+                "action": "snapshot_forensics",
+                "target": entity,
+                "where": "memory_disk",
+                "priority": "medium",
+                "description": f"Capture forensic snapshot of {entity}",
+            }
+        )
+        actions.append(
+            {
+                "action": "rotate_credentials",
+                "target": entity,
+                "where": "vault",
+                "priority": "high",
+                "description": f"Rotate credentials associated with {entity}",
+            }
+        )
 
     if risk_level in ["high", "critical"]:
-        actions.append({
-            "action": "scan_vulnerabilities",
-            "target": entity,
-            "where": "vuln_scanner",
-            "priority": "high",
-            "description": f"Scan {entity} for vulnerabilities",
-        })
+        actions.append(
+            {
+                "action": "scan_vulnerabilities",
+                "target": entity,
+                "where": "vuln_scanner",
+                "priority": "high",
+                "description": f"Scan {entity} for vulnerabilities",
+            }
+        )
 
     return actions

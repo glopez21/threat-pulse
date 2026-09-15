@@ -1,9 +1,8 @@
 import math
-from typing import List
 
 
 class BeaconingDetector:
-    def detect_periodicity(self, timestamps: List[float]) -> float:
+    def detect_periodicity(self, timestamps: list[float]) -> float:
         if len(timestamps) < 4:
             return 0.0
 

@@ -1,5 +1,6 @@
 import httpx
 from tools.base import BaseTool
+
 from config import settings
 
 
@@ -33,6 +34,9 @@ class LookupThreatIntel(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"threat-intel service returned {e.response.status_code}", "indicator": indicator}
+            return {
+                "error": f"threat-intel service returned {e.response.status_code}",
+                "indicator": indicator,
+            }
         except httpx.RequestError as e:
             return {"error": f"threat-intel service unreachable: {e}", "indicator": indicator}

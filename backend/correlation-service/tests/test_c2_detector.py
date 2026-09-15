@@ -1,14 +1,15 @@
 """Tests for the preemptive C2 infrastructure detector."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from app.services.c2_detector import C2Detector, C2_FRAMEWORK_PATTERNS
+from app.services.c2_detector import C2_FRAMEWORK_PATTERNS, C2Detector
 
 
 class TestC2FrameworkPatterns:
     def test_all_patterns_compile(self):
         """All C2 framework patterns must be valid regex."""
         import re
+
         for framework, patterns in C2_FRAMEWORK_PATTERNS.items():
             for pattern in patterns:
                 compiled = re.compile(pattern, re.IGNORECASE)
@@ -16,102 +17,122 @@ class TestC2FrameworkPatterns:
 
     def test_cobalt_strike_matches(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /abcd.js HTTP/1.1",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /abcd.js HTTP/1.1",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("Cobalt Strike" in i for i in result.get("indicators", []))
 
     def test_metasploit_matches(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "/api/v1/auth login",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "/api/v1/auth login",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("Metasploit" in i for i in result.get("indicators", []))
 
     def test_sliver_matches(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "/abcdef1234567890/sliver/checkin",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "/abcdef1234567890/sliver/checkin",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("Sliver" in i for i in result.get("indicators", []))
 
     def test_havoc_matches(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "/api/demon tasking",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "/api/demon tasking",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("Havoc" in i for i in result.get("indicators", []))
 
     def test_no_false_positive_normal_event(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /index.html HTTP/1.1 200 OK",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /index.html HTTP/1.1 200 OK",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
     def test_no_false_positive_ssh(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "Failed password for root from 10.0.0.5 port 22",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "Failed password for root from 10.0.0.5 port 22",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
 
 class TestDGADetection:
     def test_dga_high_entropy(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "domain": "abc123def.top",
-            "message": "DNS query to abc123def.top",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "domain": "abc123def.top",
+                "message": "DNS query to abc123def.top",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("dga:" in i for i in result.get("indicators", []))
 
     def test_dga_low_entropy_legit(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "domain": "google.com",
-            "message": "DNS query to google.com",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "domain": "google.com",
+                "message": "DNS query to google.com",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
     def test_dga_no_match_short_name(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "domain": "xn--test.com",
-            "message": "DNS query",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "domain": "xn--test.com",
+                "message": "DNS query",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
     def test_empty_domain_returns_none(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "No domain here",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "No domain here",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
 
@@ -120,11 +141,13 @@ class TestBeaconingDetection:
         detector = C2Detector()
         for i in range(5):
             detector.record_event("10.0.0.5")
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /abcd.js HTTP/1.1",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /abcd.js HTTP/1.1",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("beaconing" in i for i in result.get("indicators", []))
 
@@ -132,22 +155,26 @@ class TestBeaconingDetection:
         detector = C2Detector()
         for _ in range(5):
             detector.record_event("10.0.0.5")
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "Failed password for root",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "Failed password for root",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None, "Event without C2 indicator should not produce C2 alert"
 
     def test_beaconing_tracks_multiple_ips(self):
         detector = C2Detector()
         for _ in range(3):
             detector.record_event("10.0.0.5")
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /abcd.js HTTP/1.1",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /abcd.js HTTP/1.1",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert result["beacon_count"] >= 3
 
@@ -155,11 +182,13 @@ class TestBeaconingDetection:
         detector = C2Detector()
         for _ in range(3):
             detector.record_event("10.0.0.5")
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /abcd.js HTTP/1.1 Metasploit payload",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /abcd.js HTTP/1.1 Metasploit payload",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert result["auto_escalate"] is True
         assert result["risk_score"] >= 70
@@ -168,11 +197,13 @@ class TestBeaconingDetection:
         detector = C2Detector()
         for _ in range(3):
             detector.record_event("10.0.0.5")
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "GET /abcd.js HTTP/1.1",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "GET /abcd.js HTTP/1.1",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         stats = detector.get_stats()
         assert stats["tracked_ips"] >= 1
@@ -181,42 +212,50 @@ class TestBeaconingDetection:
 class TestSuspiciousPorts:
     def test_suspicious_port_detected(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "destination_port": "4444",
-            "message": "Connection on unusual port",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "destination_port": "4444",
+                "message": "Connection on unusual port",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert any("suspicious_port" in i for i in result.get("indicators", []))
 
     def test_normal_port_not_flagged(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "destination_port": "443",
-            "message": "HTTPS connection",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "destination_port": "443",
+                "message": "HTTPS connection",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is None
 
     def test_suspicious_port_no_source_ip(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "destination_port": "4444",
-            "message": "Connection on unusual port",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "destination_port": "4444",
+                "message": "Connection on unusual port",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
 
     def test_suspicious_port_counted_in_risk_score(self):
         detector = C2Detector()
-        result = detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "destination_port": "50050",
-            "message": "Unknown service",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        result = detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "destination_port": "50050",
+                "message": "Unknown service",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         assert result is not None
         assert result["risk_score"] >= 15
 
@@ -276,10 +315,12 @@ class TestGetStats:
         detector = C2Detector()
         for _ in range(3):
             detector.record_event("10.0.0.5")
-        detector.analyze_event({
-            "source_ip": "10.0.0.5",
-            "message": "/__utm.gif",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        detector.analyze_event(
+            {
+                "source_ip": "10.0.0.5",
+                "message": "/__utm.gif",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
+        )
         stats = detector.get_stats()
         assert stats["tracked_ips"] >= 1

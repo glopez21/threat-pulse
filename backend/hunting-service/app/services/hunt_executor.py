@@ -15,8 +15,13 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for suspicious PowerShell execution patterns",
         "type": "sigma",
         "rules": [
-            "powershell -e", "powershell -enc", "powershell -window hidden",
-            "IEX", "Invoke-Expression", "DownloadString", "FromBase64String",
+            "powershell -e",
+            "powershell -enc",
+            "powershell -window hidden",
+            "IEX",
+            "Invoke-Expression",
+            "DownloadString",
+            "FromBase64String",
         ],
         "mitre_techniques": ["T1059.001"],
     },
@@ -25,8 +30,12 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for authentication anomalies indicating lateral movement",
         "type": "sigma",
         "rules": [
-            "EventID: 4624", "LogonType: 3", "LogonType: 9",
-            "svchost.exe", "wmiprvse.exe", "PsExec",
+            "EventID: 4624",
+            "LogonType: 3",
+            "LogonType: 9",
+            "svchost.exe",
+            "wmiprvse.exe",
+            "PsExec",
         ],
         "mitre_techniques": ["T1021"],
     },
@@ -35,8 +44,11 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for large outbound data transfers",
         "type": "sigma",
         "rules": [
-            "outbound", "large transfer", "unusual bytes",
-            "DNS TXT", "HTTP POST large",
+            "outbound",
+            "large transfer",
+            "unusual bytes",
+            "DNS TXT",
+            "HTTP POST large",
         ],
         "mitre_techniques": ["T1048"],
     },
@@ -45,8 +57,10 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for privilege escalation attempts",
         "type": "sigma",
         "rules": [
-            "EventID: 4672", "SeIncreaseQuotaPrivilege",
-            "SeTcbPrivilege", "whoami /priv",
+            "EventID: 4672",
+            "SeIncreaseQuotaPrivilege",
+            "SeTcbPrivilege",
+            "whoami /priv",
         ],
         "mitre_techniques": ["T1068"],
     },
@@ -55,8 +69,10 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for command and control beaconing patterns",
         "type": "sigma",
         "rules": [
-            "periodic beacon", "unusual outbound",
-            "non-standard port", "DNS query long",
+            "periodic beacon",
+            "unusual outbound",
+            "non-standard port",
+            "DNS query long",
         ],
         "mitre_techniques": ["T1071"],
     },
@@ -65,8 +81,11 @@ HUNT_PLAYBOOKS = {
         "description": "Hunt for LSASS access and credential dumping",
         "type": "sigma",
         "rules": [
-            "lsass.exe", "procdump", "mimikatz",
-            "EventID: 4663", "Access: LSASS",
+            "lsass.exe",
+            "procdump",
+            "mimikatz",
+            "EventID: 4663",
+            "Access: LSASS",
         ],
         "mitre_techniques": ["T1003"],
     },
@@ -91,26 +110,30 @@ class HuntExecutor:
         matched_count = 0
 
         if hunt_type == "sigma":
-            for rule in (rules or []):
+            for rule in rules or []:
                 query = SigmaEngine.convert(rule.get("rule_content", ""), "splunk")
                 if query:
-                    results.append({
-                        "rule_id": rule.get("id"),
-                        "rule_name": rule.get("name", "unknown"),
-                        "query": query,
-                        "status": "converted",
-                    })
+                    results.append(
+                        {
+                            "rule_id": rule.get("id"),
+                            "rule_name": rule.get("name", "unknown"),
+                            "query": query,
+                            "status": "converted",
+                        }
+                    )
 
         elif hunt_type == "yara":
             target_data = parameters.get("target_data", "")
-            for rule in (rules or []):
+            for rule in rules or []:
                 matches = YaraEngine.match(rule.get("rule_content", ""), target_data)
-                results.append({
-                    "rule_id": rule.get("id"),
-                    "rule_name": rule.get("name", "unknown"),
-                    "matches": matches,
-                    "matched": len(matches) > 0,
-                })
+                results.append(
+                    {
+                        "rule_id": rule.get("id"),
+                        "rule_name": rule.get("name", "unknown"),
+                        "matches": matches,
+                        "matched": len(matches) > 0,
+                    }
+                )
                 if matches:
                     matched_count += 1
 

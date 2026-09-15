@@ -1,11 +1,11 @@
 from datetime import datetime
-from typing import Optional, List
+
 from pydantic import BaseModel, ConfigDict
 
 
 class ThreatEnrichRequest(BaseModel):
     observable: str
-    observable_type: Optional[str] = None
+    observable_type: str | None = None
 
 
 class ThreatEnrichResponse(BaseModel):
@@ -13,9 +13,9 @@ class ThreatEnrichResponse(BaseModel):
     observable_type: str
     malicious: bool
     confidence: str
-    sources: List[str]
-    threat_names: List[str]
-    recommendations: List[str]
+    sources: list[str]
+    threat_names: list[str]
+    recommendations: list[str]
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -26,8 +26,8 @@ class ThreatHistoryResponse(BaseModel):
     observable_type: str
     malicious: bool
     confidence: str
-    sources: List[str]
-    threat_names: List[str]
+    sources: list[str]
+    threat_names: list[str]
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

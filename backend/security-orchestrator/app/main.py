@@ -20,9 +20,7 @@ from app.services.ml_pipeline import load_model, ml_pipeline
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     automation_engine = AutomationEngine(Path(settings.automation_data_dir))
-    workflow_manager = WorkflowManager(
-        automation_engine, Path(settings.workflow_file)
-    )
+    workflow_manager = WorkflowManager(automation_engine, Path(settings.workflow_file))
     await workflow_manager.start_scheduler()
 
     app.state.automation_engine = automation_engine
@@ -60,9 +58,7 @@ app.add_middleware(
 )
 
 app.include_router(anomaly_router, prefix="/api/v1/anomaly", tags=["anomaly"])
-app.include_router(
-    orchestrator_router, prefix="/api/v1/orchestrator", tags=["orchestrator"]
-)
+app.include_router(orchestrator_router, prefix="/api/v1/orchestrator", tags=["orchestrator"])
 app.include_router(automation_router, prefix="/api/v1/automation", tags=["automation"])
 
 

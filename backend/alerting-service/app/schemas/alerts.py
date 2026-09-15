@@ -2,13 +2,13 @@
 Pydantic schemas for API request/response validation.
 """
 
-from pydantic import BaseModel, Field, EmailStr, ConfigDict
-from typing import Optional, List
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
-class SeverityLevel(str, Enum):
+class SeverityLevel(StrEnum):
     """
     Alert severity levels in ascending order of priority.
     """
@@ -20,7 +20,7 @@ class SeverityLevel(str, Enum):
     CRITICAL = "critical"
 
 
-class ChannelType(str, Enum):
+class ChannelType(StrEnum):
     """
     Supported notification channel types.
     """
@@ -33,7 +33,7 @@ class ChannelType(str, Enum):
     WEBHOOK = "webhook"
 
 
-class NotificationStatus(str, Enum):
+class NotificationStatus(StrEnum):
     """
     Status of a sent notification.
     """
@@ -44,7 +44,7 @@ class NotificationStatus(str, Enum):
     RATE_LIMITED = "rate_limited"
 
 
-class AlertStatus(str, Enum):
+class AlertStatus(StrEnum):
     """
     Alert/case lifecycle states (Tier-1 system of record).
     """
@@ -70,8 +70,8 @@ class AlertBase(BaseModel):
     message: str = Field(..., min_length=1)
     severity: SeverityLevel = SeverityLevel.MEDIUM
     source: str = Field(default="unknown")
-    source_ip: Optional[str] = None
-    user: Optional[str] = None
+    source_ip: str | None = None
+    user: str | None = None
     metadata: dict = Field(default_factory=dict)
 
 
@@ -80,8 +80,8 @@ class AlertCreate(AlertBase):
     Schema for creating a new alert.
     """
 
-    channels: Optional[List[ChannelType]] = None  # If None, use routing rules
-    incident_id: Optional[int] = None
+    channels: list[ChannelType] | None = None  # If None, use routing rules
+    incident_id: int | None = None
 
 
 class AlertResponse(AlertBase):
@@ -91,25 +91,25 @@ class AlertResponse(AlertBase):
 
     id: int
     status: str = "open"
-    analyst: Optional[str] = None
-    analyst_notes: Optional[str] = None
-    analyzed_at: Optional[datetime] = None
+    analyst: str | None = None
+    analyst_notes: str | None = None
+    analyzed_at: datetime | None = None
     forwarded_to_augur: bool = False
-    augur_forwarded_at: Optional[datetime] = None
+    augur_forwarded_at: datetime | None = None
     created_at: datetime
 
     # lifecycle state
     occurrence_count: int = 1
-    first_seen_at: Optional[datetime] = None
-    last_seen_at: Optional[datetime] = None
-    assigned_to: Optional[str] = None
-    assigned_at: Optional[datetime] = None
-    resolved_at: Optional[datetime] = None
-    escalated_at: Optional[datetime] = None
-    escalation_id: Optional[str] = None
-    augur_case_id: Optional[str] = None
-    augur_case_url: Optional[str] = None
-    closed_at: Optional[datetime] = None
+    first_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    assigned_to: str | None = None
+    assigned_at: datetime | None = None
+    resolved_at: datetime | None = None
+    escalated_at: datetime | None = None
+    escalation_id: str | None = None
+    augur_case_id: str | None = None
+    augur_case_url: str | None = None
+    closed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -129,8 +129,8 @@ class AlertForwardRequest(BaseModel):
     Schema for forwarding an alert to the Augur tier-2 hub.
     """
 
-    analyst: Optional[str] = Field(default=None, max_length=100)
-    notes: Optional[str] = Field(default="", max_length=5000)
+    analyst: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default="", max_length=5000)
 
 
 class AlertTransitionRequest(BaseModel):
@@ -143,9 +143,9 @@ class AlertTransitionRequest(BaseModel):
     """
 
     target: AlertStatus
-    assignee: Optional[str] = Field(default=None, max_length=100)
-    analyst: Optional[str] = Field(default=None, max_length=100)
-    notes: Optional[str] = Field(default="", max_length=5000)
+    assignee: str | None = Field(default=None, max_length=100)
+    analyst: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default="", max_length=5000)
 
 
 class AugurWebhookPayload(BaseModel):
@@ -166,9 +166,9 @@ class AugurWebhookPayload(BaseModel):
 
     alert_id: int
     event: str
-    case_id: Optional[str] = None
-    case_url: Optional[str] = None
-    note: Optional[str] = Field(default="", max_length=5000)
+    case_id: str | None = None
+    case_url: str | None = None
+    note: str | None = Field(default="", max_length=5000)
 
 
 class AlertEvent(AlertBase):
@@ -176,11 +176,11 @@ class AlertEvent(AlertBase):
     Schema for alert events received from Redis pub/sub.
     """
 
-    alert_id: Optional[str] = None
-    correlation_id: Optional[str] = None
-    mitre_techniques: Optional[List[str]] = None
-    kill_chain_stage: Optional[str] = None
-    event_count: Optional[int] = None
+    alert_id: str | None = None
+    correlation_id: str | None = None
+    mitre_techniques: list[str] | None = None
+    kill_chain_stage: str | None = None
+    event_count: int | None = None
 
 
 # Channel Configuration Schemas
@@ -197,7 +197,7 @@ class EmailChannelConfig(BaseModel):
     smtp_password: str = Field(default="")
     from_email: EmailStr
     from_name: str = Field(default="ThreatPulse Alerts")
-    recipients: List[EmailStr]
+    recipients: list[EmailStr]
     use_tls: bool = Field(default=True)
 
 
@@ -207,9 +207,9 @@ class SlackChannelConfig(BaseModel):
     """
 
     webhook_url: str
-    channel: Optional[str] = None
+    channel: str | None = None
     username: str = Field(default="ThreatPulse Alerts")
-    avatar_url: Optional[str] = None
+    avatar_url: str | None = None
 
 
 class DiscordChannelConfig(BaseModel):
@@ -219,7 +219,7 @@ class DiscordChannelConfig(BaseModel):
 
     webhook_url: str
     username: str = Field(default="ThreatPulse Alerts")
-    avatar_url: Optional[str] = None
+    avatar_url: str | None = None
 
 
 class TelegramChannelConfig(BaseModel):
@@ -238,7 +238,7 @@ class PagerDutyChannelConfig(BaseModel):
     """
 
     integration_key: str
-    routing_key: Optional[str] = None
+    routing_key: str | None = None
 
 
 class ChannelConfigBase(BaseModel):
@@ -265,10 +265,10 @@ class ChannelConfigUpdate(BaseModel):
     Schema for updating a channel configuration.
     """
 
-    name: Optional[str] = None
-    enabled: Optional[bool] = None
-    severity_min: Optional[SeverityLevel] = None
-    config: Optional[dict] = None
+    name: str | None = None
+    enabled: bool | None = None
+    severity_min: SeverityLevel | None = None
+    config: dict | None = None
 
 
 class ChannelConfigResponse(ChannelConfigBase):
@@ -295,7 +295,7 @@ class NotificationLogBase(BaseModel):
     alert_id: str
     channel_type: ChannelType
     status: NotificationStatus
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
 
 class NotificationLogCreate(NotificationLogBase):
@@ -303,7 +303,7 @@ class NotificationLogCreate(NotificationLogBase):
     Schema for creating a notification log entry.
     """
 
-    channel_config_id: Optional[int] = None
+    channel_config_id: int | None = None
 
 
 class NotificationLogResponse(NotificationLogBase):
@@ -312,7 +312,7 @@ class NotificationLogResponse(NotificationLogBase):
     """
 
     id: int
-    channel_config_id: Optional[int]
+    channel_config_id: int | None
     sent_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -326,8 +326,8 @@ class AlertSubscriptionBase(BaseModel):
     Base schema for alert subscriptions.
     """
 
-    severity: List[SeverityLevel]
-    channels: List[ChannelType]
+    severity: list[SeverityLevel]
+    channels: list[ChannelType]
 
 
 class AlertSubscriptionCreate(AlertSubscriptionBase):
@@ -335,7 +335,7 @@ class AlertSubscriptionCreate(AlertSubscriptionBase):
     Schema for creating an alert subscription.
     """
 
-    user_id: Optional[int] = None
+    user_id: int | None = None
     filters: dict = Field(default_factory=dict)
 
 
@@ -345,7 +345,7 @@ class AlertSubscriptionResponse(AlertSubscriptionBase):
     """
 
     id: int
-    user_id: Optional[int]
+    user_id: int | None
     filters: dict
     created_at: datetime
 

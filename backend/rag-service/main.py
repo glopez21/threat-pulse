@@ -3,11 +3,9 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+from api.router import router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from api.router import router
-from config import settings
 from llm.client import OllamaClient
 from neo4j_client.client import Neo4jClient
 from neo4j_client.schema import SchemaProvider
@@ -16,6 +14,8 @@ from pipeline.cypher_generator import CypherQueryGenerator
 from pipeline.neo4j_executor import Neo4jExecutor
 from pipeline.router import QueryRouter
 from sessions.manager import SessionManager
+
+from config import settings
 
 
 @asynccontextmanager

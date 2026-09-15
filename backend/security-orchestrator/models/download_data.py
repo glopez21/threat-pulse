@@ -141,6 +141,4 @@ except Exception as e:
         print("    pip install datasets")
         print("\n    Or download manually from:")
         print("    https://huggingface.co/datasets/CIRCL/vulnerability-scores")
-        print(
-            "    https://huggingface.co/datasets/stasvinokur/cve-and-cwe-dataset-1999-2025"
-        )
+        print("    https://huggingface.co/datasets/stasvinokur/cve-and-cwe-dataset-1999-2025")

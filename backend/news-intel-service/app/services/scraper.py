@@ -4,13 +4,48 @@ from datetime import UTC, datetime
 from typing import Any
 
 NEWS_SOURCES = [
-    {"name": "The Hacker News", "url": "https://thehackernews.com", "category": "Breaking News", "enabled": True},
-    {"name": "Dark Reading", "url": "https://darkreading.com", "category": "Analysis", "enabled": True},
-    {"name": "BleepingComputer", "url": "https://bleepingcomputer.com", "category": "Malware/Ransomware", "enabled": True},
-    {"name": "Krebs on Security", "url": "https://krebsonsecurity.com", "category": "Investigative", "enabled": True},
-    {"name": "Threatpost", "url": "https://threatpost.com", "category": "Vulnerability News", "enabled": True},
-    {"name": "ZDNet", "url": "https://zdnet.com", "category": "Enterprise Security", "enabled": True},
-    {"name": "GBHackers", "url": "https://gbhackers.com", "category": "APT/Malware", "enabled": True},
+    {
+        "name": "The Hacker News",
+        "url": "https://thehackernews.com",
+        "category": "Breaking News",
+        "enabled": True,
+    },
+    {
+        "name": "Dark Reading",
+        "url": "https://darkreading.com",
+        "category": "Analysis",
+        "enabled": True,
+    },
+    {
+        "name": "BleepingComputer",
+        "url": "https://bleepingcomputer.com",
+        "category": "Malware/Ransomware",
+        "enabled": True,
+    },
+    {
+        "name": "Krebs on Security",
+        "url": "https://krebsonsecurity.com",
+        "category": "Investigative",
+        "enabled": True,
+    },
+    {
+        "name": "Threatpost",
+        "url": "https://threatpost.com",
+        "category": "Vulnerability News",
+        "enabled": True,
+    },
+    {
+        "name": "ZDNet",
+        "url": "https://zdnet.com",
+        "category": "Enterprise Security",
+        "enabled": True,
+    },
+    {
+        "name": "GBHackers",
+        "url": "https://gbhackers.com",
+        "category": "APT/Malware",
+        "enabled": True,
+    },
 ]
 
 

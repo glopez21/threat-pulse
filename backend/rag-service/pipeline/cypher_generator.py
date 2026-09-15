@@ -38,9 +38,9 @@ class CypherQueryGenerator:
     def _clean_query(self, raw: str) -> str:
         raw = raw.strip()
         if raw.startswith("```cypher"):
-            raw = raw[len("```cypher"):]
+            raw = raw[len("```cypher") :]
         elif raw.startswith("```"):
-            raw = raw[len("```"):]
+            raw = raw[len("```") :]
         if raw.endswith("```"):
             raw = raw[:-3]
         return raw.strip()

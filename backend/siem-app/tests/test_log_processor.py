@@ -33,9 +33,7 @@ class TestNormalizeLog:
         assert result["ip_address"] == "192.168.1.100"
 
     def test_multiple_ips_extracts_first(self):
-        result = LogProcessor.normalize_log({
-            "message": "Connection from 10.0.0.1 to 10.0.0.2"
-        })
+        result = LogProcessor.normalize_log({"message": "Connection from 10.0.0.1 to 10.0.0.2"})
         assert result["ip_address"] == "10.0.0.1"
 
     def test_no_ip(self):
@@ -63,9 +61,7 @@ class TestNormalizeLog:
         assert result["category"] == "authorization"
 
     def test_combined_attributes(self):
-        result = LogProcessor.normalize_log({
-            "message": "Failed ssh login from 10.0.0.5"
-        })
+        result = LogProcessor.normalize_log({"message": "Failed ssh login from 10.0.0.5"})
         assert result["level"] == "ERROR"
         assert result["ip_address"] == "10.0.0.5"
         assert result["category"] == "authentication"

@@ -3,13 +3,13 @@
 from datetime import datetime
 
 from app.schemas.auth import (
+    AgentRegisterRequest,
+    AgentRegisterResponse,
+    AgentResponse,
+    LoginRequest,
+    Token,
     User,
     UserCreate,
-    LoginRequest,
-    AgentRegisterRequest,
-    AgentResponse,
-    AgentRegisterResponse,
-    Token,
 )
 
 

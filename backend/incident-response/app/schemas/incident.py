@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field, EmailStr, ConfigDict
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class AnalystBase(BaseModel):
@@ -23,12 +24,12 @@ class AnalystResponse(AnalystBase):
 
 class IncidentBase(BaseModel):
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     severity: str = Field(..., pattern="^(critical|high|medium|low)$")
-    category: Optional[str] = None
-    source: Optional[str] = None
-    ttp_ids: Optional[List[str]] = None
-    indicators: Optional[Dict[str, Any]] = None
+    category: str | None = None
+    source: str | None = None
+    ttp_ids: list[str] | None = None
+    indicators: dict[str, Any] | None = None
 
 
 class IncidentCreate(IncidentBase):
@@ -38,11 +39,11 @@ class IncidentCreate(IncidentBase):
 class IncidentResponse(IncidentBase):
     id: int
     status: str
-    assigned_to: Optional[int]
-    created_by: Optional[int]
-    resolved_at: Optional[datetime]
+    assigned_to: int | None
+    created_by: int | None
+    resolved_at: datetime | None
     created_at: datetime
-    updated_at: Optional[datetime]
+    updated_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -52,14 +53,14 @@ class IncidentStats(BaseModel):
     open: int
     in_progress: int
     resolved: int
-    by_severity: Dict[str, int]
+    by_severity: dict[str, int]
 
 
 class PlaybookBase(BaseModel):
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     playbook_type: str
-    steps: List[Dict[str, Any]]
+    steps: list[dict[str, Any]]
 
 
 class PlaybookCreate(PlaybookBase):
@@ -80,9 +81,9 @@ class PlaybookExecutionResponse(BaseModel):
     playbook_id: int
     status: str
     current_step: int
-    results: Optional[Dict[str, Any]]
-    started_at: Optional[datetime]
-    completed_at: Optional[datetime]
+    results: dict[str, Any] | None
+    started_at: datetime | None
+    completed_at: datetime | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -90,18 +91,18 @@ class PlaybookExecutionResponse(BaseModel):
 
 class EvidenceBase(BaseModel):
     evidence_type: str
-    filename: Optional[str] = None
-    file_path: Optional[str] = None
-    file_hash: Optional[str] = None
-    description: Optional[str] = None
-    tags: Optional[List[str]] = None
+    filename: str | None = None
+    file_path: str | None = None
+    file_hash: str | None = None
+    description: str | None = None
+    tags: list[str] | None = None
 
 
 class EvidenceResponse(EvidenceBase):
     id: int
     incident_id: int
-    collected_by: Optional[int]
-    chain_of_custody: Optional[Dict[str, Any]]
+    collected_by: int | None
+    chain_of_custody: dict[str, Any] | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -110,8 +111,8 @@ class EvidenceResponse(EvidenceBase):
 class TimelineEntryBase(BaseModel):
     entry_type: str
     title: str
-    description: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    description: str | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class TimelineEntryCreate(TimelineEntryBase):
@@ -121,7 +122,7 @@ class TimelineEntryCreate(TimelineEntryBase):
 class TimelineEntryResponse(TimelineEntryBase):
     id: int
     incident_id: int
-    created_by: Optional[int]
+    created_by: int | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -129,17 +130,17 @@ class TimelineEntryResponse(TimelineEntryBase):
 
 class ResponseActionBase(BaseModel):
     action_type: str
-    target: Optional[str] = None
-    parameters: Optional[Dict[str, Any]] = None
+    target: str | None = None
+    parameters: dict[str, Any] | None = None
 
 
 class ResponseActionResponse(ResponseActionBase):
     id: int
     incident_id: int
     status: str
-    result: Optional[str]
-    executed_by: Optional[int]
-    executed_at: Optional[datetime]
+    result: str | None
+    executed_by: int | None
+    executed_at: datetime | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

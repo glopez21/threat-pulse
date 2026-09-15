@@ -31,7 +31,9 @@ class BlockIOC(BaseTool):
     }
     requires_confirmation = True
 
-    async def execute(self, indicator: str, indicator_type: str, reason: str, duration: str = "24h") -> dict:
+    async def execute(
+        self, indicator: str, indicator_type: str, reason: str, duration: str = "24h"
+    ) -> dict:
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(
@@ -46,7 +48,10 @@ class BlockIOC(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"blocking service returned {e.response.status_code}", "indicator": indicator}
+            return {
+                "error": f"blocking service returned {e.response.status_code}",
+                "indicator": indicator,
+            }
         except httpx.RequestError as e:
             return {"error": f"blocking service unreachable: {e}", "indicator": indicator}
 
@@ -80,7 +85,10 @@ class IsolateHost(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"isolation service returned {e.response.status_code}", "hostname": hostname}
+            return {
+                "error": f"isolation service returned {e.response.status_code}",
+                "hostname": hostname,
+            }
         except httpx.RequestError as e:
             return {"error": f"isolation service unreachable: {e}", "hostname": hostname}
 
@@ -114,6 +122,9 @@ class DisableUser(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"auth service returned {e.response.status_code}", "username": username}
+            return {
+                "error": f"auth service returned {e.response.status_code}",
+                "username": username,
+            }
         except httpx.RequestError as e:
             return {"error": f"auth service unreachable: {e}", "username": username}

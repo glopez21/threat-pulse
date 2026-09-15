@@ -1,9 +1,7 @@
 import socket
 import ssl
-from typing import List, Optional
 from dataclasses import dataclass
 from datetime import datetime
-
 
 COMMON_VULNS = {
     "ssl_version": {
@@ -42,14 +40,14 @@ class VulnResult:
     description: str
     host: str
     port: int
-    details: Optional[str] = None
+    details: str | None = None
 
 
 class VulnScanner:
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
 
-    def scan_ssl(self, host: str, port: int = 443) -> List[VulnResult]:
+    def scan_ssl(self, host: str, port: int = 443) -> list[VulnResult]:
         results = []
         try:
             context = ssl.create_default_context()
@@ -110,7 +108,7 @@ class VulnScanner:
                             except:
                                 pass
 
-        except socket.timeout:
+        except TimeoutError:
             results.append(
                 VulnResult(
                     vuln_id="timeout",
@@ -135,10 +133,10 @@ class VulnScanner:
 
         return results
 
-    def scan(self, host: str, port: int = 443) -> List[VulnResult]:
+    def scan(self, host: str, port: int = 443) -> list[VulnResult]:
         return self.scan_ssl(host, port)
 
-    def quick_scan(self, host: str) -> List[VulnResult]:
+    def quick_scan(self, host: str) -> list[VulnResult]:
         return self.scan(host, 443)
 
 

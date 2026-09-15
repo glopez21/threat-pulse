@@ -10,18 +10,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select, text
 
-from sqlalchemy import select
-from sqlalchemy import text
-
-from app.config import settings
-from app.database import init_db, close_db
-from app.subscriber import alert_subscriber
 from app.api.v1 import alerts, channels, notifications, webhooks
 from app.channels import channel_registry, create_channel_from_config
-from app.database import async_session_factory
+from app.config import settings
+from app.database import async_session_factory, close_db, init_db
 from app.models.alert import ChannelConfig
-
+from app.subscriber import alert_subscriber
 
 # Configure logging
 logging.basicConfig(
@@ -58,9 +54,7 @@ async def lifespan(app: FastAPI):
 
         async with _engine.begin() as conn:
             # Alert analyst workflow columns
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE alerting_alerts
                         ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'open',
                         ADD COLUMN IF NOT EXISTS analyst VARCHAR(100),
@@ -80,9 +74,7 @@ async def lifespan(app: FastAPI):
                         ADD COLUMN IF NOT EXISTS augur_case_id VARCHAR(200),
                         ADD COLUMN IF NOT EXISTS augur_case_url VARCHAR(500),
                         ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
-                    """
-                )
-            )
+                    """))
         await conn.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_alerting_alerts_dedupe_key "
@@ -135,7 +127,7 @@ async def load_channel_configs():
     Called on startup to restore channel state.
     """
     async with async_session_factory() as session:
-        result = await session.execute(select(ChannelConfig).where(ChannelConfig.enabled == True))
+        result = await session.execute(select(ChannelConfig).where(ChannelConfig.enabled))
         configs = result.scalars().all()
 
         for config in configs:

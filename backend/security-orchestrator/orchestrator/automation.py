@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 from urllib import request as urllib_request
 from urllib.error import URLError
 
@@ -25,7 +25,7 @@ class AutomationEngine:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
-    def block_ip(self, ip_address: str, reason: str, source: str = "manual") -> Dict[str, Any]:
+    def block_ip(self, ip_address: str, reason: str, source: str = "manual") -> dict[str, Any]:
         blocklist = json.loads(self.blocklist_path.read_text())
         if ip_address not in blocklist["ips"]:
             blocklist["ips"].append(ip_address)
@@ -41,7 +41,7 @@ class AutomationEngine:
         self._append_log(payload)
         return payload
 
-    def quarantine_host(self, hostname: str, reason: str, source: str = "manual") -> Dict[str, Any]:
+    def quarantine_host(self, hostname: str, reason: str, source: str = "manual") -> dict[str, Any]:
         blocklist = json.loads(self.blocklist_path.read_text())
         if hostname not in blocklist["hosts"]:
             blocklist["hosts"].append(hostname)
@@ -57,7 +57,7 @@ class AutomationEngine:
         self._append_log(payload)
         return payload
 
-    def disable_user(self, username: str, reason: str, source: str = "manual") -> Dict[str, Any]:
+    def disable_user(self, username: str, reason: str, source: str = "manual") -> dict[str, Any]:
         payload = {
             "action": "disable_user",
             "user": username,
@@ -68,7 +68,9 @@ class AutomationEngine:
         self._append_log(payload)
         return payload
 
-    def notify(self, channel: str, message: str, metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def notify(
+        self, channel: str, message: str, metadata: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         payload = {
             "action": "notify",
             "channel": channel,
@@ -79,7 +81,7 @@ class AutomationEngine:
         self._append_log(payload)
         return payload
 
-    def soar_webhook(self, url: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def soar_webhook(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
         payload = {
             "action": "soar_webhook",
             "url": url,
@@ -101,16 +103,22 @@ class AutomationEngine:
         self._append_log(payload)
         return payload
 
-    def execute_action(self, action_type: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    def execute_action(self, action_type: str, data: dict[str, Any]) -> dict[str, Any]:
         action_type = action_type.lower()
         if action_type == "block_ip":
             return self.block_ip(data["ip"], data.get("reason", ""), data.get("source", "api"))
         if action_type == "quarantine_host":
-            return self.quarantine_host(data["host"], data.get("reason", ""), data.get("source", "api"))
+            return self.quarantine_host(
+                data["host"], data.get("reason", ""), data.get("source", "api")
+            )
         if action_type == "disable_user":
-            return self.disable_user(data["user"], data.get("reason", ""), data.get("source", "api"))
+            return self.disable_user(
+                data["user"], data.get("reason", ""), data.get("source", "api")
+            )
         if action_type == "notify":
-            return self.notify(data.get("channel", "alerts"), data.get("message", ""), data.get("metadata"))
+            return self.notify(
+                data.get("channel", "alerts"), data.get("message", ""), data.get("metadata")
+            )
         if action_type == "soar_webhook":
             return self.soar_webhook(data["url"], data.get("payload", {}))
 
@@ -126,7 +134,7 @@ class AutomationEngine:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
-    def _append_log(self, payload: Dict[str, Any]) -> None:
+    def _append_log(self, payload: dict[str, Any]) -> None:
         with self.action_log.open("a") as handle:
             handle.write(json.dumps(payload) + "\n")
 

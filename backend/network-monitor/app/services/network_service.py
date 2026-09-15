@@ -1,20 +1,20 @@
-from datetime import datetime, timedelta, timezone
-from typing import List, Dict, Any, Optional
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from app.models.network import (
+    DetectionSignature,
+    IntrusionAlert,
     NetworkFlow,
     PortScanDetection,
-    IntrusionAlert,
-    DetectionSignature,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class TrafficAnalyzer:
     @staticmethod
-    def analyze_flow(flow_data: Dict[str, Any]) -> Dict[str, Any]:
+    def analyze_flow(flow_data: dict[str, Any]) -> dict[str, Any]:
         analysis = {"suspicious": False, "reasons": []}
 
         if flow_data.get("bytes_out", 0) > flow_data.get("bytes_in", 0) * 10:
@@ -26,19 +26,15 @@ class TrafficAnalyzer:
             analysis["reasons"].append("Large data exfiltration detected")
 
         if flow_data.get("destination_port") in [21, 23, 25, 110, 143, 445]:
-            analysis["reasons"].append(
-                f"Common service port: {flow_data['destination_port']}"
-            )
+            analysis["reasons"].append(f"Common service port: {flow_data['destination_port']}")
 
         return analysis
 
     @staticmethod
-    async def calculate_stats(db: AsyncSession, hours: int = 24) -> Dict[str, Any]:
-        start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+    async def calculate_stats(db: AsyncSession, hours: int = 24) -> dict[str, Any]:
+        start_time = datetime.now(UTC) - timedelta(hours=hours)
 
-        result = await db.execute(
-            select(NetworkFlow).where(NetworkFlow.start_time >= start_time)
-        )
+        result = await db.execute(select(NetworkFlow).where(NetworkFlow.start_time >= start_time))
         flows = result.scalars().all()
 
         total_bytes = sum(f.bytes_in + f.bytes_out for f in flows)
@@ -76,9 +72,9 @@ class TrafficAnalyzer:
 class IntrusionDetector:
     @staticmethod
     async def detect_port_scan(
-        db: AsyncSession, source_ip: str, target_ips: List[str], ports: List[int]
-    ) -> Optional[PortScanDetection]:
-        recent_time = datetime.now(timezone.utc) - timedelta(minutes=5)
+        db: AsyncSession, source_ip: str, target_ips: list[str], ports: list[int]
+    ) -> PortScanDetection | None:
+        recent_time = datetime.now(UTC) - timedelta(minutes=5)
 
         result = await db.execute(
             select(PortScanDetection).where(
@@ -111,12 +107,10 @@ class IntrusionDetector:
         return None
 
     @staticmethod
-    async def check_signatures(
-        db: AsyncSession, flow_data: Dict[str, Any]
-    ) -> List[IntrusionAlert]:
+    async def check_signatures(db: AsyncSession, flow_data: dict[str, Any]) -> list[IntrusionAlert]:
         alerts = []
         result = await db.execute(
-            select(DetectionSignature).where(DetectionSignature.is_enabled == True)
+            select(DetectionSignature).where(DetectionSignature.is_enabled)
         )
         signatures = result.scalars().all()
 
@@ -150,7 +144,7 @@ class IntrusionDetector:
         return alerts
 
     @staticmethod
-    def get_default_signatures() -> List[Dict[str, Any]]:
+    def get_default_signatures() -> list[dict[str, Any]]:
         return [
             {
                 "name": "Brute Force SSH",

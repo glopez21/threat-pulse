@@ -21,18 +21,14 @@ async def lifespan(app: FastAPI):
     # Ensure new schema columns exist (non-destructive)
     try:
         async with engine.begin() as conn:
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE alerts
                         ADD COLUMN IF NOT EXISTS analyst VARCHAR(100),
                         ADD COLUMN IF NOT EXISTS analyst_notes TEXT,
                         ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMPTZ,
                         ADD COLUMN IF NOT EXISTS forwarded_to_augur BOOLEAN DEFAULT FALSE,
                         ADD COLUMN IF NOT EXISTS augur_forwarded_at TIMESTAMPTZ;
-                    """
-                )
-            )
+                    """))
     except Exception as e:
         print(f"Warning: could not ensure schema for siem alerts: {e}")
     await prepare_timescale(engine, retention_days=settings.LOG_RETENTION_DAYS)

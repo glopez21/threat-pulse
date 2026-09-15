@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
-
 from api.schemas import AskRequest, AskResponse, SchemaResponse, SessionResponse
+from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
 
@@ -51,12 +50,14 @@ async def list_sessions(request: Request) -> list[dict]:
     for s in sessions:
         full = await state.session_manager.get_session(s["session_id"])
         if full:
-            result.append(SessionResponse(
-                session_id=full["session_id"],
-                messages=full["messages"],
-                created_at=full["created_at"],
-                updated_at=full["updated_at"],
-            ))
+            result.append(
+                SessionResponse(
+                    session_id=full["session_id"],
+                    messages=full["messages"],
+                    created_at=full["created_at"],
+                    updated_at=full["updated_at"],
+                )
+            )
     return result
 
 

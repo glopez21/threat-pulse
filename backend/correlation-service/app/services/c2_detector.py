@@ -9,7 +9,7 @@ import math
 import re
 import statistics
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 C2_FRAMEWORK_PATTERNS: dict[str, list[str]] = {
@@ -59,7 +59,6 @@ BEACONING_MIN_EVENTS = 3
 BEACONING_JITTER_THRESHOLD = 0.3
 
 
-
 SUSPICIOUS_PORTS = {4444, 5555, 6666, 7777, 9001, 9002, 10001, 10002, 31337, 44445, 50050}
 COMMON_PORTS = {22, 25, 53, 80, 443, 8080, 8443, 3306, 5432, 6379, 27017}
 
@@ -75,9 +74,7 @@ class C2Detector:
         self._beacon_tracker: dict[str, list[datetime]] = defaultdict(list)
         self._compiled_patterns: dict[str, list[re.Pattern]] = {}
         for framework, patterns in C2_FRAMEWORK_PATTERNS.items():
-            self._compiled_patterns[framework] = [
-                re.compile(p, re.IGNORECASE) for p in patterns
-            ]
+            self._compiled_patterns[framework] = [re.compile(p, re.IGNORECASE) for p in patterns]
 
     def analyze_event(self, event: dict[str, Any]) -> dict[str, Any] | None:
 
@@ -86,7 +83,6 @@ class C2Detector:
         domain = event.get("domain") or self._extract_domain(message)
         dst_port = event.get("destination_port") or event.get("dst_port")
         dst_port_int = int(dst_port) if dst_port else None
-        on_common_port = dst_port_int in COMMON_PORTS if dst_port_int else False
 
         has_strong_indicator = False
         indicators: list[str] = []
@@ -139,7 +135,7 @@ class C2Detector:
             "confidence": round(min(confidence + (beacon_count * 0.05), 1.0), 2),
             "beacon_count": beacon_count,
             "auto_escalate": auto_escalate,
-            "detected_at": datetime.now(timezone.utc).isoformat(),
+            "detected_at": datetime.now(UTC).isoformat(),
             "framework_match": framework_match,
         }
 
@@ -190,8 +186,8 @@ class C2Detector:
 
     def record_event(self, source_ip: str | None):
         if source_ip:
-            self._beacon_tracker[source_ip].append(datetime.now(timezone.utc))
-            cutoff = datetime.now(timezone.utc) - BEACONING_TIME_WINDOW
+            self._beacon_tracker[source_ip].append(datetime.now(UTC))
+            cutoff = datetime.now(UTC) - BEACONING_TIME_WINDOW
             self._beacon_tracker[source_ip] = [
                 t for t in self._beacon_tracker[source_ip] if t > cutoff
             ]

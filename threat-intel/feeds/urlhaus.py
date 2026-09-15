@@ -69,9 +69,7 @@ class URLhausFeed(ThreatFeed):
                 threat_level = ThreatLevel.SUSPICIOUS
                 confidence = 50
 
-            threat_type_str = (
-                ", ".join(threat_types) if threat_types else "Malware Distribution"
-            )
+            threat_type_str = ", ".join(threat_types) if threat_types else "Malware Distribution"
 
             return IOCResult(
                 value=ioc,

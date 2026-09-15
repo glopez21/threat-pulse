@@ -1,17 +1,16 @@
 """Tests for correlation engine."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
-
 from app.services.correlation_engine import (
+    KILL_CHAIN_STAGES,
+    SEVERITY_POINTS,
     CorrelationEngine,
     StateTracker,
     _compile_rule_patterns,
     _get_default_rules,
-    SEVERITY_POINTS,
-    KILL_CHAIN_STAGES,
 )
 
 
@@ -49,7 +48,7 @@ class TestStateTracker:
         st = StateTracker()
         st.start_session("old")
         session = st.get_session("old")
-        session["start_time"] = datetime.now(timezone.utc) - timedelta(hours=48)
+        session["start_time"] = datetime.now(UTC) - timedelta(hours=48)
         st.cleanup_old_sessions(max_age_hours=24)
         assert st.get_session("old") is None
 
@@ -82,7 +81,9 @@ class TestDefaultRules:
     def test_rules_have_kill_chain(self):
         rules = _get_default_rules()
         for rule in rules:
-            assert rule["kill_chain_stage"] in KILL_CHAIN_STAGES, f"Invalid kill chain in '{rule['name']}'"
+            assert (
+                rule["kill_chain_stage"] in KILL_CHAIN_STAGES
+            ), f"Invalid kill chain in '{rule['name']}'"
 
 
 class TestRuleMatching:
@@ -96,7 +97,9 @@ class TestRuleMatching:
             result = engine.analyze([event])
         assert len(result) > 0
         brute_force_alerts = [a for a in result if a.get("rule_name") == "brute_force_ssh"]
-        assert len(brute_force_alerts) > 0, f"Expected brute_force_ssh alert, got: {[a.get('rule_name') for a in result]}"
+        assert (
+            len(brute_force_alerts) > 0
+        ), f"Expected brute_force_ssh alert, got: {[a.get('rule_name') for a in result]}"
 
     def test_threshold_rule_below_threshold(self, engine):
         event = {

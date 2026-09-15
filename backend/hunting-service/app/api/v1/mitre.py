@@ -24,7 +24,9 @@ async def get_coverage(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/search")
-async def search_mitre(query: str = Query(default="", description="Search techniques by name or ID")):
+async def search_mitre(
+    query: str = Query(default="", description="Search techniques by name or ID")
+):
     if not query:
         return {"results": []}
     return {"results": MITREMapper.search(query)}

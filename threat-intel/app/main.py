@@ -154,12 +154,16 @@ async def lookup_ioc(ioc: str, use_feeds: bool = True):
                     threat_type=result.results[0].threat_type if first else "Unknown",
                     confidence=result.overall_confidence,
                     source=", ".join(r.source for r in result.results),
-                    first_seen=result.results[0].first_seen
-                    if first and result.results[0].first_seen
-                    else datetime.now(),
-                    last_seen=result.results[0].last_seen
-                    if first and result.results[0].last_seen
-                    else datetime.now(),
+                    first_seen=(
+                        result.results[0].first_seen
+                        if first and result.results[0].first_seen
+                        else datetime.now()
+                    ),
+                    last_seen=(
+                        result.results[0].last_seen
+                        if first and result.results[0].last_seen
+                        else datetime.now()
+                    ),
                     tags=list(set(tag for r in result.results for tag in r.tags)),
                     details=result.to_dict(),
                 )

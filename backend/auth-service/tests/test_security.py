@@ -3,19 +3,18 @@
 from datetime import timedelta
 
 import pytest
-from jose import jwt
-
 from app.core.config import settings
 from app.core.security import (
-    get_password_hash,
-    verify_password,
-    hash_api_key,
-    verify_api_key,
-    generate_api_key,
     create_access_token,
-    serialize_permissions,
     deserialize_permissions,
+    generate_api_key,
+    get_password_hash,
+    hash_api_key,
+    serialize_permissions,
+    verify_api_key,
+    verify_password,
 )
+from jose import jwt
 
 JWT_SECRET = settings.jwt_secret
 JWT_ALGORITHM = settings.jwt_algorithm

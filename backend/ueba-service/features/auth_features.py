@@ -1,12 +1,10 @@
 import math
 from collections import Counter
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List
-
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
 
 from db.database import async_session_factory
 from db.models import AuthEvent
+from sqlalchemy import select
 
 
 class AuthFeatureEngine:
@@ -14,22 +12,19 @@ class AuthFeatureEngine:
         self.off_hours_start = 20
         self.off_hours_end = 6
 
-    async def compute_features(self, user_id: str, window_hours: int = 1) -> Dict[str, float]:
-        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    async def compute_features(self, user_id: str, window_hours: int = 1) -> dict[str, float]:
+        since = datetime.now(UTC) - timedelta(hours=window_hours)
         events = await self._fetch_events(user_id, since)
         return self._extract(events)
 
     async def attacker_ip(self, user_id: str, window_hours: int = 1) -> str | None:
         """Dominant source IP among failed logons for this user (the likely attacker)."""
-        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+        since = datetime.now(UTC) - timedelta(hours=window_hours)
         async with async_session_factory() as session:
-            stmt = (
-                select(AuthEvent.source_ip)
-                .where(
-                    AuthEvent.user_id == user_id,
-                    AuthEvent.timestamp >= since,
-                    AuthEvent.success == 0,
-                )
+            stmt = select(AuthEvent.source_ip).where(
+                AuthEvent.user_id == user_id,
+                AuthEvent.timestamp >= since,
+                AuthEvent.success == 0,
             )
             result = await session.execute(stmt)
             ips = [r for r in result.scalars().all() if r]
@@ -37,7 +32,7 @@ class AuthFeatureEngine:
             return None
         return Counter(ips).most_common(1)[0][0]
 
-    async def _fetch_events(self, user_id: str, since: datetime) -> List[AuthEvent]:
+    async def _fetch_events(self, user_id: str, since: datetime) -> list[AuthEvent]:
         async with async_session_factory() as session:
             stmt = (
                 select(AuthEvent)
@@ -47,7 +42,7 @@ class AuthFeatureEngine:
             result = await session.execute(stmt)
             return list(result.scalars().all())
 
-    def _extract(self, events: List[AuthEvent]) -> Dict[str, float]:
+    def _extract(self, events: list[AuthEvent]) -> dict[str, float]:
         total = len(events)
         if total == 0:
             return {
@@ -107,6 +102,9 @@ class AuthFeatureEngine:
         R = 6371.0
         dlat = math.radians(lat2 - lat1)
         dlon = math.radians(lon2 - lon1)
-        a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+        a = (
+            math.sin(dlat / 2) ** 2
+            + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+        )
         c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
         return R * c

@@ -1,21 +1,21 @@
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timezone
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from datetime import UTC, datetime
+from typing import Any
 
 from app.models.incident import (
+    Evidence,
     Incident,
     Playbook,
     PlaybookExecution,
     TimelineEntry,
-    Evidence,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class IncidentService:
     @staticmethod
     async def create_incident(
-        db: AsyncSession, incident_data: Dict[str, Any], created_by: int
+        db: AsyncSession, incident_data: dict[str, Any], created_by: int
     ) -> Incident:
         incident = Incident(
             title=incident_data["title"],
@@ -47,7 +47,7 @@ class IncidentService:
     @staticmethod
     async def update_status(
         db: AsyncSession, incident_id: int, status: str, user_id: int
-    ) -> Optional[Incident]:
+    ) -> Incident | None:
         result = await db.execute(select(Incident).where(Incident.id == incident_id))
         incident = result.scalar_one_or_none()
         if not incident:
@@ -57,7 +57,7 @@ class IncidentService:
         incident.status = status
 
         if status == "resolved":
-            incident.resolved_at = datetime.now(timezone.utc)
+            incident.resolved_at = datetime.now(UTC)
 
         timeline = TimelineEntry(
             incident_id=incident.id,
@@ -73,7 +73,7 @@ class IncidentService:
     @staticmethod
     async def assign_incident(
         db: AsyncSession, incident_id: int, analyst_id: int, assigned_by: int
-    ) -> Optional[Incident]:
+    ) -> Incident | None:
         result = await db.execute(select(Incident).where(Incident.id == incident_id))
         incident = result.scalar_one_or_none()
         if not incident:
@@ -97,7 +97,7 @@ class IncidentService:
 
 class PlaybookService:
     @staticmethod
-    def get_default_playbooks() -> List[Dict[str, Any]]:
+    def get_default_playbooks() -> list[dict[str, Any]]:
         return [
             {
                 "name": "Malware Containment",
@@ -197,7 +197,7 @@ class PlaybookService:
     @staticmethod
     async def execute_playbook(
         db: AsyncSession, incident_id: int, playbook_id: int, executed_by: int
-    ) -> Optional[PlaybookExecution]:
+    ) -> PlaybookExecution | None:
         result = await db.execute(select(Playbook).where(Playbook.id == playbook_id))
         playbook = result.scalar_one_or_none()
         if not playbook:
@@ -208,7 +208,7 @@ class PlaybookService:
             playbook_id=playbook_id,
             executed_by=executed_by,
             status="running",
-            started_at=datetime.now(timezone.utc),
+            started_at=datetime.now(UTC),
         )
         db.add(execution)
 
@@ -236,7 +236,7 @@ class PlaybookService:
         execution.status = "completed"
         execution.current_step = len(playbook.steps)
         execution.results = results
-        execution.completed_at = datetime.now(timezone.utc)
+        execution.completed_at = datetime.now(UTC)
 
         timeline = TimelineEntry(
             incident_id=incident_id,
@@ -255,13 +255,13 @@ class PlaybookService:
 class EvidenceService:
     @staticmethod
     async def add_evidence(
-        db: AsyncSession, incident_id: int, evidence_data: Dict[str, Any], collected_by: int
+        db: AsyncSession, incident_id: int, evidence_data: dict[str, Any], collected_by: int
     ) -> Evidence:
         chain = [
             {
                 "action": "collected",
                 "by": collected_by,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
         ]
 
@@ -296,7 +296,7 @@ class EvidenceService:
     @staticmethod
     async def update_custody(
         db: AsyncSession, evidence_id: int, action: str, user_id: int
-    ) -> Optional[Evidence]:
+    ) -> Evidence | None:
         result = await db.execute(select(Evidence).where(Evidence.id == evidence_id))
         evidence = result.scalar_one_or_none()
         if not evidence:
@@ -307,7 +307,7 @@ class EvidenceService:
             {
                 "action": action,
                 "by": user_id,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
         )
         evidence.chain_of_custody = chain

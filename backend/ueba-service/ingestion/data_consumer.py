@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from db.models import DataEvent
@@ -21,7 +21,7 @@ class DataEventConsumer(BaseEventConsumer):
     async def to_orm(self, payload: Any) -> DataEvent:
         return DataEvent(
             id=uuid.uuid4(),
-            timestamp=payload.timestamp or datetime.now(timezone.utc),
+            timestamp=payload.timestamp or datetime.now(UTC),
             user_id=payload.user_id,
             resource_path=payload.resource_path,
             resource_type=payload.resource_type,

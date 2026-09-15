@@ -1,30 +1,31 @@
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel
 
 
 class LogEntryInput(BaseModel):
-    timestamp: Optional[datetime] = None
+    timestamp: datetime | None = None
     source: str
     level: str = "info"
     message: str
-    source_ip: Optional[str] = None
-    user: Optional[str] = None
-    category: Optional[str] = None
-    raw_data: Optional[Dict[str, Any]] = None
+    source_ip: str | None = None
+    user: str | None = None
+    category: str | None = None
+    raw_data: dict[str, Any] | None = None
 
 
 class EnrichmentResponse(BaseModel):
-    original: Dict[str, Any]
-    enrichment: Dict[str, Any]
+    original: dict[str, Any]
+    enrichment: dict[str, Any]
 
 
 class BatchEnrichmentRequest(BaseModel):
-    entries: List[LogEntryInput]
+    entries: list[LogEntryInput]
 
 
 class BatchEnrichmentResponse(BaseModel):
-    entries: List[Dict[str, Any]]
+    entries: list[dict[str, Any]]
     enriched_count: int
     failed_count: int
 
@@ -35,12 +36,12 @@ class GeoEnrichRequest(BaseModel):
 
 class GeoEnrichResponse(BaseModel):
     ip: str
-    country: Optional[str] = None
-    city: Optional[str] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    continent: Optional[str] = None
-    timezone: Optional[str] = None
+    country: str | None = None
+    city: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    continent: str | None = None
+    timezone: str | None = None
     source: str
 
 
@@ -50,21 +51,21 @@ class DNSEnrichRequest(BaseModel):
 
 class DNSEnrichResponse(BaseModel):
     ip: str
-    hostname: Optional[str] = None
-    resolution_time_ms: Optional[float] = None
+    hostname: str | None = None
+    resolution_time_ms: float | None = None
 
 
 class ThreatCheckRequest(BaseModel):
-    ip: Optional[str] = None
-    message: Optional[str] = None
-    url: Optional[str] = None
+    ip: str | None = None
+    message: str | None = None
+    url: str | None = None
 
 
 class ThreatCheckResponse(BaseModel):
     score: int
     category: str
-    indicators: List[str]
-    matched_rules: List[str]
+    indicators: list[str]
+    matched_rules: list[str]
 
 
 class EnrichmentStats(BaseModel):

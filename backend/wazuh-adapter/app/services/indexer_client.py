@@ -86,7 +86,10 @@ class IndexerClient:
                     (b or {}).get("doc_count") or 0
                     for b in (aggs.get("by_level", {}) or {}).get("buckets") or []
                 ),
-                "by_level": {str(b.get("key")): b.get("doc_count") for b in (aggs.get("by_level", {}) or {}).get("buckets") or []},
+                "by_level": {
+                    str(b.get("key")): b.get("doc_count")
+                    for b in (aggs.get("by_level", {}) or {}).get("buckets") or []
+                },
                 "top_rules": [
                     {"rule": b.get("key"), "count": b.get("doc_count")}
                     for b in (aggs.get("by_rule", {}) or {}).get("buckets") or []
@@ -95,7 +98,7 @@ class IndexerClient:
                     {"agent": b.get("key"), "count": b.get("doc_count")}
                     for b in (aggs.get("by_agent", {}) or {}).get("buckets") or []
                 ],
-                "critical_24h": ((aggs.get("critical_24h") or {})).get("doc_count") or 0,
+                "critical_24h": (aggs.get("critical_24h") or {}).get("doc_count") or 0,
             }
             return out
         except httpx.HTTPError:

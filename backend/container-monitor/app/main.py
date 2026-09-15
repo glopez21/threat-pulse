@@ -15,15 +15,14 @@ Features:
 """
 
 import os
-from typing import List, Optional, Dict, Any
-from datetime import datetime
 from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Any
 
+import aiohttp
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import aiohttp
-
 
 # Docker API configuration
 DOCKER_SOCKET = os.getenv("DOCKER_SOCKET", "/var/run/docker.sock")
@@ -63,18 +62,18 @@ class ContainerCreate(BaseModel):
     image: str
     container_type: str = "Application"
     ports: str = ""
-    environment: Dict[str, str] = {}
+    environment: dict[str, str] = {}
 
 
 class ContainerListResponse(BaseModel):
-    containers: List[Container]
+    containers: list[Container]
     total: int
     running: int
     stopped: int
     paused: int
 
 
-async def docker_request(method: str, endpoint: str, data: Optional[Dict] = None) -> Any:
+async def docker_request(method: str, endpoint: str, data: dict | None = None) -> Any:
     """Make request to Docker API via Unix socket."""
     docker_host = os.getenv("DOCKER_HOST", "http://localhost")
 
@@ -110,7 +109,7 @@ async def docker_request(method: str, endpoint: str, data: Optional[Dict] = None
         return await docker_cli(method, endpoint, data)
 
 
-async def docker_cli(method: str, endpoint: str, data: Optional[Dict] = None) -> Any:
+async def docker_cli(method: str, endpoint: str, data: dict | None = None) -> Any:
     """Fallback to Docker CLI."""
     import subprocess
 
@@ -155,7 +154,7 @@ async def docker_cli(method: str, endpoint: str, data: Optional[Dict] = None) ->
     return {}
 
 
-async def get_docker_containers() -> List[Dict]:
+async def get_docker_containers() -> list[dict]:
     """Get all containers from Docker."""
     try:
         containers = await docker_request("GET", "/containers/json")
@@ -217,7 +216,7 @@ app.add_middleware(
 
 
 # Store for custom containers
-custom_containers: Dict[str, Container] = {}
+custom_containers: dict[str, Container] = {}
 
 
 @app.get("/health")

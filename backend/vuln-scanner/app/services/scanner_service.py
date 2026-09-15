@@ -1,8 +1,8 @@
-import socket
 import concurrent.futures
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timezone
 import logging
+import socket
+from datetime import UTC, datetime
+from typing import Any
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ class PortScanner:
     }
 
     @staticmethod
-    def scan_port(ip: str, port: int, timeout: float = 2.0) -> Optional[Dict[str, Any]]:
+    def scan_port(ip: str, port: int, timeout: float = 2.0) -> dict[str, Any] | None:
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(timeout)
@@ -75,18 +75,14 @@ class PortScanner:
         return None
 
     @staticmethod
-    def scan_host(
-        ip: str, ports: List[int] = None, max_workers: int = 50
-    ) -> Dict[str, Any]:
+    def scan_host(ip: str, ports: list[int] = None, max_workers: int = 50) -> dict[str, Any]:
         if ports is None:
             ports = PortScanner.COMMON_PORTS
 
         open_ports = []
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = [
-                executor.submit(PortScanner.scan_port, ip, port) for port in ports
-            ]
+            futures = [executor.submit(PortScanner.scan_port, ip, port) for port in ports]
             for future in concurrent.futures.as_completed(futures):
                 result = future.result()
                 if result:
@@ -96,7 +92,7 @@ class PortScanner:
             "ip": ip,
             "open_ports": open_ports,
             "port_count": len(open_ports),
-            "scan_time": datetime.now(timezone.utc).isoformat(),
+            "scan_time": datetime.now(UTC).isoformat(),
         }
 
 
@@ -131,7 +127,7 @@ class VulnerabilityDetector:
     }
 
     @staticmethod
-    def detect_vulnerabilities(ip: str, open_ports: List[Dict]) -> List[Dict[str, Any]]:
+    def detect_vulnerabilities(ip: str, open_ports: list[dict]) -> list[dict[str, Any]]:
         vulnerabilities = []
 
         for port_info in open_ports:
@@ -166,9 +162,9 @@ class VulnerabilityDetector:
 
 class ScanOrchestrator:
     @staticmethod
-    def run_scan(target_ips: List[str], scan_type: str = "basic") -> Dict[str, Any]:
+    def run_scan(target_ips: list[str], scan_type: str = "basic") -> dict[str, Any]:
         results = {
-            "start_time": datetime.now(timezone.utc).isoformat(),
+            "start_time": datetime.now(UTC).isoformat(),
             "hosts": [],
             "total_vulnerabilities": 0,
             "vulnerabilities_by_severity": {
@@ -202,6 +198,6 @@ class ScanOrchestrator:
                 }
             )
 
-        results["end_time"] = datetime.now(timezone.utc).isoformat()
+        results["end_time"] = datetime.now(UTC).isoformat()
 
         return results

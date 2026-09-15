@@ -5,31 +5,29 @@ Provides REST endpoints for viewing notification history.
 """
 
 import logging
-from typing import List, Optional
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, func
 
 from app.database import get_db
-from app.schemas.alerts import NotificationLogResponse
 from app.models.alert import NotificationLog
-
+from app.schemas.alerts import NotificationLogResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
-@router.get("/", response_model=List[NotificationLogResponse])
+@router.get("/", response_model=list[NotificationLogResponse])
 async def list_notifications(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    alert_id: Optional[str] = None,
-    channel_type: Optional[str] = None,
-    status: Optional[str] = None,
-    since: Optional[datetime] = None,
+    alert_id: str | None = None,
+    channel_type: str | None = None,
+    status: str | None = None,
+    since: datetime | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """

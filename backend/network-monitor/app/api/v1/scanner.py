@@ -1,18 +1,17 @@
+import socket
+from datetime import datetime
+
+from app.scanners.port_scanner import COMMON_PORTS, PortScanner
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional, List
-from datetime import datetime
-import socket
-
-from app.scanners.port_scanner import PortScanner, COMMON_PORTS
 
 router = APIRouter()
 
 
 class ScanRequest(BaseModel):
     host: str
-    ports: Optional[str] = None
-    port_range: Optional[str] = None
+    ports: str | None = None
+    port_range: str | None = None
     quick: bool = False
     full: bool = False
     timeout: float = 1.0
@@ -22,7 +21,7 @@ class PortResultResponse(BaseModel):
     port: int
     is_open: bool
     service: str
-    banner: Optional[str] = None
+    banner: str | None = None
 
 
 class ScanResponse(BaseModel):
@@ -30,7 +29,7 @@ class ScanResponse(BaseModel):
     scan_time: str
     total_ports_scanned: int
     open_ports: int
-    results: List[PortResultResponse]
+    results: list[PortResultResponse]
 
 
 @router.post("/scan", response_model=ScanResponse)

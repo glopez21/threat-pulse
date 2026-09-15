@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from db.models import AuthEvent
 from ingestion.consumer import BaseEventConsumer
@@ -28,7 +28,7 @@ class AuthEventConsumer(BaseEventConsumer):
     async def to_orm(self, payload: Any) -> AuthEvent:
         return AuthEvent(
             id=uuid.uuid4(),
-            timestamp=payload.timestamp or datetime.now(timezone.utc),
+            timestamp=payload.timestamp or datetime.now(UTC),
             user_id=payload.user_id,
             event_type=payload.event_type,
             source_ip=payload.source_ip,
@@ -44,7 +44,7 @@ class AuthEventConsumer(BaseEventConsumer):
             raw_event=payload.raw_event,
         )
 
-    async def _geo_lookup(self, ip: str) -> Optional[Dict[str, Any]]:
+    async def _geo_lookup(self, ip: str) -> dict[str, Any] | None:
         if ip in ("127.0.0.1", "::1", "localhost"):
             return {"city": "localhost", "country": "local", "lat": 0.0, "lon": 0.0}
         return None

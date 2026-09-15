@@ -1,20 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional, List
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.core.database import get_db
-from app.schemas.network import FlowIngest, FlowResponse, TrafficStats
 from app.models.network import NetworkFlow
+from app.schemas.network import FlowIngest, FlowResponse, TrafficStats
 from app.services.network_service import TrafficAnalyzer
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
 
-@router.post(
-    "/ingest", response_model=FlowResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/ingest", response_model=FlowResponse, status_code=status.HTTP_201_CREATED)
 async def ingest_flow(flow_data: FlowIngest, db: AsyncSession = Depends(get_db)):
     duration = None
     if flow_data.start_time and flow_data.end_time:
@@ -41,13 +38,13 @@ async def ingest_flow(flow_data: FlowIngest, db: AsyncSession = Depends(get_db))
     return flow
 
 
-@router.get("/flows", response_model=List[FlowResponse])
+@router.get("/flows", response_model=list[FlowResponse])
 async def get_flows(
-    source_ip: Optional[str] = None,
-    destination_ip: Optional[str] = None,
-    protocol: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
+    source_ip: str | None = None,
+    destination_ip: str | None = None,
+    protocol: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -75,7 +72,7 @@ async def get_flows(
 async def get_traffic_stats(hours: int = 24, db: AsyncSession = Depends(get_db)):
     stats = await TrafficAnalyzer.calculate_stats(db, hours)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start = now - timedelta(hours=hours)
 
     return TrafficStats(
@@ -90,12 +87,8 @@ async def get_traffic_stats(hours: int = 24, db: AsyncSession = Depends(get_db))
 
 @router.get("/{flow_id}", response_model=FlowResponse)
 async def get_flow(flow_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(NetworkFlow).where(NetworkFlow.id == flow_id)
-    )
+    result = await db.execute(select(NetworkFlow).where(NetworkFlow.id == flow_id))
     flow = result.scalar_one_or_none()
     if not flow:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Flow not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Flow not found")
     return flow

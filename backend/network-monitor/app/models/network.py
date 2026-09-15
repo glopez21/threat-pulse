@@ -1,16 +1,16 @@
+from app.core.database import Base
 from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
     Column,
+    DateTime,
+    Index,
     Integer,
     String,
-    DateTime,
     Text,
-    Boolean,
-    JSON,
-    Index,
-    BigInteger,
 )
 from sqlalchemy.sql import func
-from app.core.database import Base
 
 
 class NetworkFlow(Base):

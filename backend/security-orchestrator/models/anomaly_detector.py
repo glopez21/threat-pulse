@@ -14,14 +14,15 @@ UsesIsolation Forest algorithm for unsupervised anomaly detection.
 ================================================================================
 """
 
+from datetime import datetime
+from typing import Any
+
+import joblib
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Any
-from sklearn.ensemble import IsolationForest
-from sklearn.preprocessing import StandardScaler, RobustScaler
 from sklearn.decomposition import PCA
-import joblib
-from datetime import datetime
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import RobustScaler, StandardScaler
 
 
 class AnomalyDetector:
@@ -49,8 +50,8 @@ class AnomalyDetector:
         self.feature_importance = {}
 
     def train_network_baseline(
-        self, traffic_data: pd.DataFrame, features: List[str] = None
-    ) -> Dict[str, Any]:
+        self, traffic_data: pd.DataFrame, features: list[str] = None
+    ) -> dict[str, Any]:
         """
         Learn normal network traffic patterns.
 
@@ -126,8 +127,8 @@ class AnomalyDetector:
         return baseline_stats
 
     def train_user_baseline(
-        self, user_activity: pd.DataFrame, features: List[str] = None
-    ) -> Dict[str, Any]:
+        self, user_activity: pd.DataFrame, features: list[str] = None
+    ) -> dict[str, Any]:
         """
         Learn normal user behavior patterns.
 
@@ -185,8 +186,8 @@ class AnomalyDetector:
         return baseline_stats
 
     def train_process_baseline(
-        self, process_data: pd.DataFrame, features: List[str] = None
-    ) -> Dict[str, Any]:
+        self, process_data: pd.DataFrame, features: list[str] = None
+    ) -> dict[str, Any]:
         """
         Learn normal process execution patterns.
 
@@ -244,7 +245,7 @@ class AnomalyDetector:
 
     def detect_network_anomaly(
         self, traffic_sample: np.ndarray, return_details: bool = True
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Detectif network traffic is anomalous.
 
@@ -256,9 +257,7 @@ class AnomalyDetector:
             Detection result with risk level and details
         """
         if "network" not in self.models:
-            raise ValueError(
-                "Network baseline not trained. Call train_network_baseline() first."
-            )
+            raise ValueError("Network baseline not trained. Call train_network_baseline() first.")
 
         # Prepare data
         if traffic_sample.ndim == 1:
@@ -323,9 +322,7 @@ class AnomalyDetector:
                 {
                     "anomaly_types": list(set(anomaly_types)),
                     "feature_deviations": feature_deviations,
-                    "recommendations": self._generate_recommendations(
-                        score, anomaly_types
-                    ),
+                    "recommendations": self._generate_recommendations(score, anomaly_types),
                 }
             )
 
@@ -333,7 +330,7 @@ class AnomalyDetector:
 
     def detect_user_anomaly(
         self, user_sample: np.ndarray, user_id: str = None, return_details: bool = True
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Detect anomalous user behavior.
 
@@ -346,9 +343,7 @@ class AnomalyDetector:
             Detection result with risk level and details
         """
         if "user" not in self.models:
-            raise ValueError(
-                "User baseline not trained. Call train_user_baseline() first."
-            )
+            raise ValueError("User baseline not trained. Call train_user_baseline() first.")
 
         if user_sample.ndim == 1:
             user_sample = user_sample.reshape(1, -1)
@@ -423,7 +418,7 @@ class AnomalyDetector:
 
     def _calculate_feature_importance(
         self, model: IsolationForest, n_features: int
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """Calculate approximate feature importance."""
         # Isolation Forest doesn't provide direct feature importance
         # We can approximate using average path lengths
@@ -433,9 +428,7 @@ class AnomalyDetector:
 
         return importance
 
-    def _generate_recommendations(
-        self, score: float, anomaly_types: List[str]
-    ) -> List[str]:
+    def _generate_recommendations(self, score: float, anomaly_types: list[str]) -> list[str]:
         """Generate actionable recommendations."""
         recommendations = []
 
@@ -481,9 +474,7 @@ class AnomalyDetector:
 
         return list(set(recommendations))[:5]  # Top 5 unique recommendations
 
-    def _generate_user_recommendations(
-        self, score: float, indicators: List[str]
-    ) -> List[str]:
+    def _generate_user_recommendations(self, score: float, indicators: list[str]) -> list[str]:
         """Generate user-specific recommendations."""
         recommendations = []
 
@@ -539,9 +530,7 @@ class AnomalyDetector:
         """Load trained models from disk."""
         data = joblib.load(filepath)
 
-        detector = cls(
-            contamination=data["contamination"], n_estimators=data["n_estimators"]
-        )
+        detector = cls(contamination=data["contamination"], n_estimators=data["n_estimators"])
         detector.models = data["models"]
         detector.scalers = data["scalers"]
         detector.pca = data["pca"]
@@ -595,14 +584,14 @@ def main():
 
     # Test normal
     result_normal = detector.detect_network_anomaly(normal_sample)
-    print(f"\nNormal traffic:")
+    print("\nNormal traffic:")
     print(f"  Anomaly: {result_normal['is_anomaly']}")
     print(f"  Risk: {result_normal['risk_level']}")
     print(f"  Confidence: {result_normal['confidence']}%")
 
     # Test anomalous
     result_anomalous = detector.detect_network_anomaly(anomalous_sample)
-    print(f"\nAnomalous traffic:")
+    print("\nAnomalous traffic:")
     print(f"  Anomaly: {result_anomalous['is_anomaly']}")
     print(f"  Risk: {result_anomalous['risk_level']}")
     print(f"  Confidence: {result_anomalous['confidence']}%")

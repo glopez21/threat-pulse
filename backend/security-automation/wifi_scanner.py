@@ -15,9 +15,9 @@ DISCLAIMER: Only use on networks you own or have permission to scan!
 ================================================================================
 """
 
-import subprocess
-import re
 import ipaddress
+import re
+import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
@@ -35,25 +35,25 @@ def get_network_info():
         dict: Network info including interface, subnet, gateway
     """
     result = {
-        'interface': 'eth0',
-        'subnet': '192.168.1.0/24',
-        'gateway': '192.168.1.1',
-        'local_ip': '192.168.1.100'
+        "interface": "eth0",
+        "subnet": "192.168.1.0/24",
+        "gateway": "192.168.1.1",
+        "local_ip": "192.168.1.100",
     }
 
     try:
         # Run 'ip addr' to get interface info
-        output = subprocess.run(['ip', 'addr', 'show'], capture_output=True, text=True)
+        output = subprocess.run(["ip", "addr", "show"], capture_output=True, text=True)
 
         # Parse output for IP address
         # This is simplified - real parsing would be more complex
-        match = re.search(r'inet (\d+\.\d+\.\d+\.\d+)', output.stdout)
+        match = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", output.stdout)
         if match:
-            result['local_ip'] = match.group(1)
+            result["local_ip"] = match.group(1)
 
             # Derive subnet from IP (assuming /24)
-            ip_parts = result['local_ip'].split('.')
-            result['subnet'] = f"{ip_parts[0]}.{ip_parts[1]}.{ip_parts[2]}.0/24"
+            ip_parts = result["local_ip"].split(".")
+            result["subnet"] = f"{ip_parts[0]}.{ip_parts[1]}.{ip_parts[2]}.0/24"
 
     except Exception as e:
         print(f"[-] Error getting network info: {e}")
@@ -77,12 +77,12 @@ def scan_arp_table():
 
     try:
         # View ARP table using 'ip neigh show'
-        output = subprocess.run(['ip', 'neigh', 'show'], capture_output=True, text=True)
+        output = subprocess.run(["ip", "neigh", "show"], capture_output=True, text=True)
 
         # Parse each line
         # Format: IP_ADDRESS STATE MAC_ADDRESS DEV DEVICE
         # States: REACHABLE, STALE, DELAY, FAILED, etc.
-        for line in output.stdout.strip().split('\n'):
+        for line in output.stdout.strip().split("\n"):
             if not line:
                 continue
 
@@ -95,17 +95,13 @@ def scan_arp_table():
 
             # Look for MAC address (lladdr)
             for i, part in enumerate(parts):
-                if part == 'lladdr' and i + 1 < len(parts):
+                if part == "lladdr" and i + 1 < len(parts):
                     mac = parts[i + 1]
                     break
 
             # Only include reachable hosts
-            if 'REACHABLE' in line or 'STALE' in line:
-                hosts.append({
-                    'ip': ip,
-                    'mac': mac or 'unknown',
-                    'state': 'online'
-                })
+            if "REACHABLE" in line or "STALE" in line:
+                hosts.append({"ip": ip, "mac": mac or "unknown", "state": "online"})
 
     except Exception as e:
         print(f"[-] Error scanning ARP table: {e}")
@@ -133,9 +129,7 @@ def ping_host(host_ip, timeout=1):
     try:
         # -c 1: one packet, -W 1: 1 second timeout
         result = subprocess.run(
-            ['ping', '-c', '1', '-W', str(timeout), host_ip],
-            capture_output=True,
-            text=True
+            ["ping", "-c", "1", "-W", str(timeout), host_ip], capture_output=True, text=True
         )
 
         # Return code 0 = success (host responded)
@@ -181,10 +175,7 @@ def scan_network(network_cidr, threads=50):
     # Use thread pool for concurrent scanning
     with ThreadPoolExecutor(max_workers=threads) as executor:
         # Submit all ping tasks
-        future_to_ip = {
-            executor.submit(ping_host, ip): ip
-            for ip in hosts_to_scan
-        }
+        future_to_ip = {executor.submit(ping_host, ip): ip for ip in hosts_to_scan}
 
         # Process results as they complete
         completed = 0
@@ -223,25 +214,25 @@ def get_mac_vendor(mac_address):
     """
     # Common OUI prefixes (abbreviated list for demo)
     oui_database = {
-        '00:11:22': 'Cisco',
-        '00:1A:2B': 'Dell',
-        '00:1C:42': 'Microsoft',
-        '00:25:90': 'Intel',
-        '00:50:56': 'VMware',
-        '08:00:27': 'VirtualBox',
-        'B8:27:EB': 'Raspberry Pi',
-        'DC:A6:32': 'Raspberry Pi',
-        '00:1B:44': 'Dell',
-        '00:14:22': 'Dell',
+        "00:11:22": "Cisco",
+        "00:1A:2B": "Dell",
+        "00:1C:42": "Microsoft",
+        "00:25:90": "Intel",
+        "00:50:56": "VMware",
+        "08:00:27": "VirtualBox",
+        "B8:27:EB": "Raspberry Pi",
+        "DC:A6:32": "Raspberry Pi",
+        "00:1B:44": "Dell",
+        "00:14:22": "Dell",
     }
 
     # Normalize MAC (uppercase, colon-separated)
-    mac = mac_address.upper().replace('-', ':')
+    mac = mac_address.upper().replace("-", ":")
 
     # Get OUI (first 3 octets)
-    oui = ':'.join(mac.split(':')[:3])
+    oui = ":".join(mac.split(":")[:3])
 
-    return oui_database.get(oui, 'Unknown')
+    return oui_database.get(oui, "Unknown")
 
 
 def display_results(hosts):
@@ -255,8 +246,8 @@ def display_results(hosts):
     print("-" * 60)
 
     for host in hosts:
-        mac = host.get('mac', 'N/A')
-        vendor = get_mac_vendor(mac) if mac != 'N/A' else 'N/A'
+        mac = host.get("mac", "N/A")
+        vendor = get_mac_vendor(mac) if mac != "N/A" else "N/A"
 
         print(f"{host['ip']:<20} {mac:<20} {vendor:<20}")
 
@@ -291,16 +282,14 @@ def main():
 
     # Method 2: Full network scan
     print("\n[*] Performing network scan...")
-    online_hosts = scan_network(net_info['subnet'], threads=50)
+    online_hosts = scan_network(net_info["subnet"], threads=50)
 
     # Combine results
     all_hosts = []
     for ip in online_hosts:
-        all_hosts.append({
-            'ip': ip,
-            'mac': 'unknown',  # Would need ARP to get MAC
-            'state': 'online'
-        })
+        all_hosts.append(
+            {"ip": ip, "mac": "unknown", "state": "online"}  # Would need ARP to get MAC
+        )
 
     # Add ARP-discovered hosts
     all_hosts.extend(arp_hosts)
@@ -309,13 +298,13 @@ def main():
     seen = set()
     unique_hosts = []
     for host in all_hosts:
-        if host['ip'] not in seen:
-            seen.add(host['ip'])
+        if host["ip"] not in seen:
+            seen.add(host["ip"])
             unique_hosts.append(host)
 
     # Display results
     display_results(unique_hosts)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Dict, List
-
+from app.core.database import async_session_factory
+from app.models.security import DetectionRule
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import async_session_factory
-from app.models.security import DetectionRule
-
-
-THREAT_RULES: List[Dict] = [
+THREAT_RULES: list[dict] = [
     {
         "name": "SQL Injection Attempt",
         "description": "SQL Injection attempt detected",
@@ -444,10 +440,8 @@ async def ensure_seed_rules() -> None:
         await db.commit()
 
 
-async def _upsert_rule(db: AsyncSession, rule_data: Dict) -> None:
-    result = await db.execute(
-        select(DetectionRule).where(DetectionRule.name == rule_data["name"])
-    )
+async def _upsert_rule(db: AsyncSession, rule_data: dict) -> None:
+    result = await db.execute(select(DetectionRule).where(DetectionRule.name == rule_data["name"]))
     existing = result.scalar_one_or_none()
 
     payload = {

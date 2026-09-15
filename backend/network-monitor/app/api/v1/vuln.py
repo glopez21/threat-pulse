@@ -1,10 +1,9 @@
+import socket
+from datetime import datetime
+
+from app.scanners.vuln_scanner import COMMON_VULNS, VulnScanner
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional, List
-from datetime import datetime
-import socket
-
-from app.scanners.vuln_scanner import VulnScanner, COMMON_VULNS
 
 router = APIRouter()
 
@@ -22,7 +21,7 @@ class VulnResultResponse(BaseModel):
     description: str
     host: str
     port: int
-    details: Optional[str] = None
+    details: str | None = None
 
 
 class VulnScanResponse(BaseModel):
@@ -33,7 +32,7 @@ class VulnScanResponse(BaseModel):
     high: int
     medium: int
     low: int
-    results: List[VulnResultResponse]
+    results: list[VulnResultResponse]
 
 
 @router.post("/scan", response_model=VulnScanResponse)
@@ -42,7 +41,7 @@ async def scan_vulnerabilities(request: VulnScanRequest):
         raise HTTPException(status_code=400, detail="Host is required")
 
     try:
-        resolved_ip = socket.gethostbyname(request.host)
+        socket.gethostbyname(request.host)
     except socket.gaierror:
         raise HTTPException(
             status_code=400,

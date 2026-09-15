@@ -26,14 +26,13 @@ Configuration options:
 """
 
 import logging
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 
 from app.channels.base import BaseChannel
 from app.schemas.alerts import AlertEvent
-
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +47,7 @@ class WebhookChannel(BaseChannel):
 
     name = "webhook"
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None, **kwargs):
+    def __init__(self, config: dict[str, Any] | None = None, **kwargs):
         """
         Initialize the webhook channel.
 
@@ -81,7 +80,7 @@ class WebhookChannel(BaseChannel):
         }
         return mapping.get(severity.lower(), "medium")
 
-    def _format_message_impl(self, alert: AlertEvent) -> Dict[str, Any]:
+    def _format_message_impl(self, alert: AlertEvent) -> dict[str, Any]:
         """
         Format an alert as an Augur inbound event payload.
 
@@ -91,13 +90,17 @@ class WebhookChannel(BaseChannel):
         Returns:
             JSON-serializable payload dict
         """
-        severity = (
-            alert.severity.value if hasattr(alert.severity, "value") else str(alert.severity)
-        )
+        severity = alert.severity.value if hasattr(alert.severity, "value") else str(alert.severity)
         augur_severity = self._map_severity(severity)
 
-        payload: Dict[str, Any] = {"message": alert.message}
-        for field in ("alert_id", "correlation_id", "mitre_techniques", "kill_chain_stage", "event_count"):
+        payload: dict[str, Any] = {"message": alert.message}
+        for field in (
+            "alert_id",
+            "correlation_id",
+            "mitre_techniques",
+            "kill_chain_stage",
+            "event_count",
+        ):
             value = getattr(alert, field, None)
             if value is not None:
                 payload[field] = value
@@ -111,7 +114,7 @@ class WebhookChannel(BaseChannel):
         if meta:
             payload["metadata"] = meta
 
-        context: Dict[str, Any] = {}
+        context: dict[str, Any] = {}
         if alert.source_ip:
             context["source_ip"] = alert.source_ip
         if alert.user:
@@ -122,14 +125,14 @@ class WebhookChannel(BaseChannel):
             "severity": augur_severity,
             "source": alert.source or "threatpulse",
             "agent_id": "threatpulse-alerting",
-            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+            "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f"),
             "title": alert.title[:512],
             "payload": payload,
             "context": context,
             "tags": ["threatpulse", augur_severity],
         }
 
-    async def _send_async(self, payload: Dict[str, Any]) -> bool:
+    async def _send_async(self, payload: dict[str, Any]) -> bool:
         """
         Send the payload to the configured URL asynchronously.
 
@@ -161,7 +164,7 @@ class WebhookChannel(BaseChannel):
             logger.error(f"[webhook] Unexpected error: {e}")
             return False
 
-    def _send_impl(self, payload: Dict[str, Any]) -> bool:
+    def _send_impl(self, payload: dict[str, Any]) -> bool:
         """
         Synchronous wrapper for async send.
 

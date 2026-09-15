@@ -5,23 +5,21 @@ Provides REST endpoints for managing notification channel configurations.
 """
 
 import logging
-from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
 
+from app.channels import channel_registry, create_channel_from_config
 from app.database import get_db
+from app.models.alert import ChannelConfig
 from app.schemas.alerts import (
     ChannelConfigCreate,
-    ChannelConfigUpdate,
     ChannelConfigResponse,
+    ChannelConfigUpdate,
     ChannelTestRequest,
     ChannelType,
 )
-from app.models.alert import ChannelConfig
-from app.channels import channel_registry, create_channel_from_config
-
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +76,7 @@ async def available_channel_types():
     return {"channels": available}
 
 
-@router.get("/", response_model=List[ChannelConfigResponse])
+@router.get("/", response_model=list[ChannelConfigResponse])
 async def list_channels(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
@@ -100,7 +98,7 @@ async def list_channels(
     query = select(ChannelConfig).order_by(desc(ChannelConfig.created_at))
 
     if enabled_only:
-        query = query.where(ChannelConfig.enabled == True)
+        query = query.where(ChannelConfig.enabled)
 
     query = query.offset(skip).limit(limit)
 

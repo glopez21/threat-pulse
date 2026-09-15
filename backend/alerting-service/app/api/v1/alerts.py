@@ -5,39 +5,40 @@ Provides REST endpoints for alert management.
 """
 
 import logging
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
 
+from app.channels import create_channel_from_config
 from app.database import get_db
+from app.models.alert import AlertRecord, ChannelConfig, NotificationLog
 from app.schemas.alerts import (
-    AlertCreate,
-    AlertResponse,
-    AlertEvent,
     AlertAnalyzeRequest,
+    AlertCreate,
+    AlertEvent,
     AlertForwardRequest,
-    AlertTransitionRequest,
+    AlertResponse,
     AlertStatus,
+    AlertTransitionRequest,
     SeverityLevel,
 )
-from app.models.alert import AlertRecord, NotificationLog, ChannelConfig
-from app.services.alert_router import alert_router, dedupe_key as _dedupe_key
+from app.services.alert_router import alert_router
+from app.services.alert_router import dedupe_key as _dedupe_key
 from app.services.escalation import forward_escalation
 from app.services.lifecycle import (
-    validate_transition,
-    available_transitions,
     ASSIGNED,
-    RESOLVED,
     ESCALATED,
     REOPENED,
+    RESOLVED,
     TransitionError,
+    available_transitions,
+    validate_transition,
 )
 
 
-def dedupe_key_for(alert: AlertCreate) -> Optional[str]:
+def dedupe_key_for(alert: AlertCreate) -> str | None:
     from app.schemas.alerts import AlertEvent as _AE
 
     return _dedupe_key(
@@ -128,7 +129,7 @@ async def create_alert(
         explicit_channels = [c.value for c in alert.channels]
 
     # Store alert record
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     record = AlertRecord(
         title=alert.title,
         message=alert.message,
@@ -152,20 +153,18 @@ async def create_alert(
     alert_event.alert_id = f"alert-{record.id}"
 
     # Send alert in background (reusing the record created above)
-    background_tasks.add_task(
-        alert_router.route_alert, alert_event, explicit_channels, record.id
-    )
+    background_tasks.add_task(alert_router.route_alert, alert_event, explicit_channels, record.id)
 
     return _to_response(record)
 
 
-@router.get("/", response_model=List[AlertResponse])
+@router.get("/", response_model=list[AlertResponse])
 async def list_alerts(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
-    severity: Optional[SeverityLevel] = None,
-    source: Optional[str] = None,
-    status: Optional[AlertStatus] = None,
+    severity: SeverityLevel | None = None,
+    source: str | None = None,
+    status: AlertStatus | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -182,9 +181,7 @@ async def list_alerts(
     Returns:
         List of alerts
     """
-    query = select(AlertRecord).order_by(
-        desc(AlertRecord.created_at), desc(AlertRecord.id)
-    )
+    query = select(AlertRecord).order_by(desc(AlertRecord.created_at), desc(AlertRecord.id))
 
     if severity:
         query = query.where(AlertRecord.severity == severity.value)
@@ -282,13 +279,13 @@ async def analyze_alert(
     record.status = target
     record.analyst = body.analyst
     record.analyst_notes = body.notes or record.analyst_notes
-    record.analyzed_at = datetime.now(timezone.utc)
+    record.analyzed_at = datetime.now(UTC)
     if target == ASSIGNED and body.analyst:
         record.assigned_to = body.analyst
-        record.assigned_at = datetime.now(timezone.utc)
+        record.assigned_at = datetime.now(UTC)
     if target == RESOLVED:
-        record.resolved_at = datetime.now(timezone.utc)
-        record.closed_at = datetime.now(timezone.utc)
+        record.resolved_at = datetime.now(UTC)
+        record.closed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(record)
@@ -324,7 +321,7 @@ async def transition_alert(
     except TransitionError as e:
         raise HTTPException(status_code=409, detail=e.message)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     record.status = target
     if body.analyst:
         record.analyst = body.analyst
@@ -436,9 +433,7 @@ async def forward_to_augur(
         raise HTTPException(status_code=404, detail="Alert not found")
 
     # Look up the configured 'augur' webhook channel
-    config_result = await db.execute(
-        select(ChannelConfig).where(ChannelConfig.name == "augur")
-    )
+    config_result = await db.execute(select(ChannelConfig).where(ChannelConfig.name == "augur"))
     config = config_result.scalar_one_or_none()
 
     if not config:
@@ -488,7 +483,7 @@ async def forward_to_augur(
         )
 
     record.forwarded_to_augur = True
-    record.augur_forwarded_at = datetime.now(timezone.utc)
+    record.augur_forwarded_at = datetime.now(UTC)
     if body.analyst:
         record.analyst = body.analyst or record.analyst
     if body.notes:

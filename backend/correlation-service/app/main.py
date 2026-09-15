@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.core.database import init_db, close_db, engine
-from app.core.middleware import register_middleware
-from app.api.v1 import rules, alerts, statistics, events, enrich, enforce
 from sqlalchemy import text
+
+from app.api.v1 import alerts, enforce, enrich, events, rules, statistics
+from app.core.database import close_db, engine, init_db
+from app.core.middleware import register_middleware
 
 
 @asynccontextmanager
@@ -14,18 +15,14 @@ async def lifespan(app: FastAPI):
     # Ensure new schema columns exist (non-destructive)
     try:
         async with engine.begin() as conn:
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE correlation_alerts
                         ADD COLUMN IF NOT EXISTS analyst VARCHAR(100),
                         ADD COLUMN IF NOT EXISTS analyst_notes TEXT,
                         ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMPTZ,
                         ADD COLUMN IF NOT EXISTS forwarded_to_augur BOOLEAN DEFAULT FALSE,
                         ADD COLUMN IF NOT EXISTS augur_forwarded_at TIMESTAMPTZ;
-                    """
-                )
-            )
+                    """))
     except Exception as e:
         print(f"Warning: could not ensure schema for correlation_alerts: {e}")
     from app.services.correlation_engine import engine as corr_engine

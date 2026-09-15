@@ -17,15 +17,16 @@ Trained on historical incident data.
 """
 
 import os
-import joblib
-from typing import Dict, List, Tuple, Optional, Any
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.pipeline import Pipeline
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import classification_report
 from datetime import datetime
+from typing import Any
+
+import joblib
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics import classification_report
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
 
 
 class IncidentClassifier:
@@ -224,22 +225,18 @@ class IncidentClassifier:
             [
                 (
                     "tfidf",
-                    TfidfVectorizer(
-                        max_features=1500, ngram_range=(1, 2), stop_words="english"
-                    ),
+                    TfidfVectorizer(max_features=1500, ngram_range=(1, 2), stop_words="english"),
                 ),
                 (
                     "classifier",
-                    RandomForestClassifier(
-                        n_estimators=100, max_depth=10, random_state=42
-                    ),
+                    RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42),
                 ),
             ]
         )
 
     def train(
-        self, incidents: List[Dict], test_size: float = 0.2, verbose: bool = True
-    ) -> Dict[str, Any]:
+        self, incidents: list[dict], test_size: float = 0.2, verbose: bool = True
+    ) -> dict[str, Any]:
         """
         Train the classifier on historical incidents.
 
@@ -264,15 +261,13 @@ class IncidentClassifier:
             severities.append(incident.get("severity", "MEDIUM"))
 
         # Split data
-        X_train, X_test, y_train_cat, y_test_cat, y_train_sev, y_test_sev = (
-            train_test_split(
-                texts,
-                categories,
-                severities,
-                test_size=test_size,
-                random_state=42,
-                stratify=categories,
-            )
+        X_train, X_test, y_train_cat, y_test_cat, y_train_sev, y_test_sev = train_test_split(
+            texts,
+            categories,
+            severities,
+            test_size=test_size,
+            random_state=42,
+            stratify=categories,
         )
 
         # Train category model
@@ -309,9 +304,7 @@ class IncidentClassifier:
             "timestamp": datetime.now().isoformat(),
         }
 
-    def classify(
-        self, incident_data: Dict, return_probabilities: bool = True
-    ) -> Dict[str, Any]:
+    def classify(self, incident_data: dict, return_probabilities: bool = True) -> dict[str, Any]:
         """
         Classify an incident.
 
@@ -328,9 +321,7 @@ class IncidentClassifier:
         # Quick keyword-based classification for high confidence
         quick_result = self._quick_classify(text)
         if quick_result and quick_result["confidence"] > 0.9:
-            return self._format_result(
-                quick_result, incident_data, return_probabilities
-            )
+            return self._format_result(quick_result, incident_data, return_probabilities)
 
         # ML-based classification
         category_probs = self.category_model.predict_proba([text])[0]
@@ -357,12 +348,8 @@ class IncidentClassifier:
             "priority": priority,
             "recommended_playbook": playbook,
             "auto_response_capable": self._can_auto_response(category, severity),
-            "estimated_resolution_time": self._estimate_resolution_time(
-                category, severity
-            ),
-            "keywords_matched": quick_result.get("keywords_matched", [])
-            if quick_result
-            else [],
+            "estimated_resolution_time": self._estimate_resolution_time(category, severity),
+            "keywords_matched": quick_result.get("keywords_matched", []) if quick_result else [],
         }
 
         if return_probabilities:
@@ -385,7 +372,7 @@ class IncidentClassifier:
 
         return result
 
-    def _prepare_text(self, incident_data: Dict) -> str:
+    def _prepare_text(self, incident_data: dict) -> str:
         """Prepare text for classification."""
         fields = [
             incident_data.get("title", ""),
@@ -396,7 +383,7 @@ class IncidentClassifier:
         ]
         return " ".join(filter(None, fields))
 
-    def _quick_classify(self, text: str) -> Optional[Dict]:
+    def _quick_classify(self, text: str) -> dict | None:
         """Quick keyword-based classification."""
         text_lower = text.lower()
 
@@ -411,9 +398,7 @@ class IncidentClassifier:
 
         # Get best match
         best_category = max(matches.items(), key=lambda x: len(x[1]))
-        confidence = len(best_category[1]) / len(
-            self.CATEGORY_KEYWORDS[best_category[0]]
-        )
+        confidence = len(best_category[1]) / len(self.CATEGORY_KEYWORDS[best_category[0]])
 
         return {
             "category": best_category[0],
@@ -455,7 +440,7 @@ class IncidentClassifier:
 
         return category in auto_categories and severity in auto_categories[category]
 
-    def _estimate_resolution_time(self, category: str, severity: str) -> Dict[str, int]:
+    def _estimate_resolution_time(self, category: str, severity: str) -> dict[str, int]:
         """Estimate resolution time."""
         base_times = {
             "brute_force": 30,
@@ -480,8 +465,8 @@ class IncidentClassifier:
         }
 
     def _format_result(
-        self, quick_result: Dict, incident_data: Dict, return_probabilities: bool
-    ) -> Dict[str, Any]:
+        self, quick_result: dict, incident_data: dict, return_probabilities: bool
+    ) -> dict[str, Any]:
         """Format classification result."""
         category = quick_result["category"]
         severity = self.SEVERITY_MAP.get(category, "MEDIUM")
@@ -495,9 +480,7 @@ class IncidentClassifier:
             "priority": priority,
             "recommended_playbook": self.PLAYBOOK_MAP.get(category, "generic_response"),
             "auto_response_capable": self._can_auto_response(category, severity),
-            "estimated_resolution_time": self._estimate_resolution_time(
-                category, severity
-            ),
+            "estimated_resolution_time": self._estimate_resolution_time(category, severity),
             "keywords_matched": quick_result["keywords_matched"],
         }
 
@@ -526,7 +509,7 @@ class IncidentClassifier:
         self.severity_model = data["severity_model"]
 
 
-def create_training_data() -> Tuple[List[Dict], List[Dict]]:
+def create_training_data() -> tuple[list[dict], list[dict]]:
     """Create sample training data."""
     incidents = [
         # Malware

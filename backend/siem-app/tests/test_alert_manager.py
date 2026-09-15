@@ -1,7 +1,5 @@
 """Tests for AlertManager logic (without DB dependency)."""
 
-
-
 from app.services.security_service import AlertManager
 
 

@@ -18,9 +18,10 @@ Models supported:
 ================================================================================
 """
 
-import requests
 import json
-from typing import Optional, Dict, Any
+from typing import Any
+
+import requests
 
 
 class OllamaClient:
@@ -73,7 +74,7 @@ If you don't know something, say so rather than guessing."""
     def generate(
         self,
         prompt: str,
-        system: Optional[str] = None,
+        system: str | None = None,
         temperature: float = 0.7,
         max_tokens: int = 500,
     ) -> str:
@@ -101,9 +102,7 @@ If you don't know something, say so rather than guessing."""
         }
 
         try:
-            response = requests.post(
-                f"{self.host}/api/generate", json=payload, timeout=120
-            )
+            response = requests.post(f"{self.host}/api/generate", json=payload, timeout=120)
 
             if response.status_code == 200:
                 result = response.json()
@@ -146,7 +145,7 @@ Provide a detailed, actionable response focusing on:
 
         return self.generate(prompt)
 
-    def analyze_scan_results(self, scan_data: Dict[str, Any]) -> str:
+    def analyze_scan_results(self, scan_data: dict[str, Any]) -> str:
         """
         Analyze security scan results.
 
@@ -184,7 +183,7 @@ Scan Results:
         """
         prompt = f"""Explain this security vulnerability to a security analyst:
 
-Vulnerability: {vulnerable_name}
+Vulnerability: {vuln_name}
 Severity: {severity}
 
 Provide:
@@ -216,9 +215,7 @@ def demo():
 
         # Test query
         print("\nTesting AI query...")
-        response = client.query(
-            "What are the top 5 network vulnerabilities to check for?"
-        )
+        response = client.query("What are the top 5 network vulnerabilities to check for?")
         print(f"\nAI Response:\n{response}")
     else:
         print("\nOllama not running. Start it with: ollama serve")

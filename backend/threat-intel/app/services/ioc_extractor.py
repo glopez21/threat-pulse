@@ -1,15 +1,14 @@
 import ipaddress
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Set
 
 
 @dataclass
 class ExtractedIOC:
     value: str
     ioc_type: str
-    context: Optional[str] = None
-    source_field: Optional[str] = None
+    context: str | None = None
+    source_field: str | None = None
 
 
 _IPV4_PATTERN = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -27,8 +26,7 @@ _DOMAIN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _URL_PATTERN = re.compile(
-    r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+(?::\d+)?"
-    r"(?:/[\w\-./?%&=+#]*)?",
+    r"https?://(?:[-\w.]|(?:%[\da-fA-F]{2}))+(?::\d+)?" r"(?:/[\w\-./?%&=+#]*)?",
     re.IGNORECASE,
 )
 _EMAIL_PATTERN = re.compile(r"\b[\w\.-]+@[\w\.-]+\.\w+\b")
@@ -46,10 +44,19 @@ def _is_private_ip(ip_str: str) -> bool:
 
 def _is_system_domain(domain: str) -> bool:
     internal_domains = {
-        "localhost", "local", "localhost.localdomain",
-        "example.com", "example.org", "example.net",
-        "test.com", "test.org", "test.net",
-        ".local", ".internal", ".lan", ".intranet",
+        "localhost",
+        "local",
+        "localhost.localdomain",
+        "example.com",
+        "example.org",
+        "example.net",
+        "test.com",
+        "test.org",
+        "test.net",
+        ".local",
+        ".internal",
+        ".lan",
+        ".intranet",
     }
     if domain.startswith(tuple(internal_domains)):
         return True
@@ -59,12 +66,12 @@ def _is_system_domain(domain: str) -> bool:
     return False
 
 
-def extract_iocs(text: str, source_field: Optional[str] = None) -> List[ExtractedIOC]:
+def extract_iocs(text: str, source_field: str | None = None) -> list[ExtractedIOC]:
     if not text:
         return []
 
-    seen: Set[str] = set()
-    results: List[ExtractedIOC] = []
+    seen: set[str] = set()
+    results: list[ExtractedIOC] = []
 
     def add(value: str, ioc_type: str) -> None:
         normalized = value.lower().strip().rstrip(".")
@@ -115,9 +122,9 @@ def extract_iocs(text: str, source_field: Optional[str] = None) -> List[Extracte
     return results
 
 
-def extract_iocs_from_event(event: dict) -> List[ExtractedIOC]:
-    iocs: List[ExtractedIOC] = []
-    seen: Set[str] = set()
+def extract_iocs_from_event(event: dict) -> list[ExtractedIOC]:
+    iocs: list[ExtractedIOC] = []
+    seen: set[str] = set()
 
     fields_to_check = []
 
@@ -132,9 +139,7 @@ def extract_iocs_from_event(event: dict) -> List[ExtractedIOC]:
         if isinstance(ip, str) and ip not in seen:
             seen.add(ip)
             if not _is_private_ip(ip):
-                iocs.append(
-                    ExtractedIOC(value=ip, ioc_type="ip", source_field="ip_address")
-                )
+                iocs.append(ExtractedIOC(value=ip, ioc_type="ip", source_field="ip_address"))
 
     for field in event.get("raw_data", {}):
         val = str(event["raw_data"][field])

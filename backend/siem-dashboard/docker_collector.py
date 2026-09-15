@@ -22,15 +22,16 @@ REQUIREMENTS:
 ================================================================================
 """
 
-import docker
-import requests
 import json
-import time
-import threading
 import signal
 import sys
-from datetime import datetime
+import threading
+import time
 from collections import deque
+from datetime import datetime
+
+import docker
+import requests
 
 # =============================================================================
 # CONFIGURATION
@@ -47,25 +48,25 @@ TAIL_LINES = 100  # Lines to read from each container
 
 # Container filters (only collect from matching containers)
 INCLUDE_CONTAINERS = []  # Empty = all containers, or specify names
-EXCLUDE_CONTAINERS = ['siem-dashboard', 'collector']  # Skip these
+EXCLUDE_CONTAINERS = ["siem-dashboard", "collector"]  # Skip these
 
 # Log source mapping - map container names to log sources
 CONTAINER_SOURCE_MAP = {
-    'nginx': 'nginx',
-    'apache': 'apache',
-    'mysql': 'mysql',
-    'postgres': 'postgresql',
-    'redis': 'redis',
-    'mongo': 'mongodb',
-    'elasticsearch': 'elasticsearch',
-    'rabbitmq': 'rabbitmq',
-    'jenkins': 'jenkins',
-    'postgres': 'postgresql',
+    "nginx": "nginx",
+    "apache": "apache",
+    "mysql": "mysql",
+    "postgres": "postgresql",
+    "redis": "redis",
+    "mongo": "mongodb",
+    "elasticsearch": "elasticsearch",
+    "rabbitmq": "rabbitmq",
+    "jenkins": "jenkins",
 }
 
 # =============================================================================
 # GLOBAL STATE
 # =============================================================================
+
 
 class LogCollector:
     """
@@ -76,12 +77,7 @@ class LogCollector:
         self.running = False
         self.client = None
         self.processed_logs = deque(maxlen=1000)  # Track recent logs
-        self.stats = {
-            'logs_collected': 0,
-            'logs_sent': 0,
-            'errors': 0,
-            'containers_monitored': 0
-        }
+        self.stats = {"logs_collected": 0, "logs_sent": 0, "errors": 0, "containers_monitored": 0}
         self.lock = threading.Lock()
 
     def connect_docker(self):
@@ -169,19 +165,19 @@ class LogCollector:
             parsed = json.loads(line)
 
             if isinstance(parsed, dict):
-                timestamp = parsed.get('time', datetime.now().isoformat())
-                message = parsed.get('log', '')
-                stream = parsed.get('stream', 'stdout')
+                timestamp = parsed.get("time", datetime.now().isoformat())
+                message = parsed.get("log", "")
+                stream = parsed.get("stream", "stdout")
             else:
                 timestamp = datetime.now().isoformat()
                 message = str(parsed)
-                stream = 'stdout'
+                stream = "stdout"
 
         except (json.JSONDecodeError, TypeError):
             # Not JSON - treat as plain text
             timestamp = datetime.now().isoformat()
             message = line.strip()
-            stream = 'stdout'
+            stream = "stdout"
 
         # Skip empty lines
         if not message:
@@ -189,14 +185,14 @@ class LogCollector:
 
         # Create log entry
         log_entry = {
-            'timestamp': timestamp,
-            'source': self.get_log_source(container_name),
-            'level': self.detect_log_level(message),
-            'message': message[:1000],  # Truncate long messages
-            'source_ip': 'container',
-            'container_id': container_id[:12],
-            'container_name': container_name,
-            'stream': stream
+            "timestamp": timestamp,
+            "source": self.get_log_source(container_name),
+            "level": self.detect_log_level(message),
+            "message": message[:1000],  # Truncate long messages
+            "source_ip": "container",
+            "container_id": container_id[:12],
+            "container_name": container_name,
+            "stream": stream,
         }
 
         return log_entry
@@ -210,30 +206,30 @@ class LogCollector:
         message_lower = message.lower()
 
         # Critical patterns
-        critical_patterns = ['fatal', 'panic', 'critical', 'exception']
+        critical_patterns = ["fatal", "panic", "critical", "exception"]
         for pattern in critical_patterns:
             if pattern in message_lower:
-                return 'critical'
+                return "critical"
 
         # Error patterns
-        error_patterns = ['error', 'err', 'fail', 'failed', 'exception']
+        error_patterns = ["error", "err", "fail", "failed", "exception"]
         for pattern in error_patterns:
             if pattern in message_lower:
-                return 'error'
+                return "error"
 
         # Warning patterns
-        warning_patterns = ['warn', 'warning', 'deprecated']
+        warning_patterns = ["warn", "warning", "deprecated"]
         for pattern in warning_patterns:
             if pattern in message_lower:
-                return 'warning'
+                return "warning"
 
         # Debug patterns
-        debug_patterns = ['debug', 'trace']
+        debug_patterns = ["debug", "trace"]
         for pattern in debug_patterns:
             if pattern in message_lower:
-                return 'debug'
+                return "debug"
 
-        return 'info'
+        return "info"
 
     def collect_container_logs(self, container):
         """
@@ -257,17 +253,15 @@ class LogCollector:
             # timestamps=True adds timestamps
             # tail=N gets last N lines
             log_lines = container.logs(
-                tail=TAIL_LINES,
-                timestamps=True,
-                since=int(time.time()) - COLLECTION_INTERVAL * 2
+                tail=TAIL_LINES, timestamps=True, since=int(time.time()) - COLLECTION_INTERVAL * 2
             )
 
             # Decode bytes to string
             if isinstance(log_lines, bytes):
-                log_lines = log_lines.decode('utf-8', errors='ignore')
+                log_lines = log_lines.decode("utf-8", errors="ignore")
 
             # Split into lines
-            for line in log_lines.split('\n'):
+            for line in log_lines.split("\n"):
                 if not line.strip():
                     continue
 
@@ -275,15 +269,15 @@ class LogCollector:
                 entry = self.parse_container_log(line, container_name, container_id)
                 if entry:
                     logs.append(entry)
-                    self.stats['logs_collected'] += 1
+                    self.stats["logs_collected"] += 1
 
         except docker.errors.APIError as e:
             print(f"[!] Error collecting from {container_name}: {e}")
-            self.stats['errors'] += 1
+            self.stats["errors"] += 1
 
         except Exception as e:
             print(f"[!] Unexpected error: {e}")
-            self.stats['errors'] += 1
+            self.stats["errors"] += 1
 
         return logs
 
@@ -306,7 +300,7 @@ class LogCollector:
             container_logs = self.collect_container_logs(container)
             all_logs.extend(container_logs)
 
-        self.stats['containers_monitored'] = len(containers)
+        self.stats["containers_monitored"] = len(containers)
 
         return all_logs
 
@@ -324,17 +318,14 @@ class LogCollector:
             response = requests.post(
                 f"{SIEM_URL}/api/logs/batch",
                 json=logs,
-                headers={
-                    'Content-Type': 'application/json',
-                    'X-API-Token': API_TOKEN
-                },
-                timeout=10
+                headers={"Content-Type": "application/json", "X-API-Token": API_TOKEN},
+                timeout=10,
             )
 
             if response.status_code == 201:
                 result = response.json()
-                sent = result.get('inserted', 0)
-                self.stats['logs_sent'] += sent
+                sent = result.get("inserted", 0)
+                self.stats["logs_sent"] += sent
                 return sent
             else:
                 print(f"[!] SIEM API error: {response.status_code}")
@@ -342,12 +333,12 @@ class LogCollector:
 
         except requests.exceptions.ConnectionError:
             print(f"[!] Cannot connect to SIEM at {SIEM_URL}")
-            self.stats['errors'] += 1
+            self.stats["errors"] += 1
             return 0
 
         except Exception as e:
             print(f"[!] Error sending to SIEM: {e}")
-            self.stats['errors'] += 1
+            self.stats["errors"] += 1
             return 0
 
     def collection_loop(self):
@@ -376,12 +367,12 @@ class LogCollector:
                         self.send_to_siem(batch)
 
                 # Print stats periodically
-                if self.stats['logs_collected'] % 100 == 0 and self.stats['logs_collected'] > 0:
+                if self.stats["logs_collected"] % 100 == 0 and self.stats["logs_collected"] > 0:
                     self.print_stats()
 
             except Exception as e:
                 print(f"[!] Collection error: {e}")
-                self.stats['errors'] += 1
+                self.stats["errors"] += 1
 
             # Sleep until next collection
             time.sleep(COLLECTION_INTERVAL)
@@ -390,7 +381,7 @@ class LogCollector:
         """
         Print current statistics.
         """
-        print(f"\n[*] Collector Stats:")
+        print("\n[*] Collector Stats:")
         print(f"    Containers: {self.stats['containers_monitored']}")
         print(f"    Logs collected: {self.stats['logs_collected']}")
         print(f"    Logs sent to SIEM: {self.stats['logs_sent']}")
@@ -421,7 +412,7 @@ class LogCollector:
         print("[*] Stopping collector...")
         self.running = False
 
-        if hasattr(self, 'collection_thread'):
+        if hasattr(self, "collection_thread"):
             self.collection_thread.join(timeout=5)
 
         self.print_stats()
@@ -431,6 +422,7 @@ class LogCollector:
 # =============================================================================
 # REAL-TIME STREAMING MODE
 # =============================================================================
+
 
 class RealTimeCollector:
     """
@@ -461,7 +453,7 @@ class RealTimeCollector:
             # Use container.logs with follow=True
             for line in container.logs(stream=True, timestamps=True):
                 if isinstance(line, bytes):
-                    line = line.decode('utf-8', errors='ignore')
+                    line = line.decode("utf-8", errors="ignore")
 
                 entry = self.parse_line(line, container.name, container.id)
                 if entry:
@@ -473,22 +465,18 @@ class RealTimeCollector:
     def parse_line(self, line, container_name, container_id):
         """Parse a log line."""
         return {
-            'timestamp': datetime.now().isoformat(),
-            'source': container_name[:20],
-            'level': 'info',
-            'message': line.strip()[:1000],
-            'source_ip': 'container',
-            'container_id': container_id[:12]
+            "timestamp": datetime.now().isoformat(),
+            "source": container_name[:20],
+            "level": "info",
+            "message": line.strip()[:1000],
+            "source_ip": "container",
+            "container_id": container_id[:12],
         }
 
     def send_log(self, log_entry):
         """Send single log to SIEM."""
         try:
-            requests.post(
-                f"{self.siem_url}/api/logs",
-                json=log_entry,
-                timeout=5
-            )
+            requests.post(f"{self.siem_url}/api/logs", json=log_entry, timeout=5)
         except:
             pass
 
@@ -509,16 +497,16 @@ class RealTimeCollector:
                     break
 
                 # Only process container log events
-                if event.get('Type') == 'container':
-                    container_id = event.get('id')
-                    action = event.get('Action', '')
+                if event.get("Type") == "container":
+                    container_id = event.get("id")
+                    action = event.get("Action", "")
 
                     # Get the actual container object
                     try:
                         container = self.client.containers.get(container_id)
 
                         # If container started, start streaming its logs
-                        if action == 'start':
+                        if action == "start":
                             print(f"[*] Container started: {container.name}")
                             # In practice, you'd start a thread to stream
 
@@ -535,15 +523,16 @@ class RealTimeCollector:
 # COMMAND-LINE INTERFACE
 # =============================================================================
 
+
 def print_banner():
     """Print startup banner."""
-    print("="*60)
+    print("=" * 60)
     print("Docker Log Collector for SIEM")
-    print("="*60)
+    print("=" * 60)
     print(f"SIEM URL: {SIEM_URL}")
     print(f"Collection interval: {COLLECTION_INTERVAL}s")
     print(f"Max batch size: {MAX_LOGS_PER_BATCH}")
-    print("="*60)
+    print("=" * 60)
 
 
 def main():
@@ -571,5 +560,5 @@ def main():
             collector.stop()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

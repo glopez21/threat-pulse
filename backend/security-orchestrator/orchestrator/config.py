@@ -15,16 +15,15 @@ Manages:
 ================================================================================
 """
 
-import os
 import json
+import os
 from pathlib import Path
-from typing import Dict, Optional
 
 
 class OrchestratorConfig:
     """Configuration manager for the security orchestrator."""
 
-    def __init__(self, config_file: Optional[str] = None):
+    def __init__(self, config_file: str | None = None):
         """
         Initialize configuration.
 
@@ -79,7 +78,7 @@ class OrchestratorConfig:
     def load_config(self, config_file: str):
         """Load configuration from file."""
         try:
-            with open(config_file, "r") as f:
+            with open(config_file) as f:
                 custom = json.load(f)
                 self.config.update(custom)
         except Exception as e:
@@ -104,6 +103,6 @@ class OrchestratorConfig:
         # For now, allow all - implement IP range checking if needed
         return True
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Return configuration as dictionary."""
         return self.config.copy()

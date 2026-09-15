@@ -8,9 +8,7 @@ from app.api.v1.webhooks import classify_augur_payload
 class TestClassifyAugurPayload:
     def test_lifecycle_callback(self):
         assert (
-            classify_augur_payload(
-                {"alert_id": 159110, "event": "accepted", "case_id": "x"}
-            )
+            classify_augur_payload({"alert_id": 159110, "event": "accepted", "case_id": "x"})
             == "lifecycle"
         )
 

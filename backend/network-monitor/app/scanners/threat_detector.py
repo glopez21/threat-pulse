@@ -1,9 +1,8 @@
 import re
-from typing import List, Dict, Any, Optional
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from collections import defaultdict, deque
-
+from typing import Any
 
 THREAT_PATTERNS = {
     "sql_injection": {
@@ -72,14 +71,14 @@ class ThreatAlert:
 class ThreatDetector:
     def __init__(self):
         self.threats = THREAT_PATTERNS
-        self._event_buffers: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
+        self._event_buffers: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
         self._compiled_patterns = {
             key: re.compile(pattern["pattern"], re.IGNORECASE)
             for key, pattern in self.threats.items()
         }
-        self._alerts: List[ThreatAlert] = []
+        self._alerts: list[ThreatAlert] = []
 
-    def analyze_log(self, log_line: str, source_ip: str = "unknown") -> Optional[ThreatAlert]:
+    def analyze_log(self, log_line: str, source_ip: str = "unknown") -> ThreatAlert | None:
         for threat_id, pattern in self._compiled_patterns.items():
             match = pattern.search(log_line)
             if match:
@@ -96,7 +95,7 @@ class ThreatDetector:
                 return alert
         return None
 
-    def analyze_flow(self, flow_data: Dict[str, Any]) -> Optional[ThreatAlert]:
+    def analyze_flow(self, flow_data: dict[str, Any]) -> ThreatAlert | None:
         source_ip = flow_data.get("source_ip", "unknown")
         dst_port = flow_data.get("destination_port")
         bytes_out = flow_data.get("bytes_out", 0)
@@ -134,7 +133,7 @@ class ThreatDetector:
 
         return len(recent_events) >= threat["threshold"]
 
-    def get_alerts(self, severity: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_alerts(self, severity: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         alerts = self._alerts
         if severity:
             alerts = [a for a in alerts if a.severity == severity]
@@ -151,7 +150,7 @@ class ThreatDetector:
             for a in alerts[-limit:]
         ]
 
-    def get_threat_types(self) -> Dict[str, Dict[str, Any]]:
+    def get_threat_types(self) -> dict[str, dict[str, Any]]:
         return self.threats
 
 

@@ -117,5 +117,5 @@ class SigmaEngine:
                 for v in value:
                     if ":" in str(v):
                         field, val = str(v).split(":", 1)
-                        parts.append(f'{field.strip()} = \'{val.strip()}\'')
+                        parts.append(f"{field.strip()} = '{val.strip()}'")
         return "SELECT * FROM events WHERE " + " AND ".join(parts) if parts else ""

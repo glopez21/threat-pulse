@@ -8,7 +8,6 @@ import asyncio
 import json
 import logging
 import time
-from typing import Dict, Optional
 
 import httpx
 import redis.asyncio as redis
@@ -19,7 +18,6 @@ from app.models.alert import AlertRecord
 from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.services.alert_router import alert_router
 from app.services.escalation import forward_escalation
-
 
 logger = logging.getLogger(__name__)
 
@@ -39,14 +37,14 @@ class AlertSubscriber:
 
     def __init__(self):
         """Initialize the subscriber."""
-        self.redis_client: Optional[redis.Redis] = None
-        self.pubsub: Optional[redis.client.PubSub] = None
+        self.redis_client: redis.Redis | None = None
+        self.pubsub: redis.client.PubSub | None = None
         self._running = False
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
         # dedupe caches: timestamp of last automation/incident per key
-        self._automation_recent: Dict[str, float] = {}
-        self._incident_recent: Dict[str, float] = {}
-        self._escalation_recent: Dict[str, float] = {}
+        self._automation_recent: dict[str, float] = {}
+        self._incident_recent: dict[str, float] = {}
+        self._escalation_recent: dict[str, float] = {}
         self._incident_down_warned = False
         self._incident_down_url = ""
 
@@ -89,7 +87,7 @@ class AlertSubscriber:
 
         logger.info("Disconnected from Redis")
 
-    async def _parse_alert(self, data: dict) -> Optional[AlertEvent]:
+    async def _parse_alert(self, data: dict) -> AlertEvent | None:
         """
         Parse raw alert data into an AlertEvent.
 
@@ -109,36 +107,40 @@ class AlertSubscriber:
             if not isinstance(metadata_raw, dict):
                 evidence_raw = data.get("evidence", {})
                 if isinstance(evidence_raw, list):
-                    metadata_raw = {
-                        k: v for k, v in evidence_raw if isinstance(k, str)
-                    }
+                    metadata_raw = {k: v for k, v in evidence_raw if isinstance(k, str)}
                 elif isinstance(evidence_raw, dict):
                     metadata_raw = evidence_raw
 
             title = data.get("title")
             if not title or title == "Untitled Alert":
                 rule = data.get("rule_name") or data.get("source")
-                msg = (
-                    data.get("message")
-                    or data.get("description")
-                    or data.get("detail")
-                )
+                msg = data.get("message") or data.get("description") or data.get("detail")
                 if rule:
                     title = str(rule).replace("_", " ").title()
                 elif msg:
-                    title = str(msg).split(" | ")[0].split(" — ")[0].split(": ")[0].strip()[:120] or "Untitled Alert"
+                    title = (
+                        str(msg).split(" | ")[0].split(" — ")[0].split(": ")[0].strip()[:120]
+                        or "Untitled Alert"
+                    )
                 else:
                     title = "Untitled Alert"
 
             return AlertEvent(
                 title=title,
-                message=data.get("message") or data.get("description") or data.get("detail") or data.get("title", "Untitled Alert"),
+                message=data.get("message")
+                or data.get("description")
+                or data.get("detail")
+                or data.get("title", "Untitled Alert"),
                 severity=severity,
                 source=data.get("source") or data.get("rule_name") or data.get("axis") or "unknown",
                 source_ip=data.get("source_ip"),
                 user=data.get("user") or data.get("user_id"),
                 metadata=metadata_raw,
-                alert_id=str(data.get("id") or data.get("alert_id")) if data.get("id") or data.get("alert_id") else None,
+                alert_id=(
+                    str(data.get("id") or data.get("alert_id"))
+                    if data.get("id") or data.get("alert_id")
+                    else None
+                ),
                 correlation_id=data.get("correlation_id"),
                 mitre_techniques=data.get("mitre_techniques"),
                 kill_chain_stage=data.get("kill_chain_stage"),
@@ -162,16 +164,21 @@ class AlertSubscriber:
                 return
 
             now = time.time()
-            if now - self._automation_recent.get(alert.source_ip, 0.0) < settings.automation_dedupe_seconds:
+            if (
+                now - self._automation_recent.get(alert.source_ip, 0.0)
+                < settings.automation_dedupe_seconds
+            ):
                 logger.info(
                     "Automation already triggered for IP %s within %ss; skipping",
-                    alert.source_ip, settings.automation_dedupe_seconds,
+                    alert.source_ip,
+                    settings.automation_dedupe_seconds,
                 )
                 return
             self._automation_recent[alert.source_ip] = now
             if len(self._automation_recent) > 2000:
                 self._automation_recent = {
-                    k: v for k, v in self._automation_recent.items()
+                    k: v
+                    for k, v in self._automation_recent.items()
                     if now - v < settings.automation_dedupe_seconds
                 }
 
@@ -196,12 +203,15 @@ class AlertSubscriber:
                 if block_resp.status_code in (200, 201, 202):
                     logger.info(
                         "Automation: blocked IP %s for %s (HTTP %s)",
-                        alert.source_ip, alert.title[:50], block_resp.status_code,
+                        alert.source_ip,
+                        alert.title[:50],
+                        block_resp.status_code,
                     )
                 else:
                     logger.warning(
                         "Automation block_ip failed (HTTP %s): %s",
-                        block_resp.status_code, block_resp.text[:200],
+                        block_resp.status_code,
+                        block_resp.text[:200],
                     )
 
                 wf_resp = await client.post(
@@ -211,12 +221,15 @@ class AlertSubscriber:
                 if wf_resp.status_code in (200, 201, 202):
                     logger.info(
                         "Automation workflow 'block-malicious-ip' ran for %s (HTTP %s): %s",
-                        alert.source_ip, wf_resp.status_code, wf_resp.text[:200],
+                        alert.source_ip,
+                        wf_resp.status_code,
+                        wf_resp.text[:200],
                     )
                 else:
                     logger.warning(
                         "Automation workflow run failed (HTTP %s): %s",
-                        wf_resp.status_code, wf_resp.text[:200],
+                        wf_resp.status_code,
+                        wf_resp.text[:200],
                     )
         except Exception as e:
             logger.error("Error triggering automation: %s", e)
@@ -271,7 +284,8 @@ class AlertSubscriber:
                 self._incident_recent[key] = now
                 if len(self._incident_recent) > 2000:
                     self._incident_recent = {
-                        k: v for k, v in self._incident_recent.items()
+                        k: v
+                        for k, v in self._incident_recent.items()
                         if now - v < settings.incident_dedupe_seconds
                     }
                 self._incident_down_warned = False
@@ -282,11 +296,15 @@ class AlertSubscriber:
             )
             return False
         except (httpx.ConnectError, httpx.ConnectTimeout) as e:
-            if not self._incident_down_warned or settings.incident_service_url != self._incident_down_url:
+            if (
+                not self._incident_down_warned
+                or settings.incident_service_url != self._incident_down_url
+            ):
                 logger.warning(
                     "Incident service %s unreachable (%s); incident creation "
                     "will be retried without log spam until it recovers",
-                    settings.incident_service_url, e,
+                    settings.incident_service_url,
+                    e,
                 )
                 self._incident_down_warned = True
                 self._incident_down_url = settings.incident_service_url
@@ -326,7 +344,8 @@ class AlertSubscriber:
             self._escalation_recent[key] = now
             if len(self._escalation_recent) > 2000:
                 self._escalation_recent = {
-                    k: v for k, v in self._escalation_recent.items()
+                    k: v
+                    for k, v in self._escalation_recent.items()
                     if now - v < settings.auto_escalate_dedupe_seconds
                 }
 
@@ -344,13 +363,13 @@ class AlertSubscriber:
                     analyst="tier1-auto",
                 )
             if ok:
-                logger.info(
-                    "Auto-escalated alert #%s to Augur: %s", alert_pk, alert.title[:60]
-                )
+                logger.info("Auto-escalated alert #%s to Augur: %s", alert_pk, alert.title[:60])
             else:
                 logger.info(
                     "Auto-escalation for alert #%s skipped (%s): %s",
-                    alert_pk, error_code, message[:120],
+                    alert_pk,
+                    error_code,
+                    message[:120],
                 )
         except Exception as e:
             logger.error(f"Error auto-escalating alert: {e}")

@@ -35,4 +35,5 @@ async def get_evidence(item_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/types/list")
 async def list_evidence_types():
     from app.services.collector import EvidenceCollector
+
     return {"types": EvidenceCollector.get_evidence_types()}

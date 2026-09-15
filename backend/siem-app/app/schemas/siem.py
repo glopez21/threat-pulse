@@ -1,13 +1,14 @@
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LogSourceBase(BaseModel):
     name: str
     source_type: str
-    host: Optional[str] = None
-    port: Optional[int] = None
+    host: str | None = None
+    port: int | None = None
 
 
 class LogSourceResponse(LogSourceBase):
@@ -19,15 +20,15 @@ class LogSourceResponse(LogSourceBase):
 
 
 class LogEntryCreate(BaseModel):
-    timestamp: Optional[datetime] = None
+    timestamp: datetime | None = None
     level: str
     source: str
     message: str
-    raw_data: Optional[Dict[str, Any]] = None
-    normalized_data: Optional[Dict[str, Any]] = None
-    ip_address: Optional[str] = None
-    user: Optional[str] = None
-    category: Optional[str] = None
+    raw_data: dict[str, Any] | None = None
+    normalized_data: dict[str, Any] | None = None
+    ip_address: str | None = None
+    user: str | None = None
+    category: str | None = None
 
 
 class LogEntryResponse(BaseModel):
@@ -36,17 +37,17 @@ class LogEntryResponse(BaseModel):
     level: str
     source: str
     message: str
-    normalized_data: Optional[Dict[str, Any]]
-    ip_address: Optional[str]
-    user: Optional[str]
-    category: Optional[str]
+    normalized_data: dict[str, Any] | None
+    ip_address: str | None
+    user: str | None
+    category: str | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class LogBatchRequest(BaseModel):
-    logs: List[LogEntryCreate]
+    logs: list[LogEntryCreate]
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -67,19 +68,19 @@ class LogBatchRequest(BaseModel):
 
 class LogStats(BaseModel):
     total_logs: int
-    by_level: Dict[str, int]
-    by_source: Dict[str, int]
-    by_category: Dict[str, int]
-    time_range: Dict[str, datetime]
+    by_level: dict[str, int]
+    by_source: dict[str, int]
+    by_category: dict[str, int]
+    time_range: dict[str, datetime]
 
 
 class DetectionRuleBase(BaseModel):
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     rule_type: str
     severity: str
-    pattern: Optional[str] = None
-    conditions: Optional[Dict[str, Any]] = None
+    pattern: str | None = None
+    conditions: dict[str, Any] | None = None
 
 
 class DetectionRuleCreate(DetectionRuleBase):
@@ -90,37 +91,37 @@ class DetectionRuleResponse(DetectionRuleBase):
     id: int
     is_enabled: bool
     created_at: datetime
-    updated_at: Optional[datetime]
+    updated_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class AlertBase(BaseModel):
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     severity: str
-    source_ip: Optional[str] = None
-    destination_ip: Optional[str] = None
+    source_ip: str | None = None
+    destination_ip: str | None = None
 
 
 class AlertResponse(BaseModel):
     id: int
     title: str
-    description: Optional[str]
+    description: str | None
     severity: str
     status: str
-    source_ip: Optional[str]
-    destination_ip: Optional[str]
-    action_taken: Optional[str]
-    acknowledged_by: Optional[str]
-    acknowledged_at: Optional[datetime]
-    analyst: Optional[str]
-    analyst_notes: Optional[str]
-    analyzed_at: Optional[datetime]
+    source_ip: str | None
+    destination_ip: str | None
+    action_taken: str | None
+    acknowledged_by: str | None
+    acknowledged_at: datetime | None
+    analyst: str | None
+    analyst_notes: str | None
+    analyzed_at: datetime | None
     forwarded_to_augur: bool
-    augur_forwarded_at: Optional[datetime]
+    augur_forwarded_at: datetime | None
     created_at: datetime
-    updated_at: Optional[datetime]
+    updated_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -132,8 +133,8 @@ class AlertAnalyzeRequest(BaseModel):
 
 
 class AlertForwardRequest(BaseModel):
-    analyst: Optional[str] = Field(default=None, max_length=100)
-    notes: Optional[str] = Field(default="", max_length=5000)
+    analyst: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default="", max_length=5000)
 
 
 class AlertStats(BaseModel):
@@ -141,23 +142,23 @@ class AlertStats(BaseModel):
     open: int
     acknowledged: int
     resolved: int
-    by_severity: Dict[str, int]
+    by_severity: dict[str, int]
 
 
 class DashboardSummary(BaseModel):
     total_logs_24h: int
     total_alerts_24h: int
     critical_alerts: int
-    top_sources: List[Dict[str, Any]]
-    severity_breakdown: Dict[str, int]
+    top_sources: list[dict[str, Any]]
+    severity_breakdown: dict[str, int]
     threat_indicators_count: int
 
 
 class RuleTestRequest(BaseModel):
-    log_data: Dict[str, Any]
+    log_data: dict[str, Any]
 
 
 class RuleTestResponse(BaseModel):
     matched: bool
-    matched_fields: List[str] = []
+    matched_fields: list[str] = []
     confidence: int = 0

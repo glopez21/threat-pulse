@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from typing import Any, Dict, List, Optional
-
 
 router = APIRouter()
 
@@ -23,21 +23,23 @@ def get_workflows(request: Request):
 
 
 class ActionRequest(BaseModel):
-    action: str = Field(..., description="block_ip, disable_user, quarantine_host, notify, soar_webhook")
-    data: Dict[str, Any] = Field(default_factory=dict)
+    action: str = Field(
+        ..., description="block_ip, disable_user, quarantine_host, notify, soar_webhook"
+    )
+    data: dict[str, Any] = Field(default_factory=dict)
 
 
 class WorkflowRunRequest(BaseModel):
     name: str
-    context: Optional[Dict[str, Any]] = None
+    context: dict[str, Any] | None = None
 
 
 class WorkflowDefinition(BaseModel):
     name: str
-    description: Optional[str] = None
-    defaults: Optional[Dict[str, Any]] = None
-    schedule: Optional[Dict[str, Any]] = None
-    steps: List[Dict[str, Any]]
+    description: str | None = None
+    defaults: dict[str, Any] | None = None
+    schedule: dict[str, Any] | None = None
+    steps: list[dict[str, Any]]
 
 
 @router.post("/actions")

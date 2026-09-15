@@ -3,14 +3,12 @@ import hmac
 import json
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.api.v1.logs import _process_log_entry
 from app.core.config import settings
 from app.core.database import get_db
 from app.schemas.siem import LogEntryCreate
-from app.api.v1.logs import _process_log_entry
-
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 

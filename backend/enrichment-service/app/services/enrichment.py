@@ -1,11 +1,12 @@
+import json
+import logging
 import socket
 import time
-import logging
-import requests
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
-import json
+from datetime import UTC, datetime
+from typing import Any
+
 import redis
+import requests
 
 from app.core.config import settings
 
@@ -67,7 +68,7 @@ def _is_private_ip(ip: str) -> bool:
 
 
 class DataEnricher:
-    def __init__(self, config: Optional[Dict] = None):
+    def __init__(self, config: dict | None = None):
         self.config = config or {}
         self.enable_geoip = self.config.get("enable_geoip", settings.ENABLE_GEOIP)
         self.enable_dns = self.config.get("enable_dns", settings.ENABLE_DNS)
@@ -78,9 +79,9 @@ class DataEnricher:
         self.cache_ttl = self.config.get("cache_ttl", settings.CACHE_TTL)
         self.ipinfo_token = self.config.get("ipinfo_token", settings.IPINFO_TOKEN)
 
-        self._geoip_cache: Dict[str, Dict] = {}
-        self._dns_cache: Dict[str, Dict] = {}
-        self._redis_client: Optional[redis.Redis] = None
+        self._geoip_cache: dict[str, dict] = {}
+        self._dns_cache: dict[str, dict] = {}
+        self._redis_client: redis.Redis | None = None
         self._geoip_reader = None
 
         self._init_geoip()
@@ -104,7 +105,7 @@ class DataEnricher:
         except ImportError:
             logger.warning("geoip2 not installed, GeoIP will use IPInfo API")
 
-    def enrich(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+    def enrich(self, entry: dict[str, Any]) -> dict[str, Any]:
         enriched = entry.copy()
         ip = entry.get("source_ip")
 
@@ -128,13 +129,13 @@ class DataEnricher:
             if threat_data:
                 enriched["enrichment"]["threat"] = threat_data
 
-        enriched["enrichment"]["enriched_at"] = datetime.now(timezone.utc).isoformat()
+        enriched["enrichment"]["enriched_at"] = datetime.now(UTC).isoformat()
         return enriched
 
-    def enrich_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def enrich_batch(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [self.enrich(entry) for entry in entries]
 
-    def _get_geoip(self, ip: str) -> Optional[Dict]:
+    def _get_geoip(self, ip: str) -> dict | None:
         cache_key = f"geoip:{ip}"
         r = self._get_redis()
         cached = r.get(cache_key)
@@ -145,7 +146,7 @@ class DataEnricher:
             r.setex(cache_key, self.cache_ttl, json.dumps(result))
         return result
 
-    def _lookup_geoip(self, ip: str) -> Optional[Dict]:
+    def _lookup_geoip(self, ip: str) -> dict | None:
         result = {}
         if self._geoip_reader:
             try:
@@ -164,7 +165,7 @@ class DataEnricher:
             result = self._lookup_ipinfo_fallback(ip)
         return result if result else None
 
-    def _lookup_ipinfo_fallback(self, ip: str) -> Optional[Dict]:
+    def _lookup_ipinfo_fallback(self, ip: str) -> dict | None:
         try:
             url = f"https://ipinfo.io/{ip}/json"
             if self.ipinfo_token:
@@ -184,7 +185,7 @@ class DataEnricher:
             pass
         return None
 
-    def _get_dns(self, ip: str) -> Optional[Dict]:
+    def _get_dns(self, ip: str) -> dict | None:
         cache_key = f"dns:{ip}"
         r = self._get_redis()
         cached = r.get(cache_key)
@@ -195,7 +196,7 @@ class DataEnricher:
             r.setex(cache_key, self.cache_ttl, json.dumps(result))
         return result
 
-    def _lookup_dns(self, ip: str) -> Optional[Dict]:
+    def _lookup_dns(self, ip: str) -> dict | None:
         if _is_private_ip(ip):
             return None
         start = time.time()
@@ -209,10 +210,10 @@ class DataEnricher:
         except (socket.herror, socket.gaierror, OSError):
             return None
 
-    def _check_threat_intel(self, entry: Dict[str, Any]) -> Optional[Dict]:
+    def _check_threat_intel(self, entry: dict[str, Any]) -> dict | None:
         ip = entry.get("source_ip")
         message = entry.get("message", "").lower()
-        category = entry.get("category", "")
+        entry.get("category", "")
         result = {"score": 0, "indicators": [], "matched_rules": []}
         if ip and not _is_private_ip(ip):
             if self._check_abusech_feodo(ip):
@@ -232,9 +233,7 @@ class DataEnricher:
         result["category"] = (
             "malicious"
             if result["score"] >= 30
-            else "suspicious"
-            if result["score"] >= 10
-            else "clean"
+            else "suspicious" if result["score"] >= 10 else "clean"
         )
         return result if result["indicators"] else None
 
@@ -252,7 +251,7 @@ class DataEnricher:
             pass
         return False
 
-    def _check_suspicious_tld(self, message: str) -> Optional[str]:
+    def _check_suspicious_tld(self, message: str) -> str | None:
         import re
 
         url_pattern = re.compile(r"https?://[^/]+/([a-z]{2,})(?:\/|$)", re.IGNORECASE)
@@ -262,7 +261,7 @@ class DataEnricher:
                 return tld
         return None
 
-    def _check_threat_keywords(self, message: str) -> List[str]:
+    def _check_threat_keywords(self, message: str) -> list[str]:
         matched = []
         for keyword in THREAT_KEYWORDS:
             if keyword in message:

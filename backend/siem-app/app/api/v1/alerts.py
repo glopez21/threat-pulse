@@ -1,23 +1,21 @@
 import re
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
-from datetime import datetime, timedelta, timezone
-from pydantic import BaseModel
+from datetime import UTC, datetime, timedelta
 
 import httpx
-
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
+from app.models.security import Alert
 from app.schemas.siem import (
-    AlertResponse,
-    AlertStats,
     AlertAnalyzeRequest,
     AlertForwardRequest,
+    AlertResponse,
+    AlertStats,
 )
-from app.models.security import Alert
 from app.services.security_service import AlertManager
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -44,13 +42,13 @@ def _jaccard_similarity(a: set[str], b: set[str]) -> float:
     return len(intersection) / len(union) if union else 0.0
 
 
-@router.get("", response_model=List[AlertResponse])
+@router.get("", response_model=list[AlertResponse])
 async def list_alerts(
-    severity: Optional[str] = None,
-    status: Optional[str] = None,
-    source_ip: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
+    severity: str | None = None,
+    status: str | None = None,
+    source_ip: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -77,7 +75,7 @@ async def list_alerts(
 async def get_alert_stats(
     hours: int = Query(default=24, ge=1, le=168), db: AsyncSession = Depends(get_db)
 ):
-    start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+    start_time = datetime.now(UTC) - timedelta(hours=hours)
 
     result = await db.execute(select(Alert).where(Alert.created_at >= start_time))
     alerts = result.scalars().all()
@@ -110,9 +108,7 @@ async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Alert).where(Alert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
     return alert
 
 
@@ -131,7 +127,7 @@ async def similar_alerts(
     target_tokens = _tokenize(target.title + " " + (target.description or ""))
 
     similar = []
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
     all_alerts = await db.execute(
         select(Alert).where(
             Alert.id != alert_id,
@@ -139,9 +135,7 @@ async def similar_alerts(
         )
     )
     for candidate in all_alerts.scalars().all():
-        candidate_tokens = _tokenize(
-            candidate.title + " " + (candidate.description or "")
-        )
+        candidate_tokens = _tokenize(candidate.title + " " + (candidate.description or ""))
         sim = _jaccard_similarity(target_tokens, candidate_tokens)
         if sim > 0.15:
             similar.append(
@@ -160,9 +154,7 @@ async def acknowledge_alert(
 ):
     alert = await AlertManager.acknowledge_alert(db, alert_id, username)
     if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
     return alert
 
 
@@ -172,9 +164,7 @@ async def resolve_alert(
 ):
     alert = await AlertManager.resolve_alert(db, alert_id, action)
     if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
     return alert
 
 
@@ -190,14 +180,12 @@ async def analyze_alert(
     result = await db.execute(select(Alert).where(Alert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
 
     alert.status = body.status
     alert.analyst = body.analyst
     alert.analyst_notes = body.notes or alert.analyst_notes
-    alert.analyzed_at = datetime.now(timezone.utc)
+    alert.analyzed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(alert)
@@ -216,21 +204,17 @@ async def forward_alert_to_augur(
     result = await db.execute(select(Alert).where(Alert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
 
     if not settings.AUGUR_WEBHOOK_URL:
-        raise HTTPException(
-            status_code=404, detail="Augur webhook URL not configured"
-        )
+        raise HTTPException(status_code=404, detail="Augur webhook URL not configured")
 
     payload = {
         "event_type": "threatpulse_siem_alert",
         "severity": alert.severity,
         "source": alert.title,
         "agent_id": "threatpulse-siem",
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f"),
         "title": alert.title[:512],
         "payload": {
             "description": alert.description,
@@ -256,12 +240,10 @@ async def forward_alert_to_augur(
                     detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
                 )
     except httpx.HTTPError as e:
-        raise HTTPException(
-            status_code=502, detail=f"Failed to forward to Augur: {e}"
-        )
+        raise HTTPException(status_code=502, detail=f"Failed to forward to Augur: {e}")
 
     alert.forwarded_to_augur = True
-    alert.augur_forwarded_at = datetime.now(timezone.utc)
+    alert.augur_forwarded_at = datetime.now(UTC)
     if body.analyst:
         alert.analyst = body.analyst or alert.analyst
     if body.notes:

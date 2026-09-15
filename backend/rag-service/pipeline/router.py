@@ -76,6 +76,7 @@ Respond with JSON only: {{"query_type": "...", "confidence": 0.0-1.0, "reason": 
 """
                 result = await self._llm.generate(prompt)
                 import json
+
                 parsed = json.loads(result)
                 return parsed
             except Exception:

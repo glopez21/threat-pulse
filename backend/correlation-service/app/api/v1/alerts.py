@@ -1,32 +1,31 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List, Optional
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.database import get_db
 from app.models.correlation import CorrelationAlert
 from app.schemas.correlation import (
-    CorrelationAlertResponse,
-    CorrelationAlertStats,
     CorrelationAlertAnalyzeRequest,
     CorrelationAlertForwardRequest,
+    CorrelationAlertResponse,
+    CorrelationAlertStats,
 )
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[CorrelationAlertResponse])
+@router.get("", response_model=list[CorrelationAlertResponse])
 async def list_alerts(
-    severity: Optional[str] = None,
-    status: Optional[str] = None,
-    rule_name: Optional[str] = None,
-    kill_chain_stage: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
+    severity: str | None = None,
+    status: str | None = None,
+    rule_name: str | None = None,
+    kill_chain_stage: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -55,7 +54,7 @@ async def get_alert_stats(
     hours: int = Query(default=24, ge=1, le=168),
     db: AsyncSession = Depends(get_db),
 ):
-    start_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+    start_time = datetime.now(UTC) - timedelta(hours=hours)
     result = await db.execute(
         select(CorrelationAlert).where(CorrelationAlert.created_at >= start_time)
     )
@@ -94,9 +93,7 @@ async def get_alert_stats(
 
 @router.get("/{alert_id}", response_model=CorrelationAlertResponse)
 async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
-    )
+    result = await db.execute(select(CorrelationAlert).where(CorrelationAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -105,9 +102,7 @@ async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.patch("/{alert_id}/acknowledge", response_model=CorrelationAlertResponse)
 async def acknowledge_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
-    )
+    result = await db.execute(select(CorrelationAlert).where(CorrelationAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -119,9 +114,7 @@ async def acknowledge_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.patch("/{alert_id}/resolve", response_model=CorrelationAlertResponse)
 async def resolve_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
-    )
+    result = await db.execute(select(CorrelationAlert).where(CorrelationAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -140,9 +133,7 @@ async def analyze_alert(
     """
     Mark a correlation alert as reviewed by an analyst.
     """
-    result = await db.execute(
-        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
-    )
+    result = await db.execute(select(CorrelationAlert).where(CorrelationAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -150,7 +141,7 @@ async def analyze_alert(
     alert.status = body.status
     alert.analyst = body.analyst
     alert.analyst_notes = body.notes or alert.analyst_notes
-    alert.analyzed_at = datetime.now(timezone.utc)
+    alert.analyzed_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(alert)
@@ -166,24 +157,20 @@ async def forward_alert_to_augur(
     """
     Forward a correlation alert to the Augur tier-2 hub.
     """
-    result = await db.execute(
-        select(CorrelationAlert).where(CorrelationAlert.id == alert_id)
-    )
+    result = await db.execute(select(CorrelationAlert).where(CorrelationAlert.id == alert_id))
     alert = result.scalar_one_or_none()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
 
     if not settings.AUGUR_WEBHOOK_URL:
-        raise HTTPException(
-            status_code=404, detail="Augur webhook URL not configured"
-        )
+        raise HTTPException(status_code=404, detail="Augur webhook URL not configured")
 
     payload = {
         "event_type": "threatpulse_correlation_alert",
         "severity": alert.severity,
         "source": alert.rule_name,
         "agent_id": "threatpulse-correlation",
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f"),
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f"),
         "title": alert.message[:512],
         "payload": {
             "rule_name": alert.rule_name,
@@ -209,12 +196,10 @@ async def forward_alert_to_augur(
                     detail=f"Augur rejected payload: {resp.status_code} {resp.text[:200]}",
                 )
     except httpx.HTTPError as e:
-        raise HTTPException(
-            status_code=502, detail=f"Failed to forward to Augur: {e}"
-        )
+        raise HTTPException(status_code=502, detail=f"Failed to forward to Augur: {e}")
 
     alert.forwarded_to_augur = True
-    alert.augur_forwarded_at = datetime.now(timezone.utc)
+    alert.augur_forwarded_at = datetime.now(UTC)
     if body.analyst:
         alert.analyst = body.analyst or alert.analyst
     if body.notes:

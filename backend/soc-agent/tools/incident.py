@@ -26,14 +26,22 @@ class GetIncident(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"incident-response service returned {e.response.status_code}", "incident_id": incident_id}
+            return {
+                "error": f"incident-response service returned {e.response.status_code}",
+                "incident_id": incident_id,
+            }
         except httpx.RequestError as e:
-            return {"error": f"incident-response service unreachable: {e}", "incident_id": incident_id}
+            return {
+                "error": f"incident-response service unreachable: {e}",
+                "incident_id": incident_id,
+            }
 
 
 class UpdateIncident(BaseTool):
     name = "update_incident"
-    description = "Update an incident's status, severity, or notes in the incident response platform"
+    description = (
+        "Update an incident's status, severity, or notes in the incident response platform"
+    )
     parameters = {
         "type": "object",
         "properties": {
@@ -60,7 +68,9 @@ class UpdateIncident(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, incident_id: str, status: str = None, severity: str = None, notes: str = None) -> dict:
+    async def execute(
+        self, incident_id: str, status: str = None, severity: str = None, notes: str = None
+    ) -> dict:
         try:
             body = {}
             if status:
@@ -77,6 +87,12 @@ class UpdateIncident(BaseTool):
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as e:
-            return {"error": f"incident-response service returned {e.response.status_code}", "incident_id": incident_id}
+            return {
+                "error": f"incident-response service returned {e.response.status_code}",
+                "incident_id": incident_id,
+            }
         except httpx.RequestError as e:
-            return {"error": f"incident-response service unreachable: {e}", "incident_id": incident_id}
+            return {
+                "error": f"incident-response service unreachable: {e}",
+                "incident_id": incident_id,
+            }

@@ -57,11 +57,13 @@ class AnswerSynthesizer:
                     source = str(row.get("id", row.get("name", row.get("source", key))))
                     if source not in seen:
                         seen.add(source)
-                        citations.append(Citation(
-                            source=source,
-                            content=str(val)[:500],
-                            score=1.0,
-                        ))
+                        citations.append(
+                            Citation(
+                                source=source,
+                                content=str(val)[:500],
+                                score=1.0,
+                            )
+                        )
         return citations
 
     def _compute_confidence(self, results: list[dict]) -> float:

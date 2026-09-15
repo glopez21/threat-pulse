@@ -6,19 +6,21 @@ Contains alert creation and notification sending functions.
 ================================================================================
 """
 
-import threading
 import smtplib
+import threading
 from datetime import datetime
-from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-from config import EMAIL_CONFIG, SLACK_CONFIG, SEVERITY_LEVELS
 from database import insert_alert, log_notification
 from threats import get_severity_config
+
+from config import EMAIL_CONFIG, SEVERITY_LEVELS, SLACK_CONFIG
 
 # =============================================================================
 # ALERT CREATION
 # =============================================================================
+
 
 def create_alert(log_entry, threat, socketio=None):
     """
@@ -30,32 +32,35 @@ def create_alert(log_entry, threat, socketio=None):
         socketio: SocketIO instance for real-time updates (optional)
     """
     alert_id = insert_alert(
-        timestamp=log_entry['timestamp'],
-        severity=threat['severity'],
-        signature=threat['name'],
-        message=threat['description'],
-        source_ip=log_entry.get('source_ip', 'unknown'),
-        source_name=log_entry.get('source', 'unknown'),
-        raw_log_id=log_entry.get('log_id')
+        timestamp=log_entry["timestamp"],
+        severity=threat["severity"],
+        signature=threat["name"],
+        message=threat["description"],
+        source_ip=log_entry.get("source_ip", "unknown"),
+        source_name=log_entry.get("source", "unknown"),
+        raw_log_id=log_entry.get("log_id"),
     )
 
     # Get severity config for this alert
-    severity_config = get_severity_config(threat['severity'])
+    severity_config = get_severity_config(threat["severity"])
 
     # Send notifications if auto-alert is enabled for this severity
-    if severity_config.get('auto_alert', False):
+    if severity_config.get("auto_alert", False):
         send_notifications(alert_id, threat, log_entry)
 
     # Emit WebSocket event for real-time updates
     if socketio:
-        socketio.emit('new_alert', {
-            'id': alert_id,
-            'severity': threat['severity'],
-            'signature': threat['name'],
-            'message': threat['description'],
-            'timestamp': log_entry['timestamp'],
-            'source_ip': log_entry.get('source_ip', 'unknown')
-        })
+        socketio.emit(
+            "new_alert",
+            {
+                "id": alert_id,
+                "severity": threat["severity"],
+                "signature": threat["name"],
+                "message": threat["description"],
+                "timestamp": log_entry["timestamp"],
+                "source_ip": log_entry.get("source_ip", "unknown"),
+            },
+        )
 
     return alert_id
 
@@ -64,15 +69,17 @@ def create_alert(log_entry, threat, socketio=None):
 # NOTIFICATIONS
 # =============================================================================
 
+
 def send_notifications(alert_id, threat, log_entry):
     """
     Send alert notifications via configured channels (email, Slack).
 
     This runs in a background thread to not block the main request.
     """
+
     def _send():
         # Send email notification
-        if EMAIL_CONFIG['enabled']:
+        if EMAIL_CONFIG["enabled"]:
             try:
                 send_email_alert(alert_id, threat, log_entry)
                 print(f"[*] Email alert sent for alert {alert_id}")
@@ -80,7 +87,7 @@ def send_notifications(alert_id, threat, log_entry):
                 print(f"[!] Failed to send email: {e}")
 
         # Send Slack notification
-        if SLACK_CONFIG['enabled']:
+        if SLACK_CONFIG["enabled"]:
             try:
                 send_slack_alert(alert_id, threat, log_entry)
                 print(f"[*] Slack alert sent for alert {alert_id}")
@@ -97,14 +104,14 @@ def send_email_alert(alert_id, threat, log_entry):
     """
     Send alert via email.
     """
-    if not EMAIL_CONFIG['enabled']:
+    if not EMAIL_CONFIG["enabled"]:
         return
 
     # Create email message
-    msg = MIMEMultipart('alternative')
-    msg['Subject'] = f"[{threat['severity'].upper()}] SIEM Alert: {threat['name']}"
-    msg['From'] = EMAIL_CONFIG['from_email']
-    msg['To'] = ', '.join(EMAIL_CONFIG['recipients'])
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"[{threat['severity'].upper()}] SIEM Alert: {threat['name']}"
+    msg["From"] = EMAIL_CONFIG["from_email"]
+    msg["To"] = ", ".join(EMAIL_CONFIG["recipients"])
 
     # Plain text version
     text_content = f"""
@@ -151,63 +158,74 @@ Action Required: {threat.get('action', 'Investigate')}
     </html>
     """
 
-    msg.attach(MIMEText(text_content, 'plain'))
-    msg.attach(MIMEText(html_content, 'html'))
+    msg.attach(MIMEText(text_content, "plain"))
+    msg.attach(MIMEText(html_content, "html"))
 
     # Send email
-    with smtplib.SMTP(EMAIL_CONFIG['smtp_server'], EMAIL_CONFIG['smtp_port']) as server:
+    with smtplib.SMTP(EMAIL_CONFIG["smtp_server"], EMAIL_CONFIG["smtp_port"]) as server:
         server.starttls()
-        server.login(EMAIL_CONFIG['smtp_user'], EMAIL_CONFIG['smtp_password'])
+        server.login(EMAIL_CONFIG["smtp_user"], EMAIL_CONFIG["smtp_password"])
         server.send_message(msg)
 
     # Log notification
-    log_notification(alert_id, 'email', ','.join(EMAIL_CONFIG['recipients']), 'sent')
+    log_notification(alert_id, "email", ",".join(EMAIL_CONFIG["recipients"]), "sent")
 
 
 def send_slack_alert(alert_id, threat, log_entry):
     """
     Send alert via Slack webhook.
     """
-    if not SLACK_CONFIG['enabled']:
+    if not SLACK_CONFIG["enabled"]:
         return
 
     import requests
 
     # Determine color based on severity
     color_map = {
-        'critical': '#ff0000',
-        'high': '#ff6600',
-        'medium': '#ffcc00',
-        'low': '#00cc00',
-        'info': '#0099ff'
+        "critical": "#ff0000",
+        "high": "#ff6600",
+        "medium": "#ffcc00",
+        "low": "#00cc00",
+        "info": "#0099ff",
     }
 
     payload = {
-        'channel': SLACK_CONFIG['channel'],
-        'username': SLACK_CONFIG['username'],
-        'attachments': [{
-            'color': color_map.get(threat['severity'], '#cccccc'),
-            'title': f"SIEM Alert: {threat['name']}",
-            'text': threat['description'],
-            'fields': [
-                {'title': 'Severity', 'value': threat['severity'].upper(), 'short': True},
-                {'title': 'Source IP', 'value': log_entry.get('source_ip', 'unknown'), 'short': True},
-                {'title': 'Timestamp', 'value': log_entry['timestamp'], 'short': True},
-                {'title': 'Action', 'value': threat.get('action', 'Investigate'), 'short': False}
-            ],
-            'footer': f"SIEM Alert ID: {alert_id}",
-            'ts': int(datetime.now().timestamp())
-        }]
+        "channel": SLACK_CONFIG["channel"],
+        "username": SLACK_CONFIG["username"],
+        "attachments": [
+            {
+                "color": color_map.get(threat["severity"], "#cccccc"),
+                "title": f"SIEM Alert: {threat['name']}",
+                "text": threat["description"],
+                "fields": [
+                    {"title": "Severity", "value": threat["severity"].upper(), "short": True},
+                    {
+                        "title": "Source IP",
+                        "value": log_entry.get("source_ip", "unknown"),
+                        "short": True,
+                    },
+                    {"title": "Timestamp", "value": log_entry["timestamp"], "short": True},
+                    {
+                        "title": "Action",
+                        "value": threat.get("action", "Investigate"),
+                        "short": False,
+                    },
+                ],
+                "footer": f"SIEM Alert ID: {alert_id}",
+                "ts": int(datetime.now().timestamp()),
+            }
+        ],
     }
 
-    requests.post(SLACK_CONFIG['webhook_url'], json=payload)
+    requests.post(SLACK_CONFIG["webhook_url"], json=payload)
 
-    log_notification(alert_id, 'slack', SLACK_CONFIG['channel'], 'sent')
+    log_notification(alert_id, "slack", SLACK_CONFIG["channel"], "sent")
 
 
 # =============================================================================
 # CONFIGURATION
 # =============================================================================
+
 
 def update_email_config(config):
     """Update email configuration."""
@@ -222,19 +240,19 @@ def update_slack_config(config):
 def get_email_config():
     """Get email configuration (without password)."""
     return {
-        'enabled': EMAIL_CONFIG['enabled'],
-        'smtp_server': EMAIL_CONFIG['smtp_server'],
-        'smtp_port': EMAIL_CONFIG['smtp_port'],
-        'smtp_user': EMAIL_CONFIG['smtp_user'],
-        'from_email': EMAIL_CONFIG['from_email'],
-        'recipients': EMAIL_CONFIG['recipients']
+        "enabled": EMAIL_CONFIG["enabled"],
+        "smtp_server": EMAIL_CONFIG["smtp_server"],
+        "smtp_port": EMAIL_CONFIG["smtp_port"],
+        "smtp_user": EMAIL_CONFIG["smtp_user"],
+        "from_email": EMAIL_CONFIG["from_email"],
+        "recipients": EMAIL_CONFIG["recipients"],
     }
 
 
 def get_slack_config():
     """Get Slack configuration."""
     return {
-        'enabled': SLACK_CONFIG['enabled'],
-        'channel': SLACK_CONFIG['channel'],
-        'username': SLACK_CONFIG['username']
+        "enabled": SLACK_CONFIG["enabled"],
+        "channel": SLACK_CONFIG["channel"],
+        "username": SLACK_CONFIG["username"],
     }

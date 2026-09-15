@@ -2,24 +2,25 @@
 SQLAlchemy database models for the alerting service.
 """
 
+import enum
+from datetime import datetime
+
 from sqlalchemy import (
+    JSON,
+    Boolean,
     Column,
+    DateTime,
+    ForeignKey,
     Integer,
     String,
-    Boolean,
-    DateTime,
     Text,
-    ForeignKey,
-    JSON,
 )
 from sqlalchemy.orm import relationship
-from datetime import datetime
-import enum
 
 from app.database import Base
 
 
-class ChannelTypeEnum(str, enum.Enum):
+class ChannelTypeEnum(enum.StrEnum):
     """
     Channel types as database enum.
     """
@@ -31,7 +32,7 @@ class ChannelTypeEnum(str, enum.Enum):
     PAGERDUTY = "pagerduty"
 
 
-class NotificationStatusEnum(str, enum.Enum):
+class NotificationStatusEnum(enum.StrEnum):
     """
     Notification status as database enum.
     """
@@ -42,7 +43,7 @@ class NotificationStatusEnum(str, enum.Enum):
     RATE_LIMITED = "rate_limited"
 
 
-class SeverityLevelEnum(str, enum.Enum):
+class SeverityLevelEnum(enum.StrEnum):
     """
     Severity levels as database enum.
     """
@@ -54,7 +55,7 @@ class SeverityLevelEnum(str, enum.Enum):
     CRITICAL = "critical"
 
 
-class AlertStatusEnum(str, enum.Enum):
+class AlertStatusEnum(enum.StrEnum):
     """
     Alert/case lifecycle states for the Tier-1 console.
 
@@ -91,7 +92,9 @@ class ChannelConfig(Base):
     enabled = Column(Boolean, default=True)
     severity_min = Column(String(20), default="low")  # Minimum severity for this channel
     created_at = Column(DateTime, default=lambda: datetime.utcnow())
-    updated_at = Column(DateTime, default=lambda: datetime.utcnow(), onupdate=lambda: datetime.utcnow())
+    updated_at = Column(
+        DateTime, default=lambda: datetime.utcnow(), onupdate=lambda: datetime.utcnow()
+    )
 
     # Relationship to notification logs
     notifications = relationship("NotificationLog", back_populates="channel_config")
@@ -143,7 +146,9 @@ class AlertSubscription(Base):
     filters = Column(JSON, default=dict)  # Optional filters (source, category, etc.)
     enabled = Column(Boolean, default=True)
     created_at = Column(DateTime, default=lambda: datetime.utcnow())
-    updated_at = Column(DateTime, default=lambda: datetime.utcnow(), onupdate=lambda: datetime.utcnow())
+    updated_at = Column(
+        DateTime, default=lambda: datetime.utcnow(), onupdate=lambda: datetime.utcnow()
+    )
 
     def __repr__(self):
         return f"<AlertSubscription(id={self.id}, user_id={self.user_id})>"

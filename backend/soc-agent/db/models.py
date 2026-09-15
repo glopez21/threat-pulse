@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, ForeignKey
-from sqlalchemy.orm import relationship
+from datetime import UTC, datetime
 
 from db.database import Base
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
 
 
 class AgentSession(Base):
@@ -15,14 +15,20 @@ class AgentSession(Base):
     status = Column(String(20), default="running")
     conclusion = Column(Text, nullable=True)
     turn_count = Column(Integer, default=0)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+    updated_at = Column(
+        DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
 
     turns = relationship("AgentTurn", back_populates="session", cascade="all, delete-orphan")
-    approvals = relationship("ApprovalRequest", back_populates="session", cascade="all, delete-orphan")
+    approvals = relationship(
+        "ApprovalRequest", back_populates="session", cascade="all, delete-orphan"
+    )
 
     def __repr__(self):
-        return f"<AgentSession(id={self.id}, session_id='{self.session_id}', status='{self.status}')>"
+        return (
+            f"<AgentSession(id={self.id}, session_id='{self.session_id}', status='{self.status}')>"
+        )
 
 
 class AgentTurn(Base):
@@ -35,7 +41,7 @@ class AgentTurn(Base):
     action = Column(String(100), nullable=True)
     action_input = Column(JSON, nullable=True)
     observation = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
     session = relationship("AgentSession", back_populates="turns")
 
@@ -54,7 +60,7 @@ class ApprovalRequest(Base):
     status = Column(String(20), default="pending")
     decision_by = Column(String(100), nullable=True)
     decision_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
     session = relationship("AgentSession", back_populates="approvals")
 

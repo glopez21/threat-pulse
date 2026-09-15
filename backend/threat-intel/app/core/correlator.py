@@ -22,14 +22,15 @@ Features:
 ================================================================================
 """
 
-import aiohttp
 import asyncio
-import os
 import hashlib
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, field
-import redis
+import os
 import pickle
+from dataclasses import dataclass, field
+from typing import Any
+
+import aiohttp
+import redis
 
 
 @dataclass
@@ -40,18 +41,18 @@ class ThreatIntelResult:
     observable_type: str
     malicious: bool
     confidence: str
-    sources: List[str]
-    threat_names: List[str]
-    malware_families: List[str]
-    actors: List[str]
-    campaigns: List[str]
-    attack_techniques: List[Dict[str, str]]
-    first_seen: Optional[str]
-    last_seen: Optional[str]
-    recommendations: List[str]
-    raw_data: Dict[str, Any] = field(default_factory=dict)
+    sources: list[str]
+    threat_names: list[str]
+    malware_families: list[str]
+    actors: list[str]
+    campaigns: list[str]
+    attack_techniques: list[dict[str, str]]
+    first_seen: str | None
+    last_seen: str | None
+    recommendations: list[str]
+    raw_data: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Convert to dictionary."""
         return {
             "observable": self.observable,
@@ -89,7 +90,7 @@ class ThreatIntelligenceCache:
             self.enabled = False
             self.redis = None
 
-    def get(self, key: str) -> Optional[Dict]:
+    def get(self, key: str) -> dict | None:
         """Get cached result."""
         if not self.enabled:
             return None
@@ -102,7 +103,7 @@ class ThreatIntelligenceCache:
             pass
         return None
 
-    def set(self, key: str, value: Dict):
+    def set(self, key: str, value: dict):
         """Set cached result."""
         if not self.enabled:
             return
@@ -131,7 +132,7 @@ class ThreatIntelligenceCorrelator:
     Aggregates data from multiple sources for comprehensive enrichment.
     """
 
-    def __init__(self, api_keys: Dict[str, str] = None, cache_enabled: bool = True):
+    def __init__(self, api_keys: dict[str, str] = None, cache_enabled: bool = True):
         """
         Initialize correlator.
 
@@ -162,9 +163,7 @@ class ThreatIntelligenceCorrelator:
         if self.session:
             await self.session.close()
 
-    async def enrich(
-        self, observable: str, observable_type: str = None
-    ) -> ThreatIntelResult:
+    async def enrich(self, observable: str, observable_type: str = None) -> ThreatIntelResult:
         """
         Enrich an observable (IP, domain, hash, URL) with threat intelligence.
 
@@ -204,17 +203,11 @@ class ThreatIntelligenceCorrelator:
     def _detect_type(self, observable: str) -> str:
         """Detect observable type."""
         # Hash (MD5, SHA1, SHA256)
-        if len(observable) == 32 and all(
-            c in "0123456789abcdefABCDEF" for c in observable
-        ):
+        if len(observable) == 32 and all(c in "0123456789abcdefABCDEF" for c in observable):
             return "hash"
-        if len(observable) == 40 and all(
-            c in "0123456789abcdefABCDEF" for c in observable
-        ):
+        if len(observable) == 40 and all(c in "0123456789abcdefABCDEF" for c in observable):
             return "hash"
-        if len(observable) == 64 and all(
-            c in "0123456789abcdefABCDEF" for c in observable
-        ):
+        if len(observable) == 64 and all(c in "0123456789abcdefABCDEF" for c in observable):
             return "hash"
 
         # IP address
@@ -236,7 +229,7 @@ class ThreatIntelligenceCorrelator:
 
         return "unknown"
 
-    def _get_relevant_queries(self, observable: str, observable_type: str) -> List:
+    def _get_relevant_queries(self, observable: str, observable_type: str) -> list:
         """Get relevant query methods based on observable type."""
         query_map = {
             "ip": [
@@ -265,7 +258,7 @@ class ThreatIntelligenceCorrelator:
 
         return query_map.get(observable_type, [])
 
-    async def _check_virustotal_ip(self, ip: str) -> Dict:
+    async def _check_virustotal_ip(self, ip: str) -> dict:
         """Check IP against VirusTotal."""
         if not self.api_keys.get("virustotal"):
             return {
@@ -295,7 +288,7 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
 
-    async def _check_abuseipdb(self, ip: str) -> Dict:
+    async def _check_abuseipdb(self, ip: str) -> dict:
         """Check IP against AbuseIPDB."""
         if not self.api_keys.get("abuseipdb"):
             return {
@@ -325,12 +318,12 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "AbuseIPDB", "malicious": 0, "error": str(e)}
 
-    async def _check_misp_ip(self, ip: str) -> Dict:
+    async def _check_misp_ip(self, ip: str) -> dict:
         """Check IP against MISP."""
         # Simplified - real implementation would need MISP instance
         return {"source": "MISP", "malicious": 0, "error": "Not implemented"}
 
-    async def _check_otx_ip(self, ip: str) -> Dict:
+    async def _check_otx_ip(self, ip: str) -> dict:
         """Check IP against OTX."""
         if not self.api_keys.get("otx"):
             return {"source": "OTX", "malicious": 0, "error": "API key not configured"}
@@ -355,7 +348,7 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "OTX", "malicious": 0, "error": str(e)}
 
-    async def _check_ipinfo(self, ip: str) -> Dict:
+    async def _check_ipinfo(self, ip: str) -> dict:
         """Get IP information from IPinfo."""
         if not self.api_keys.get("ipinfo"):
             return {
@@ -378,15 +371,13 @@ class ThreatIntelligenceCorrelator:
                         "country": data.get("country"),
                         "city": data.get("city"),
                         "org": data.get("org"),
-                        "asn": data.get("asn", {}).get("asn")
-                        if "asn" in data
-                        else None,
+                        "asn": data.get("asn", {}).get("asn") if "asn" in data else None,
                         "hostname": data.get("hostname"),
                     }
         except Exception as e:
             return {"source": "IPinfo", "malicious": 0, "error": str(e)}
 
-    async def _check_virustotal_domain(self, domain: str) -> Dict:
+    async def _check_virustotal_domain(self, domain: str) -> dict:
         """Check domain against VirusTotal."""
         if not self.api_keys.get("virustotal"):
             return {
@@ -413,11 +404,11 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
 
-    async def _check_misp_domain(self, domain: str) -> Dict:
+    async def _check_misp_domain(self, domain: str) -> dict:
         """Check domain against MISP."""
         return {"source": "MISP", "malicious": 0}
 
-    async def _check_otx_domain(self, domain: str) -> Dict:
+    async def _check_otx_domain(self, domain: str) -> dict:
         """Check domain against OTX."""
         if not self.api_keys.get("otx"):
             return {"source": "OTX", "malicious": 0, "error": "API key not configured"}
@@ -439,7 +430,7 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "OTX", "malicious": 0, "error": str(e)}
 
-    async def _check_virustotal_hash(self, file_hash: str) -> Dict:
+    async def _check_virustotal_hash(self, file_hash: str) -> dict:
         """Check file hash against VirusTotal."""
         if not self.api_keys.get("virustotal"):
             return {
@@ -464,9 +455,9 @@ class ThreatIntelligenceCorrelator:
                         "suspicious": stats.get("suspicious", 0),
                         "undetected": stats.get("undetected", 0),
                         "total": sum(stats.values()),
-                        "malware_names": attrs.get(
-                            "popular_threat_classification", {}
-                        ).get("suggested_threat_label", []),
+                        "malware_names": attrs.get("popular_threat_classification", {}).get(
+                            "suggested_threat_label", []
+                        ),
                         "file_type": attrs.get("type_description"),
                         "first_seen": attrs.get("first_submission_date"),
                         "names": attrs.get("meaningful_names", []),
@@ -474,7 +465,7 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
 
-    async def _check_hybrid_analysis(self, file_hash: str) -> Dict:
+    async def _check_hybrid_analysis(self, file_hash: str) -> dict:
         """Check file hash against Hybrid Analysis."""
         if not self.api_keys.get("hybrid_analysis"):
             return {
@@ -484,7 +475,7 @@ class ThreatIntelligenceCorrelator:
             }
 
         try:
-            url = f"https://www.hybrid-analysis.com/api/v2/search/hash"
+            url = "https://www.hybrid-analysis.com/api/v2/search/hash"
             headers = {
                 "api-key": self.api_keys["hybrid_analysis"],
                 "user-agent": "Falcon Sandbox",
@@ -506,15 +497,15 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "HybridAnalysis", "malicious": 0, "error": str(e)}
 
-    async def _check_misp_hash(self, file_hash: str) -> Dict:
+    async def _check_misp_hash(self, file_hash: str) -> dict:
         """Check hash against MISP."""
         return {"source": "MISP", "malicious": 0}
 
-    async def _check_otx_hash(self, file_hash: str) -> Dict:
+    async def _check_otx_hash(self, file_hash: str) -> dict:
         """Check hash against OTX."""
         return {"source": "OTX", "malicious": 0}
 
-    async def _check_virustotal_url(self, url: str) -> Dict:
+    async def _check_virustotal_url(self, url: str) -> dict:
         """Check URL against VirusTotal."""
         if not self.api_keys.get("virustotal"):
             return {
@@ -542,12 +533,12 @@ class ThreatIntelligenceCorrelator:
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
 
-    async def _check_misp_url(self, url: str) -> Dict:
+    async def _check_misp_url(self, url: str) -> dict:
         """Check URL against MISP."""
         return {"source": "MISP", "malicious": 0}
 
     def _aggregate_results(
-        self, observable: str, observable_type: str, results: List[Any]
+        self, observable: str, observable_type: str, results: list[Any]
     ) -> ThreatIntelResult:
         """Aggregate results from multiple sources."""
         malicious_count = 0
@@ -633,14 +624,12 @@ class ThreatIntelligenceCorrelator:
         confidence: str,
         threat_names: set,
         observable_type: str,
-    ) -> List[str]:
+    ) -> list[str]:
         """Generate actionable recommendations."""
         recommendations = []
 
         if not is_malicious:
-            recommendations.append(
-                "No threat intelligence found - proceed with normal operations"
-            )
+            recommendations.append("No threat intelligence found - proceed with normal operations")
             return recommendations
 
         if confidence == "HIGH":
@@ -655,9 +644,7 @@ class ThreatIntelligenceCorrelator:
             recommendations.append("Gather additional context")
 
         if threat_names:
-            recommendations.append(
-                f"Related threats: {', '.join(list(threat_names)[:3])}"
-            )
+            recommendations.append(f"Related threats: {', '.join(list(threat_names)[:3])}")
 
         if observable_type == "ip":
             recommendations.append("Block at perimeter firewall")

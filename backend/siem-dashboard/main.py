@@ -23,12 +23,12 @@ USAGE:
 ================================================================================
 """
 
+from database import init_db
 from flask import Flask
 from flask_socketio import SocketIO
-
-from config import SECRET_KEY, API_TOKENS
-from database import init_db
 from routes import register_routes
+
+from config import API_TOKENS, SECRET_KEY
 
 # =============================================================================
 # APPLICATION SETUP
@@ -48,23 +48,24 @@ register_routes(app)
 # WEBSOCKET EVENTS
 # =============================================================================
 
-@socketio.on('connect')
+
+@socketio.on("connect")
 def handle_connect():
     """Handle WebSocket client connection."""
-    print(f"[*] Client connected")
-    socketio.emit('connected', {'status': 'connected'})
+    print("[*] Client connected")
+    socketio.emit("connected", {"status": "connected"})
 
 
-@socketio.on('disconnect')
+@socketio.on("disconnect")
 def handle_disconnect():
     """Handle WebSocket client disconnection."""
-    print(f"[*] Client disconnected")
+    print("[*] Client disconnected")
 
 
-@socketio.on('subscribe')
+@socketio.on("subscribe")
 def handle_subscribe(data):
     """Handle subscription to specific alert types."""
-    alert_types = data.get('types', [])
+    alert_types = data.get("types", [])
     print(f"[*] Client subscribed to: {alert_types}")
 
 
@@ -72,13 +73,13 @@ def handle_subscribe(data):
 # MAIN ENTRY POINT
 # =============================================================================
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Initialize database
     init_db()
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("SIEM Dashboard Started")
-    print("="*60)
+    print("=" * 60)
     print("\nDefault login credentials:")
     print("  Admin:   admin / admin123")
     print("  Analyst: analyst / analyst123")
@@ -86,7 +87,7 @@ if __name__ == '__main__':
     print("\nAPI Token (for Docker collector):")
     print(f"  {API_TOKENS['docker-collector']}")
     print("\nOpen http://localhost:5000 in your browser")
-    print("="*60 + "\n")
+    print("=" * 60 + "\n")
 
     # Run with WebSocket support
     socketio.run(app, debug=True, port=5000, allow_unsafe_werkzeug=True)

@@ -6,9 +6,7 @@ from pydantic import BaseModel
 
 sys.path.insert(
     0,
-    os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    ),
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
 )
 from ai_agent.playbook_generator import PlaybookGenerator
 from app.core.config import settings
@@ -109,10 +107,11 @@ async def get_orchestrator_status():
     runner = get_runner()
 
     return {
-        "ai_client_available": runner.ai_client is not None
-        and runner.ai_client.is_available()
-        if runner.ai_client
-        else False,
+        "ai_client_available": (
+            runner.ai_client is not None and runner.ai_client.is_available()
+            if runner.ai_client
+            else False
+        ),
         "custom_model_loaded": runner.custom_model is not None,
         "results_count": len(runner.results),
         "scripts_dir": runner.config.get("scripts_dir"),
@@ -127,9 +126,7 @@ async def generate_playbook(
     generator = get_generator()
     if generator.is_available():
         if incident_type:
-            result = generator.generate_from_template(
-                incident_type, {"description": description}
-            )
+            result = generator.generate_from_template(incident_type, {"description": description})
         else:
             result = generator.generate(description)
     else:

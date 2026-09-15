@@ -32,7 +32,9 @@ async def execute_collection(task_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(CollectionTask).where(CollectionTask.id == task_id))
     task = result.scalar_one_or_none()
     if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found"
+        )
 
     task.status = "running"
     await db.commit()
@@ -73,7 +75,9 @@ async def get_collection(task_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(CollectionTask).where(CollectionTask.id == task_id))
     task = result.scalar_one_or_none()
     if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found"
+        )
     return task
 
 
@@ -82,7 +86,9 @@ async def cancel_collection(task_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(CollectionTask).where(CollectionTask.id == task_id))
     task = result.scalar_one_or_none()
     if not task:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Collection task not found"
+        )
     task.status = "cancelled"
     await db.commit()
     return {"message": "Collection cancelled", "task_id": task_id}

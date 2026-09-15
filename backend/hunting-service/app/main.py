@@ -10,8 +10,10 @@ from app.api.v1 import hunts, mitre, sigma_rules, yara_rules
 from app.config import settings
 from app.database import close_db, init_db
 
-logging.basicConfig(level=logging.DEBUG if settings.debug else logging.INFO,
-                    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.basicConfig(
+    level=logging.DEBUG if settings.debug else logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
 logger = logging.getLogger(__name__)
 
 
@@ -40,8 +42,13 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(hunts.router, prefix=settings.api_prefix)
 app.include_router(sigma_rules.router, prefix=settings.api_prefix)
@@ -61,4 +68,5 @@ async def health_check():
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=settings.debug)

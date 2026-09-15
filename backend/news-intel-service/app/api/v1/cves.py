@@ -10,8 +10,9 @@ router = APIRouter(prefix="/cves", tags=["cves"])
 
 @router.get("", response_model=list[CVEResponse])
 async def list_cves(
-    severity: str = Query(default=""), limit: int = Query(default=100, le=500),
-    db: AsyncSession = Depends(get_db)
+    severity: str = Query(default=""),
+    limit: int = Query(default=100, le=500),
+    db: AsyncSession = Depends(get_db),
 ):
     query = select(CVEMention).order_by(CVEMention.mentioned_at.desc()).limit(limit)
     if severity:
@@ -23,7 +24,8 @@ async def list_cves(
 @router.get("/{cve_id}", response_model=list[CVEResponse])
 async def get_cve(cve_id: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(CVEMention).where(CVEMention.cve_id == cve_id)
+        select(CVEMention)
+        .where(CVEMention.cve_id == cve_id)
         .order_by(CVEMention.mentioned_at.desc())
     )
     return result.scalars().all()

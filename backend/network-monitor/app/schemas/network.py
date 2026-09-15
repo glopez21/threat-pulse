@@ -1,38 +1,39 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional, List, Dict, Any
 from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 
 class FlowIngest(BaseModel):
     source_ip: str
-    source_port: Optional[int] = None
+    source_port: int | None = None
     destination_ip: str
-    destination_port: Optional[int] = None
+    destination_port: int | None = None
     protocol: str
     bytes_in: int = 0
     bytes_out: int = 0
     packets_in: int = 0
     packets_out: int = 0
-    flags: Optional[str] = None
+    flags: str | None = None
     start_time: datetime
-    end_time: Optional[datetime] = None
+    end_time: datetime | None = None
 
 
 class FlowResponse(BaseModel):
     id: int
-    session_id: Optional[str]
+    session_id: str | None
     source_ip: str
-    source_port: Optional[int]
+    source_port: int | None
     destination_ip: str
-    destination_port: Optional[int]
+    destination_port: int | None
     protocol: str
     bytes_in: int
     bytes_out: int
     packets_in: int
     packets_out: int
-    duration: Optional[int]
+    duration: int | None
     start_time: datetime
-    end_time: Optional[datetime]
+    end_time: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,9 +42,9 @@ class TrafficStats(BaseModel):
     total_flows: int
     total_bytes: int
     total_packets: int
-    top_talkers: List[Dict[str, Any]]
-    top_protocols: Dict[str, int]
-    time_range: Dict[str, datetime]
+    top_talkers: list[dict[str, Any]]
+    top_protocols: dict[str, int]
+    time_range: dict[str, datetime]
 
 
 class PCAPUpload(BaseModel):
@@ -53,17 +54,17 @@ class PCAPUpload(BaseModel):
 class PacketAnalysis(BaseModel):
     session_id: int
     packets_analyzed: int
-    protocols_found: Dict[str, int]
-    top_sources: List[Dict[str, Any]]
-    top_destinations: List[Dict[str, Any]]
+    protocols_found: dict[str, int]
+    top_sources: list[dict[str, Any]]
+    top_destinations: list[dict[str, Any]]
     alerts_generated: int
 
 
 class SignatureBase(BaseModel):
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     signature_type: str
-    pattern: Optional[str] = None
+    pattern: str | None = None
     severity: str
 
 
@@ -83,14 +84,14 @@ class IntrusionAlertResponse(BaseModel):
     id: int
     alert_type: str
     severity: str
-    source_ip: Optional[str]
-    destination_ip: Optional[str]
-    description: Optional[str]
+    source_ip: str | None
+    destination_ip: str | None
+    description: str | None
     status: str
     false_positive: bool
     created_at: datetime
-    acknowledged_at: Optional[datetime]
-    resolved_at: Optional[datetime]
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -98,8 +99,8 @@ class IntrusionAlertResponse(BaseModel):
 class PortScanResponse(BaseModel):
     id: int
     source_ip: str
-    target_ips: List[str]
-    ports_scanned: List[int]
+    target_ips: list[str]
+    ports_scanned: list[int]
     scan_type: str
     packet_count: int
     time_window: int
@@ -114,5 +115,5 @@ class NetworkDashboard(BaseModel):
     total_alerts_24h: int
     critical_alerts: int
     port_scans_detected: int
-    top_attack_sources: List[Dict[str, Any]]
-    protocol_distribution: Dict[str, int]
+    top_attack_sources: list[dict[str, Any]]
+    protocol_distribution: dict[str, int]

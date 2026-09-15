@@ -1,8 +1,6 @@
+from app.scanners.threat_detector import ThreatDetector
 from fastapi import APIRouter
 from pydantic import BaseModel
-from typing import Optional, List
-
-from app.scanners.threat_detector import ThreatDetector
 
 router = APIRouter()
 
@@ -11,7 +9,7 @@ _detector = ThreatDetector()
 
 class AnalyzeLogRequest(BaseModel):
     log_line: str
-    source_ip: Optional[str] = "unknown"
+    source_ip: str | None = "unknown"
 
 
 class AnalyzeFlowRequest(BaseModel):
@@ -33,7 +31,7 @@ class ThreatResponse(BaseModel):
 
 class AnalyzeResponse(BaseModel):
     detected: bool
-    threat: Optional[ThreatResponse] = None
+    threat: ThreatResponse | None = None
 
 
 @router.post("/analyze/log", response_model=AnalyzeResponse)
@@ -78,8 +76,8 @@ async def analyze_flow(request: AnalyzeFlowRequest):
     return AnalyzeResponse(detected=False)
 
 
-@router.get("/alerts", response_model=List[ThreatResponse])
-async def get_alerts(severity: Optional[str] = None, limit: int = 50):
+@router.get("/alerts", response_model=list[ThreatResponse])
+async def get_alerts(severity: str | None = None, limit: int = 50):
     return _detector.get_alerts(severity=severity, limit=limit)
 
 

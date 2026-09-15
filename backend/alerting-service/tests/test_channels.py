@@ -3,14 +3,13 @@ Unit tests for the alerting service.
 """
 
 import pytest
-
-from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.channels.base import BaseChannel
-from app.channels.email import EmailChannel
-from app.channels.slack import SlackChannel
 from app.channels.discord import DiscordChannel
-from app.channels.telegram import TelegramChannel
+from app.channels.email import EmailChannel
 from app.channels.pagerduty import PagerDutyChannel
+from app.channels.slack import SlackChannel
+from app.channels.telegram import TelegramChannel
+from app.schemas.alerts import AlertEvent, SeverityLevel
 
 
 class TestAlertEvent:
@@ -233,18 +232,18 @@ class TestBaseChannel:
         channel = BaseChannel(rate_limit=60)
 
         # First call should succeed
-        assert channel._check_rate_limit() == True
+        assert channel._check_rate_limit()
 
         # Immediate second call should fail (rate limited)
-        assert channel._check_rate_limit() == False
+        assert not channel._check_rate_limit()
 
     def test_rate_limiting_disabled(self):
         """Test rate limiting when disabled."""
         channel = BaseChannel(rate_limit=0)
 
         # Should always succeed when rate_limit is 0
-        assert channel._check_rate_limit() == True
-        assert channel._check_rate_limit() == True
+        assert channel._check_rate_limit()
+        assert channel._check_rate_limit()
 
     def test_severity_emoji(self):
         """Test severity emoji mapping."""

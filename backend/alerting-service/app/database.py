@@ -4,11 +4,10 @@ Database Configuration and Session Management
 Sets up SQLAlchemy async engine and session factory for PostgreSQL.
 """
 
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
-
 
 # Create async engine with connection pooling
 engine = create_async_engine(
@@ -27,10 +26,10 @@ async_session_factory = async_sessionmaker(
     autoflush=False,
 )
 
+
 # Base class for declarative models
 class Base(DeclarativeBase):
     pass
-
 
 
 async def get_db():

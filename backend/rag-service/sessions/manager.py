@@ -1,30 +1,32 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import relationship, selectinload, sessionmaker, DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, relationship, selectinload, sessionmaker
 
 from config import settings
 
+
 class Base(DeclarativeBase):
     pass
-
 
 
 class SessionModel(Base):
     __tablename__ = "sessions"
 
     session_id = Column(String(64), primary_key=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     updated_at = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
-    messages = relationship("MessageModel", back_populates="session", order_by="MessageModel.timestamp")
+    messages = relationship(
+        "MessageModel", back_populates="session", order_by="MessageModel.timestamp"
+    )
 
 
 class MessageModel(Base):
@@ -34,7 +36,7 @@ class MessageModel(Base):
     session_id = Column(String(64), ForeignKey("sessions.session_id"), nullable=False)
     role = Column(String(32), nullable=False)
     content = Column(Text, nullable=False)
-    timestamp = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    timestamp = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     session = relationship("SessionModel", back_populates="messages")
 
 
@@ -44,7 +46,9 @@ class SessionManager:
         if database_url.startswith("postgresql://"):
             database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
         self._engine = create_async_engine(database_url, echo=False)
-        self._session_factory = sessionmaker(self._engine, class_=AsyncSession, expire_on_commit=False)
+        self._session_factory = sessionmaker(
+            self._engine, class_=AsyncSession, expire_on_commit=False
+        )
 
     async def initialize(self):
         async with self._engine.begin() as conn:
@@ -53,7 +57,7 @@ class SessionManager:
     async def create_session(self) -> str:
         session_id = str(uuid.uuid4())
         async with self._session_factory() as session:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             db_session = SessionModel(session_id=session_id, created_at=now, updated_at=now)
             session.add(db_session)
             await session.commit()
@@ -67,7 +71,7 @@ class SessionManager:
             result = await session.execute(stmt)
             db_session = result.scalar_one_or_none()
             if db_session:
-                db_session.updated_at = datetime.now(timezone.utc)
+                db_session.updated_at = datetime.now(UTC)
             await session.commit()
 
     async def get_session(self, session_id: str) -> dict | None:

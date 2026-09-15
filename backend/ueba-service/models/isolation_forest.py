@@ -1,20 +1,18 @@
 import pickle
-from typing import Dict, List, Optional
 
 import numpy as np
-from sklearn.ensemble import IsolationForest
-
 from models.base import BaseAnomalyModel
+from sklearn.ensemble import IsolationForest
 
 
 class IsolationForestModel(BaseAnomalyModel):
     def __init__(self, n_estimators: int = 100, contamination: float = 0.1):
         self.n_estimators = n_estimators
         self.contamination = contamination
-        self.model: Optional[IsolationForest] = None
-        self.feature_names: List[str] = []
+        self.model: IsolationForest | None = None
+        self.feature_names: list[str] = []
 
-    async def train(self, feature_matrix: List[Dict[str, float]]) -> None:
+    async def train(self, feature_matrix: list[dict[str, float]]) -> None:
         if not feature_matrix:
             return
         self.feature_names = list(feature_matrix[0].keys())
@@ -26,7 +24,7 @@ class IsolationForestModel(BaseAnomalyModel):
         )
         self.model.fit(X)
 
-    async def predict(self, feature_vector: Dict[str, float]) -> Dict[str, float]:
+    async def predict(self, feature_vector: dict[str, float]) -> dict[str, float]:
         if self.model is None:
             return {"overall": 0.0}
 

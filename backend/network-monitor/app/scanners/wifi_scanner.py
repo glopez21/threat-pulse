@@ -1,9 +1,9 @@
-import subprocess
-import re
 import logging
-from typing import List, Dict, Any, Optional
+import re
+import subprocess
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ class WiFiScanner:
             return "trusted"
         return "unknown"
 
-    def _scan_iwlist(self, interface: str = "wlan0") -> List[WiFiNetwork]:
+    def _scan_iwlist(self, interface: str = "wlan0") -> list[WiFiNetwork]:
         try:
             result = subprocess.run(
                 ["iwlist", interface, "scan"],
@@ -118,7 +118,7 @@ class WiFiScanner:
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return []
 
-    def _parse_iwlist(self, output: str) -> List[WiFiNetwork]:
+    def _parse_iwlist(self, output: str) -> list[WiFiNetwork]:
         networks = []
         current = {}
         for line in output.splitlines():
@@ -156,7 +156,7 @@ class WiFiScanner:
                 networks.append(net)
         return networks
 
-    def _dict_to_network(self, data: dict) -> Optional[WiFiNetwork]:
+    def _dict_to_network(self, data: dict) -> WiFiNetwork | None:
         ssid = data.get("ssid", "Hidden")
         bssid = data.get("bssid", "")
         if not bssid:
@@ -178,7 +178,7 @@ class WiFiScanner:
             last_seen=datetime.now(),
         )
 
-    def _scan_nmcli(self) -> List[WiFiNetwork]:
+    def _scan_nmcli(self) -> list[WiFiNetwork]:
         try:
             result = subprocess.run(
                 ["nmcli", "-t", "-f", "SSID,BSSID,FREQ,SECURITY,SIGNAL", "device", "wifi", "list"],
@@ -220,7 +220,7 @@ class WiFiScanner:
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return []
 
-    def scan(self) -> List[WiFiNetwork]:
+    def scan(self) -> list[WiFiNetwork]:
         networks = self._scan_iwlist()
         if not networks:
             networks = self._scan_nmcli()
@@ -229,7 +229,7 @@ class WiFiScanner:
             networks = self._mock_scan()
         return networks
 
-    def _mock_scan(self) -> List[WiFiNetwork]:
+    def _mock_scan(self) -> list[WiFiNetwork]:
         return [
             WiFiNetwork(
                 ssid=n["ssid"],
@@ -244,7 +244,7 @@ class WiFiScanner:
             for n in MOCK_NETWORKS
         ]
 
-    def get_alerts(self) -> List[Dict[str, Any]]:
+    def get_alerts(self) -> list[dict[str, Any]]:
         networks = self.scan()
         alerts = []
         for net in networks:

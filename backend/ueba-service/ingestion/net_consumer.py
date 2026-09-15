@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from db.models import NetEvent
@@ -19,7 +19,7 @@ class NetEventConsumer(BaseEventConsumer):
     async def to_orm(self, payload: Any) -> NetEvent:
         return NetEvent(
             id=uuid.uuid4(),
-            timestamp=payload.timestamp or datetime.now(timezone.utc),
+            timestamp=payload.timestamp or datetime.now(UTC),
             host_id=payload.host_id,
             src_ip=payload.src_ip,
             dst_ip=payload.dst_ip,

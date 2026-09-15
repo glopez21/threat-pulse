@@ -39,8 +39,7 @@ async def _is_hypertable(engine: AsyncEngine) -> bool:
     async with engine.connect() as conn:
         row = await conn.execute(
             text(
-                "SELECT 1 FROM timescaledb_information.hypertables "
-                "WHERE hypertable_name = :name"
+                "SELECT 1 FROM timescaledb_information.hypertables " "WHERE hypertable_name = :name"
             ),
             {"name": HYPERTABLE_NAME},
         )
@@ -58,22 +57,13 @@ async def _promote_to_hypertable(engine: AsyncEngine, retry_days: int) -> None:
         # Remove the FK from the (empty) alerts table so the log_entries
         # PK can be dropped without constraint conflicts.
         await conn.execute(
-            text(
-                "ALTER TABLE alerts "
-                "DROP CONSTRAINT IF EXISTS alerts_log_entry_id_fkey"
-            )
+            text("ALTER TABLE alerts " "DROP CONSTRAINT IF EXISTS alerts_log_entry_id_fkey")
         )
         await conn.execute(
-            text(
-                "ALTER TABLE log_entries "
-                "DROP CONSTRAINT IF EXISTS log_entries_pkey"
-            )
+            text("ALTER TABLE log_entries " "DROP CONSTRAINT IF EXISTS log_entries_pkey")
         )
         await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_log_entries_id "
-                "ON log_entries (id)"
-            )
+            text("CREATE INDEX IF NOT EXISTS ix_log_entries_id " "ON log_entries (id)")
         )
         # create_hypertable(migrate_data => TRUE) copies the existing 13GB+
         # of rows into time chunks. Convert-only wording: the two-arg form

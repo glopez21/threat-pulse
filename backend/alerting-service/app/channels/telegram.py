@@ -5,12 +5,12 @@ Sends formatted messages with HTML/Markdown support.
 """
 
 import logging
-from typing import Optional, Dict, Any
+from typing import Any
+
 import httpx
 
 from app.channels.base import BaseChannel
 from app.schemas.alerts import AlertEvent
-
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ class TelegramChannel(BaseChannel):
 
     name = "telegram"
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None, **kwargs):
+    def __init__(self, config: dict[str, Any] | None = None, **kwargs):
         """
         Initialize Telegram channel.
 
@@ -91,7 +91,7 @@ class TelegramChannel(BaseChannel):
         }
         return emoji_map.get(severity.lower(), "🔵")
 
-    def _format_message_impl(self, alert: AlertEvent) -> Dict[str, Any]:
+    def _format_message_impl(self, alert: AlertEvent) -> dict[str, Any]:
         """
         Format alert as a Telegram message.
 
@@ -151,7 +151,7 @@ class TelegramChannel(BaseChannel):
             "disable_web_page_preview": True,
         }
 
-    async def _send_async(self, payload: Dict[str, Any]) -> bool:
+    async def _send_async(self, payload: dict[str, Any]) -> bool:
         """
         Send Telegram message asynchronously.
 
@@ -185,7 +185,7 @@ class TelegramChannel(BaseChannel):
             logger.error(f"[telegram] Unexpected error: {e}")
             return False
 
-    def _send_impl(self, payload: Dict[str, Any]) -> bool:
+    def _send_impl(self, payload: dict[str, Any]) -> bool:
         """
         Synchronous wrapper for async send.
 
@@ -241,7 +241,7 @@ class TelegramChannel(BaseChannel):
         )
         return await self.send_async(test_alert)
 
-    async def get_me(self) -> Optional[Dict[str, Any]]:
+    async def get_me(self) -> dict[str, Any] | None:
         """
         Get bot information to verify the token is valid.
 

@@ -18,9 +18,15 @@ async def list_sigma_rules(db: AsyncSession = Depends(get_db)):
 
 @router.post("", response_model=SigmaRuleResponse, status_code=status.HTTP_201_CREATED)
 async def create_sigma_rule(data: SigmaRuleCreate, db: AsyncSession = Depends(get_db)):
-    rule = SigmaRule(name=data.name, description=data.description, rule_content=data.rule_content,
-                     mitre_tactics=data.mitre_tactics, mitre_techniques=data.mitre_techniques,
-                     severity=data.severity, log_source=data.log_source)
+    rule = SigmaRule(
+        name=data.name,
+        description=data.description,
+        rule_content=data.rule_content,
+        mitre_tactics=data.mitre_tactics,
+        mitre_techniques=data.mitre_techniques,
+        severity=data.severity,
+        log_source=data.log_source,
+    )
     db.add(rule)
     await db.commit()
     await db.refresh(rule)
@@ -37,7 +43,9 @@ async def get_sigma_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{rule_id}/convert")
-async def convert_sigma_rule(rule_id: int, backend: str = "splunk", db: AsyncSession = Depends(get_db)):
+async def convert_sigma_rule(
+    rule_id: int, backend: str = "splunk", db: AsyncSession = Depends(get_db)
+):
     result = await db.execute(select(SigmaRule).where(SigmaRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:

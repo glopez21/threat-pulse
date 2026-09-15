@@ -4,14 +4,13 @@ Base channel class for notification providers.
 All notification channels inherit from this class and implement the `send` method.
 """
 
-import time
 import logging
+import time
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any
 from dataclasses import dataclass
+from typing import Any
 
 from app.schemas.alerts import AlertEvent, SeverityLevel
-
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,7 @@ class AlertMessage:
     severity: str
     timestamp: str
     source: str
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
 
 class BaseChannel(ABC):
@@ -61,7 +60,7 @@ class BaseChannel(ABC):
     name: str = "base"
 
     def __init__(
-        self, config: Optional[Dict[str, Any]] = None, enabled: bool = True, rate_limit: int = 60
+        self, config: dict[str, Any] | None = None, enabled: bool = True, rate_limit: int = 60
     ):
         """
         Initialize the channel.
@@ -104,9 +103,7 @@ class BaseChannel(ABC):
             self._burst_tokens -= 1
             return True
 
-        logger.warning(
-            f"[{self.name}] Rate limited: burst exhausted, refilling"
-        )
+        logger.warning(f"[{self.name}] Rate limited: burst exhausted, refilling")
         return False
 
     def _format_severity_emoji(self, severity: str) -> str:
@@ -145,9 +142,11 @@ class BaseChannel(ABC):
         return AlertMessage(
             title=f"{emoji} {alert.title}",
             body=alert.message,
-            severity=alert.severity.value
-            if isinstance(alert.severity, SeverityLevel)
-            else alert.severity,
+            severity=(
+                alert.severity.value
+                if isinstance(alert.severity, SeverityLevel)
+                else alert.severity
+            ),
             timestamp=alert.metadata.get("timestamp", ""),
             source=alert.source,
             metadata=alert.metadata,

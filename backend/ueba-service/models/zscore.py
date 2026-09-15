@@ -1,7 +1,6 @@
 import json
 import math
 from collections import deque
-from typing import Dict, List
 
 from models.base import BaseAnomalyModel
 
@@ -10,12 +9,12 @@ class ZScoreModel(BaseAnomalyModel):
     def __init__(self, window_size: int = 100, z_threshold: float = 2.5):
         self.window_size = window_size
         self.z_threshold = z_threshold
-        self.history: Dict[str, deque] = {}
-        self.means: Dict[str, float] = {}
-        self.stds: Dict[str, float] = {}
-        self.feature_names: List[str] = []
+        self.history: dict[str, deque] = {}
+        self.means: dict[str, float] = {}
+        self.stds: dict[str, float] = {}
+        self.feature_names: list[str] = []
 
-    async def train(self, feature_matrix: List[Dict[str, float]]) -> None:
+    async def train(self, feature_matrix: list[dict[str, float]]) -> None:
         if not feature_matrix:
             return
         self.feature_names = list(feature_matrix[0].keys())
@@ -26,14 +25,18 @@ class ZScoreModel(BaseAnomalyModel):
             variance = sum((v - self.means[fname]) ** 2 for v in values) / len(values)
             self.stds[fname] = math.sqrt(variance) if variance > 0 else 1e-10
 
-    async def predict(self, feature_vector: Dict[str, float]) -> Dict[str, float]:
+    async def predict(self, feature_vector: dict[str, float]) -> dict[str, float]:
         scores = {}
         overall = 0.0
         count = 0
 
         for fname, value in feature_vector.items():
             if fname in self.means and fname in self.stds:
-                z = abs((value - self.means[fname]) / self.stds[fname]) if self.stds[fname] > 0 else 0.0
+                z = (
+                    abs((value - self.means[fname]) / self.stds[fname])
+                    if self.stds[fname] > 0
+                    else 0.0
+                )
                 scores[fname] = z / 5.0
                 overall += scores[fname]
                 count += 1

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -6,28 +6,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import (
-    verify_password,
-    get_password_hash,
-    hash_api_key,
-    serialize_permissions,
+    create_access_token,
     deserialize_permissions,
     generate_api_key,
-    create_access_token,
     get_current_user,
+    get_password_hash,
+    hash_api_key,
     require_admin,
+    serialize_permissions,
+    verify_password,
 )
-from app.models.user import UserModel, ServiceAccountModel
+from app.models.user import ServiceAccountModel, UserModel
 from app.schemas.auth import (
+    LoginRequest,
+    PasswordChange,
+    ServiceAccount,
+    ServiceAccountCreate,
+    ServiceAccountResponse,
+    ServiceLoginRequest,
+    Token,
     User,
     UserCreate,
     UserUpdate,
-    ServiceAccount,
-    ServiceAccountResponse,
-    ServiceAccountCreate,
-    ServiceLoginRequest,
-    LoginRequest,
-    Token,
-    PasswordChange,
 )
 
 router = APIRouter(tags=["auth"])
@@ -57,7 +57,7 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
 
-    user.last_login = datetime.now(timezone.utc)
+    user.last_login = datetime.now(UTC)
     await db.commit()
     await db.refresh(user)
 
@@ -83,11 +83,13 @@ async def service_login(request: ServiceLoginRequest, db: AsyncSession = Depends
     if not account:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
 
-    account.last_used = datetime.now(timezone.utc)
+    account.last_used = datetime.now(UTC)
     await db.commit()
     await db.refresh(account)
 
-    access_token = create_access_token(data={"sub": f"service:{account.name}", "type": "service_account"})
+    access_token = create_access_token(
+        data={"sub": f"service:{account.name}", "type": "service_account"}
+    )
     service_schema = service_account_to_schema(account)
     return Token(
         access_token=access_token,
@@ -149,7 +151,9 @@ async def create_service_account(
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(ServiceAccountModel).where(ServiceAccountModel.name == data.name))
+    result = await db.execute(
+        select(ServiceAccountModel).where(ServiceAccountModel.name == data.name)
+    )
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Service account name already exists")
 
@@ -165,7 +169,9 @@ async def create_service_account(
     await db.commit()
     await db.refresh(account)
 
-    response = ServiceAccountResponse(**service_account_to_schema(account).model_dump(), api_key=api_key)
+    response = ServiceAccountResponse(
+        **service_account_to_schema(account).model_dump(), api_key=api_key
+    )
     return response
 
 
@@ -174,7 +180,9 @@ async def list_service_accounts(
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(ServiceAccountModel).order_by(ServiceAccountModel.created_at.desc()))
+    result = await db.execute(
+        select(ServiceAccountModel).order_by(ServiceAccountModel.created_at.desc())
+    )
     accounts = result.scalars().all()
     return [service_account_to_schema(account) for account in accounts]
 
@@ -186,9 +194,7 @@ async def list_users(
     skip: int = 0,
     limit: int = 50,
 ):
-    result = await db.execute(
-        select(UserModel).offset(skip).limit(limit).order_by(UserModel.id)
-    )
+    result = await db.execute(select(UserModel).offset(skip).limit(limit).order_by(UserModel.id))
     users = result.scalars().all()
     return [User.model_validate(u) for u in users]
 

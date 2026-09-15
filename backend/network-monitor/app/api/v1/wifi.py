@@ -1,9 +1,8 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
-from typing import List
 from datetime import datetime
 
 from app.scanners.wifi_scanner import WiFiScanner
+from fastapi import APIRouter
+from pydantic import BaseModel
 
 router = APIRouter()
 
@@ -26,7 +25,7 @@ class WiFiScanResponse(BaseModel):
     total_networks: int
     trusted: int
     rogue: int
-    networks: List[WiFiNetworkResponse]
+    networks: list[WiFiNetworkResponse]
 
 
 @router.post("/scan", response_model=WiFiScanResponse)

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
+from app.models.graph import EDGE_TYPES, NODE_LABELS
 from app.services.blast_radius import BlastRadiusEngine
-from app.models.graph import NODE_LABELS, EDGE_TYPES
 from app.services.graph_builder import graph_builder
 
 router = APIRouter(prefix="/graph", tags=["graph"])
@@ -26,10 +26,13 @@ async def get_blast_radius(
 
 @router.get("/neighbors")
 async def get_neighbors(entity: str, entity_type: str = "ip", depth: int = 1):
-    query = """
+    query = (
+        """
     MATCH (a:Asset)
     WHERE a.ip = $entity OR a.hostname = $entity
-    OPTIONAL MATCH path = (a)-[*1..""" + str(depth) + """]-(neighbor)
+    OPTIONAL MATCH path = (a)-[*1.."""
+        + str(depth)
+        + """]-(neighbor)
     RETURN a, collect(DISTINCT {
         ip: neighbor.ip,
         hostname: neighbor.hostname,
@@ -37,6 +40,7 @@ async def get_neighbors(entity: str, entity_type: str = "ip", depth: int = 1):
         rel_type: [r IN relationships(path) | type(r)]
     }) AS neighbors
     """
+    )
     async with _driver().session() as session:
         result = await session.run(query, entity=entity)
         records = await result.data()
@@ -47,15 +51,19 @@ async def get_neighbors(entity: str, entity_type: str = "ip", depth: int = 1):
 
 @router.get("/path")
 async def get_path(source: str, target: str, max_depth: int = 5):
-    query = """
+    query = (
+        """
     MATCH (src:Asset), (tgt:Asset)
     WHERE (src.ip = $source OR src.hostname = $source)
       AND (tgt.ip = $target OR tgt.hostname = $target)
-    MATCH path = shortestPath((src)-[*..""" + str(max_depth) + """]-(tgt))
+    MATCH path = shortestPath((src)-[*.."""
+        + str(max_depth)
+        + """]-(tgt))
     RETURN [n IN nodes(path) | {ip: n.ip, hostname: n.hostname, labels: labels(n)}] AS nodes,
            [r IN relationships(path) | {type: type(r), properties: properties(r)}] AS rels,
            length(path) AS hop_count
     """
+    )
     async with _driver().session() as session:
         result = await session.run(query, source=source, target=target)
         records = await result.data()
@@ -82,5 +90,9 @@ async def get_graph_summary():
             count_result = await session.run(f"MATCH ()-[r:{edge}]->() RETURN count(r) AS count")
             records = await count_result.data()
             stats[f"{edge}_edges"] = records[0]["count"] if records else 0
-    return {"node_counts": {k: v for k, v in stats.items() if not k.endswith("_edges")},
-            "edge_counts": {k.replace("_edges", ""): v for k, v in stats.items() if k.endswith("_edges")}}
+    return {
+        "node_counts": {k: v for k, v in stats.items() if not k.endswith("_edges")},
+        "edge_counts": {
+            k.replace("_edges", ""): v for k, v in stats.items() if k.endswith("_edges")
+        },
+    }

@@ -11,22 +11,17 @@ syslog listener on 514.
 import asyncio
 import logging
 import re
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime
 
-from app.schemas.siem import LogEntryCreate
+from app.api.v1.logs import _process_log_entry
 from app.core.config import settings
 from app.core.database import async_session_factory
-from app.api.v1.logs import _process_log_entry
+from app.schemas.siem import LogEntryCreate
 
 logger = logging.getLogger(__name__)
 
-_RFC5424 = re.compile(
-    r"^<(\d+)>\S+\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+-\s+-\s+(.*)$"
-)
-_RFC3164 = re.compile(
-    r"^<(\d+)>(\w+\s+\d+\s+\d+:\d+:\d+)\s+(\S+)\s+(\S+):\s+(.*)$"
-)
+_RFC5424 = re.compile(r"^<(\d+)>\S+\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+-\s+-\s+(.*)$")
+_RFC3164 = re.compile(r"^<(\d+)>(\w+\s+\d+\s+\d+:\d+:\d+)\s+(\S+)\s+(\S+):\s+(.*)$")
 _IP = re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b")
 _USER = re.compile(r"\b(?:user|for)\s+([A-Za-z0-9_.-]+)\b")
 
@@ -42,7 +37,7 @@ _SEVERITY_LEVELS = {
 }
 
 
-def parse_syslog_line(line: str) -> Optional[LogEntryCreate]:
+def parse_syslog_line(line: str) -> LogEntryCreate | None:
     """Parse a single syslog line into a LogEntryCreate (or None)."""
     line = line.strip()
     if not line:
@@ -73,7 +68,7 @@ def parse_syslog_line(line: str) -> Optional[LogEntryCreate]:
         "debug": "debug",
     }.get(severity, "info")
 
-    ts: Optional[datetime] = None
+    ts: datetime | None = None
     if timestamp:
         try:
             ts = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
@@ -101,14 +96,13 @@ def parse_syslog_line(line: str) -> Optional[LogEntryCreate]:
 class SyslogListener:
     """Async UDP syslog server feeding the SIEM detection pipeline."""
 
-    def __init__(self, host: str = "0.0.0.0", port: int | None = None,
-                 max_queue: int = 5000):
+    def __init__(self, host: str = "0.0.0.0", port: int | None = None, max_queue: int = 5000):
         self.host = host
         self.port = port or getattr(settings, "SYSLOG_PORT", 5514)
         self.max_queue = max_queue
-        self._transport: Optional[asyncio.DatagramTransport] = None
-        self._queue: Optional[asyncio.Queue] = None
-        self._worker: Optional[asyncio.Task] = None
+        self._transport: asyncio.DatagramTransport | None = None
+        self._queue: asyncio.Queue | None = None
+        self._worker: asyncio.Task | None = None
 
     async def start(self) -> None:
         self._queue = asyncio.Queue(maxsize=self.max_queue)
@@ -118,9 +112,7 @@ class SyslogListener:
             local_addr=(self.host, self.port),
         )
         self._worker = asyncio.ensure_future(self._run_worker())
-        logger.info(
-            "Syslog listener started on udp://%s:%s", self.host, self.port
-        )
+        logger.info("Syslog listener started on udp://%s:%s", self.host, self.port)
 
     async def stop(self) -> None:
         if self._transport:

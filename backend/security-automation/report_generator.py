@@ -3,8 +3,8 @@
 Report Generator - Generates security reports from scan results.
 """
 
-import json
 import argparse
+import json
 from datetime import datetime
 
 HTML_TEMPLATE = """<!DOCTYPE html>
@@ -82,26 +82,27 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </body>
 </html>"""
 
-def generate_report(data, format='html'):
+
+def generate_report(data, format="html"):
     """Generate a security report from scan data."""
 
     if isinstance(data, str):
-        with open(data, 'r') as f:
+        with open(data) as f:
             data = json.load(f)
 
-    findings = data.get('findings', [])
-    target = data.get('target', 'Unknown')
-    timestamp = data.get('timestamp', datetime.now().isoformat())
+    findings = data.get("findings", [])
+    target = data.get("target", "Unknown")
+    timestamp = data.get("timestamp", datetime.now().isoformat())
 
-    counts = {'high': 0, 'medium': 0, 'low': 0, 'info': 0}
+    counts = {"high": 0, "medium": 0, "low": 0, "info": 0}
     for f in findings:
-        counts[f.get('severity', 'info')] = counts.get(f.get('severity', 'info'), 0) + 1
+        counts[f.get("severity", "info")] = counts.get(f.get("severity", "info"), 0) + 1
 
-    if format == 'html':
+    if format == "html":
         findings_html = []
         for f in findings:
-            severity = f.get('severity', 'info')
-            findings_html.append(f'''
+            severity = f.get("severity", "info")
+            findings_html.append(f"""
                 <div class="finding {severity}">
                     <div class="finding-header">
                         <strong>{f.get('vuln', 'Unknown')}</strong>
@@ -109,28 +110,26 @@ def generate_report(data, format='html'):
                     </div>
                     <div class="detail">{f.get('detail', 'No details')}</div>
                 </div>
-            ''')
+            """)
 
         html = HTML_TEMPLATE.format(
             target=target,
-            timestamp=datetime.fromisoformat(timestamp).strftime('%Y-%m-%d %H:%M:%S'),
+            timestamp=datetime.fromisoformat(timestamp).strftime("%Y-%m-%d %H:%M:%S"),
             total=len(findings),
-            high=counts['high'],
-            medium=counts['medium'],
-            low=counts['low'] + counts['info'],
-            findings_html=''.join(findings_html) or '<p>No findings.</p>'
+            high=counts["high"],
+            medium=counts["medium"],
+            low=counts["low"] + counts["info"],
+            findings_html="".join(findings_html) or "<p>No findings.</p>",
         )
         return html
 
-    elif format == 'json':
-        return json.dumps({
-            'target': target,
-            'timestamp': timestamp,
-            'summary': counts,
-            'findings': findings
-        }, indent=2)
+    elif format == "json":
+        return json.dumps(
+            {"target": target, "timestamp": timestamp, "summary": counts, "findings": findings},
+            indent=2,
+        )
 
-    elif format == 'markdown':
+    elif format == "markdown":
         md = f"""# Security Report
 
 **Target:** {target}
@@ -156,11 +155,14 @@ def generate_report(data, format='html'):
 
     return str(data)
 
+
 def main():
-    parser = argparse.ArgumentParser(description='Generate security reports')
-    parser.add_argument('--input', '-i', required=True, help='Input JSON file')
-    parser.add_argument('--output', '-o', help='Output file')
-    parser.add_argument('--format', '-f', choices=['html', 'json', 'markdown'], default='html', help='Output format')
+    parser = argparse.ArgumentParser(description="Generate security reports")
+    parser.add_argument("--input", "-i", required=True, help="Input JSON file")
+    parser.add_argument("--output", "-o", help="Output file")
+    parser.add_argument(
+        "--format", "-f", choices=["html", "json", "markdown"], default="html", help="Output format"
+    )
     args = parser.parse_args()
 
     print(f"[*] Generating {args.format} report...")
@@ -168,11 +170,12 @@ def main():
     report = generate_report(args.input, args.format)
 
     if args.output:
-        with open(args.output, 'w') as f:
+        with open(args.output, "w") as f:
             f.write(report)
         print(f"[+] Report saved to: {args.output}")
     else:
         print(report)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

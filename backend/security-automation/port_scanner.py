@@ -3,33 +3,34 @@
 Port Scanner - Scans target hosts for open ports and identifies services.
 """
 
-import socket
 import argparse
+import socket
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
 COMMON_PORTS = {
-    21: 'FTP',
-    22: 'SSH',
-    23: 'Telnet',
-    25: 'SMTP',
-    53: 'DNS',
-    80: 'HTTP',
-    110: 'POP3',
-    143: 'IMAP',
-    443: 'HTTPS',
-    445: 'SMB',
-    993: 'IMAPS',
-    995: 'POP3S',
-    3306: 'MySQL',
-    3389: 'RDP',
-    5432: 'PostgreSQL',
-    5900: 'VNC',
-    6379: 'Redis',
-    8080: 'HTTP-Proxy',
-    8443: 'HTTPS-Alt',
-    27017: 'MongoDB'
+    21: "FTP",
+    22: "SSH",
+    23: "Telnet",
+    25: "SMTP",
+    53: "DNS",
+    80: "HTTP",
+    110: "POP3",
+    143: "IMAP",
+    443: "HTTPS",
+    445: "SMB",
+    993: "IMAPS",
+    995: "POP3S",
+    3306: "MySQL",
+    3389: "RDP",
+    5432: "PostgreSQL",
+    5900: "VNC",
+    6379: "Redis",
+    8080: "HTTP-Proxy",
+    8443: "HTTPS-Alt",
+    27017: "MongoDB",
 }
+
 
 def scan_port(host, port, timeout=1):
     """Scan a single port on a host."""
@@ -42,18 +43,20 @@ def scan_port(host, port, timeout=1):
     except Exception:
         return False
 
+
 def parse_port_range(port_spec):
     """Parse port specification like '80,443,8000-8100'."""
     ports = []
-    parts = port_spec.split(',')
+    parts = port_spec.split(",")
     for part in parts:
         part = part.strip()
-        if '-' in part:
-            start, end = map(int, part.split('-'))
+        if "-" in part:
+            start, end = map(int, part.split("-"))
             ports.extend(range(start, end + 1))
         else:
             ports.append(int(part))
     return sorted(set(ports))
+
 
 def scan_host(host, ports, threads=100, timeout=1):
     """Scan multiple ports on a host."""
@@ -69,27 +72,28 @@ def scan_host(host, ports, threads=100, timeout=1):
             port = future_to_port[future]
             try:
                 if future.result():
-                    service = COMMON_PORTS.get(port, 'Unknown')
-                    open_ports.append({'port': port, 'service': service})
+                    service = COMMON_PORTS.get(port, "Unknown")
+                    open_ports.append({"port": port, "service": service})
                     print(f"    [+] Port {port}/tcp OPEN ({service})")
-            except Exception as e:
+            except Exception:
                 pass
 
     elapsed = (datetime.now() - start_time).total_seconds()
     return {
-        'host': host,
-        'scan_time': elapsed,
-        'open_ports': open_ports,
-        'total_open': len(open_ports)
+        "host": host,
+        "scan_time": elapsed,
+        "open_ports": open_ports,
+        "total_open": len(open_ports),
     }
 
+
 def main():
-    parser = argparse.ArgumentParser(description='Scan target for open ports')
-    parser.add_argument('target', help='Target IP or hostname')
-    parser.add_argument('--ports', default='1-1000', help='Port range (default: 1-1000)')
-    parser.add_argument('--threads', type=int, default=100, help='Number of threads')
-    parser.add_argument('--timeout', type=float, default=1.0, help='Connection timeout')
-    parser.add_argument('--common', action='store_true', help='Scan only common ports')
+    parser = argparse.ArgumentParser(description="Scan target for open ports")
+    parser.add_argument("target", help="Target IP or hostname")
+    parser.add_argument("--ports", default="1-1000", help="Port range (default: 1-1000)")
+    parser.add_argument("--threads", type=int, default=100, help="Number of threads")
+    parser.add_argument("--timeout", type=float, default=1.0, help="Connection timeout")
+    parser.add_argument("--common", action="store_true", help="Scan only common ports")
     args = parser.parse_args()
 
     if args.common:
@@ -111,10 +115,11 @@ def main():
     print(f"\n[+] Scan complete in {result['scan_time']:.2f}s")
     print(f"    Total open ports: {result['total_open']}")
 
-    if result['open_ports']:
+    if result["open_ports"]:
         print("\n[+] Summary:")
-        for p in result['open_ports']:
+        for p in result["open_ports"]:
             print(f"    {p['port']}/tcp - {p['service']}")
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

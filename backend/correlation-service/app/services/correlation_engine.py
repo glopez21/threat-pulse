@@ -3,8 +3,8 @@ import logging
 import re
 import threading
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import redis
 
@@ -52,7 +52,7 @@ MITRE_TECHNIQUE_NAMES = {
 }
 
 
-def _compile_rule_patterns(rule: Dict[str, Any]) -> Dict[str, Any]:
+def _compile_rule_patterns(rule: dict[str, Any]) -> dict[str, Any]:
     rule = dict(rule)
     conditions = []
     for c in rule.get("conditions", []):
@@ -64,7 +64,7 @@ def _compile_rule_patterns(rule: Dict[str, Any]) -> Dict[str, Any]:
     return rule
 
 
-def _get_default_rules() -> List[Dict[str, Any]]:
+def _get_default_rules() -> list[dict[str, Any]]:
     rules = [
         {
             "name": "brute_force_ssh",
@@ -302,38 +302,38 @@ def _get_default_rules() -> List[Dict[str, Any]]:
 
 class StateTracker:
     def __init__(self):
-        self._sessions: Dict[str, Dict[str, Any]] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
         self._lock = threading.RLock()
 
-    def start_session(self, session_id: str, metadata: Dict | None = None):
+    def start_session(self, session_id: str, metadata: dict | None = None):
         with self._lock:
             self._sessions[session_id] = {
                 "events": [],
-                "start_time": datetime.now(timezone.utc),
+                "start_time": datetime.now(UTC),
                 "metadata": metadata or {},
             }
 
-    def add_event(self, session_id: str, event: Dict[str, Any]):
+    def add_event(self, session_id: str, event: dict[str, Any]):
         with self._lock:
             if session_id not in self._sessions:
                 self.start_session(session_id)
             self._sessions[session_id]["events"].append(
                 {
                     **event,
-                    "timestamp": event.get("timestamp", datetime.now(timezone.utc).isoformat()),
+                    "timestamp": event.get("timestamp", datetime.now(UTC).isoformat()),
                 }
             )
 
-    def get_session(self, session_id: str) -> Dict[str, Any] | None:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         with self._lock:
             return self._sessions.get(session_id)
 
-    def close_session(self, session_id: str) -> Dict[str, Any] | None:
+    def close_session(self, session_id: str) -> dict[str, Any] | None:
         with self._lock:
             return self._sessions.pop(session_id, None)
 
     def cleanup_old_sessions(self, max_age_hours: int = 24):
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+        cutoff = datetime.now(UTC) - timedelta(hours=max_age_hours)
         with self._lock:
             expired = [
                 sid for sid, session in self._sessions.items() if session["start_time"] < cutoff
@@ -343,10 +343,10 @@ class StateTracker:
 
 
 class CorrelationEngine:
-    def __init__(self, config: Dict | None = None):
+    def __init__(self, config: dict | None = None):
         self.config = config or {}
-        self.rules: List[Dict[str, Any]] = []
-        self._event_buffer: Dict[str, list] = defaultdict(list)
+        self.rules: list[dict[str, Any]] = []
+        self._event_buffer: dict[str, list] = defaultdict(list)
         self._lock = threading.RLock()
         self._cleanup_counter = 0
         self.state_tracker = StateTracker()
@@ -399,7 +399,7 @@ class CorrelationEngine:
                 except Exception as e:
                     logger.error("Error processing event from Redis: %s", e)
 
-    def process_event(self, event: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def process_event(self, event: dict[str, Any]) -> list[dict[str, Any]]:
         if self._enricher and settings.ENABLE_ENRICHMENT:
             try:
                 event = self._enricher.enrich(event)
@@ -412,22 +412,29 @@ class CorrelationEngine:
                 redis_client.publish(settings.ALERT_CHANNEL, json.dumps(alert))
         return alerts
 
-    def analyze(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def analyze(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         all_alerts = []
         for event in events:
             event_ts = self._parse_timestamp(event.get("timestamp"))
 
-            self._c2_detector.record_event(
-                event.get("source_ip") or event.get("src_ip")
-            )
+            self._c2_detector.record_event(event.get("source_ip") or event.get("src_ip"))
             c2_result = self._c2_detector.analyze_event(event)
             if c2_result:
                 c2_alert = {
-                    "rule_name": "c2_beaconing" if c2_result.get("beacon_count", 0) >= 3 else "c2_infrastructure",
+                    "rule_name": (
+                        "c2_beaconing"
+                        if c2_result.get("beacon_count", 0) >= 3
+                        else "c2_infrastructure"
+                    ),
                     "rule_description": "Preemptive C2 infrastructure detection",
-                    "title": "C2 Beaconing" if c2_result.get("beacon_count", 0) >= 3 else "C2 Infrastructure",
+                    "title": (
+                        "C2 Beaconing"
+                        if c2_result.get("beacon_count", 0) >= 3
+                        else "C2 Infrastructure"
+                    ),
                     "severity": "critical" if c2_result.get("auto_escalate") else "high",
-                    "message": "C2 infrastructure detected: " + "; ".join(c2_result.get("indicators", [])),
+                    "message": "C2 infrastructure detected: "
+                    + "; ".join(c2_result.get("indicators", [])),
                     "attack_phase": "Command And Control",
                     "kill_chain_stage": "command_and_control",
                     "source": "correlation",
@@ -437,7 +444,7 @@ class CorrelationEngine:
                     "matched_events": [event],
                     "mitre_techniques": ["T1071", "T1572"],
                     "tags": ["c2", "preemptive", "command-and-control"],
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "timestamp": datetime.now(UTC).isoformat(),
                     "c2_details": c2_result,
                 }
                 all_alerts.append(c2_alert)
@@ -459,7 +466,7 @@ class CorrelationEngine:
 
         return all_alerts
 
-    def _check_rule(self, rule: Dict[str, Any], event: Dict[str, Any], event_ts: datetime) -> bool:
+    def _check_rule(self, rule: dict[str, Any], event: dict[str, Any], event_ts: datetime) -> bool:
         corr_type = rule.get("correlation_type", "threshold")
         if corr_type == "threshold":
             return self._check_threshold_rule(rule, event, event_ts)
@@ -476,7 +483,7 @@ class CorrelationEngine:
         while buf and self._parse_timestamp(buf[0].get("timestamp")) <= cutoff:
             buf.pop(0)
 
-    def _check_threshold_rule(self, rule: Dict, event: Dict, event_ts: datetime) -> bool:
+    def _check_threshold_rule(self, rule: dict, event: dict, event_ts: datetime) -> bool:
         conditions = rule.get("conditions", [])
         if not self._match_conditions(conditions, event):
             return False
@@ -494,11 +501,11 @@ class CorrelationEngine:
             return len(self._event_buffer[rule_key]) >= threshold
 
     def _prune_all_buffers(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for key in list(self._event_buffer.keys()):
             self._prune_buffer(key, now - timedelta(hours=1))
 
-    def _check_sequence_rule(self, rule: Dict, event: Dict, event_ts: datetime) -> bool:
+    def _check_sequence_rule(self, rule: dict, event: dict, event_ts: datetime) -> bool:
         conditions = rule.get("conditions", [])
         ordered = sorted(conditions, key=lambda c: c.get("order", 0))
         rule_key = f"seq:{rule['name']}:{event.get('source_ip', 'global')}"
@@ -519,7 +526,7 @@ class CorrelationEngine:
                 self.state_tracker.close_session(rule_key)
         return False
 
-    def _check_aggregation_rule(self, rule: Dict, event: Dict, event_ts: datetime) -> bool:
+    def _check_aggregation_rule(self, rule: dict, event: dict, event_ts: datetime) -> bool:
         conditions = rule.get("conditions", [])
         if not self._match_conditions(conditions, event):
             return False
@@ -532,10 +539,10 @@ class CorrelationEngine:
             self._event_buffer[rule_key].append(event)
             return len(self._event_buffer[rule_key]) >= threshold
 
-    def _match_conditions(self, conditions: List[Dict], event: Dict) -> bool:
+    def _match_conditions(self, conditions: list[dict], event: dict) -> bool:
         return any(self._match_condition(c, event) for c in conditions)
 
-    def _match_condition(self, condition: Dict, event: Dict) -> bool:
+    def _match_condition(self, condition: dict, event: dict) -> bool:
         field = condition.get("field", "message")
         value = self._get_field_value(field, event)
         if value is None:
@@ -545,7 +552,7 @@ class CorrelationEngine:
             return bool(pattern_re.search(str(value)))
         return False
 
-    def _get_field_value(self, field: str, event: Dict) -> Any:
+    def _get_field_value(self, field: str, event: dict) -> Any:
         if "." in field:
             parts = field.split(".")
             value = event
@@ -557,7 +564,7 @@ class CorrelationEngine:
             return value
         return event.get(field)
 
-    def _create_alert(self, rule: Dict, matched_events: List[Dict]) -> Dict[str, Any]:
+    def _create_alert(self, rule: dict, matched_events: list[dict]) -> dict[str, Any]:
         severity = rule.get("severity", "medium")
         risk_score = self._calculate_risk_score(severity, len(matched_events))
         confidence = min(len(matched_events) / max(rule.get("threshold", 1), 1), 1.0)
@@ -578,7 +585,7 @@ class CorrelationEngine:
             "matched_events": matched_events,
             "mitre_techniques": rule.get("mitre_techniques", []),
             "tags": rule.get("tags", []),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
 
     def _calculate_risk_score(self, severity: str, event_count: int) -> float:
@@ -595,9 +602,9 @@ class CorrelationEngine:
                 return datetime.fromisoformat(ts)
             except (ValueError, TypeError):
                 pass
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
-    def get_statistics(self) -> Dict[str, Any]:
+    def get_statistics(self) -> dict[str, Any]:
         return {
             "total_rules": len(self.rules),
             "enabled_rules": sum(1 for r in self.rules if r.get("is_enabled", True)),

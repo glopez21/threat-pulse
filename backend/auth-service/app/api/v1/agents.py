@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -6,19 +6,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import (
-    hash_api_key,
-    serialize_permissions,
-    generate_api_key,
     create_access_token,
-    require_admin,
+    generate_api_key,
     get_agent_from_token,
+    hash_api_key,
+    require_admin,
+    serialize_permissions,
 )
-from app.models.user import ServiceAccountModel, AgentModel
+from app.models.user import AgentModel, ServiceAccountModel
 from app.schemas.auth import (
-    User,
     AgentRegisterRequest,
-    AgentResponse,
     AgentRegisterResponse,
+    AgentResponse,
+    User,
 )
 
 router = APIRouter(tags=["agents"])
@@ -35,7 +35,9 @@ async def register_agent(
         raise HTTPException(status_code=400, detail="Agent name already exists")
 
     sa_name = f"agent-{request.name}"
-    result = await db.execute(select(ServiceAccountModel).where(ServiceAccountModel.name == sa_name))
+    result = await db.execute(
+        select(ServiceAccountModel).where(ServiceAccountModel.name == sa_name)
+    )
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Agent service account already exists")
 
@@ -60,10 +62,12 @@ async def register_agent(
     await db.flush()
     await db.refresh(agent)
 
-    token = create_access_token(data={"sub": f"service:agent-{request.name}", "type": "service_account"})
+    token = create_access_token(
+        data={"sub": f"service:agent-{request.name}", "type": "service_account"}
+    )
 
     install_url = "http://192.168.1.30:8080/scripts/install.sh"
-    command = f'curl -s {install_url} | bash -s -- --token {token} --source {request.name}'
+    command = f"curl -s {install_url} | bash -s -- --token {token} --source {request.name}"
 
     return AgentRegisterResponse(
         agent=AgentResponse.model_validate(agent),
@@ -78,9 +82,7 @@ async def list_agents(
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(AgentModel).order_by(AgentModel.created_at.desc())
-    )
+    result = await db.execute(select(AgentModel).order_by(AgentModel.created_at.desc()))
     agents = result.scalars().all()
     return [AgentResponse.model_validate(a) for a in agents]
 
@@ -115,7 +117,7 @@ async def agent_heartbeat(
     agent: AgentModel = Depends(get_agent_from_token),
     db: AsyncSession = Depends(get_db),
 ):
-    agent.last_seen = datetime.now(timezone.utc)
+    agent.last_seen = datetime.now(UTC)
     if agent.status == "pending":
         agent.status = "active"
     db.add(agent)

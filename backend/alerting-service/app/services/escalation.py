@@ -46,9 +46,7 @@ async def forward_escalation(
     except Exception as e:  # noqa: BLE001 - TransitionError maps to 409
         return False, "transition", str(e)
 
-    config_result = await db.execute(
-        select(ChannelConfig).where(ChannelConfig.name == "augur")
-    )
+    config_result = await db.execute(select(ChannelConfig).where(ChannelConfig.name == "augur"))
     config = config_result.scalar_one_or_none()
     if not config:
         return False, "no_channel", "No 'augur' channel configured"
@@ -78,9 +76,7 @@ async def forward_escalation(
             "escalation_id": escalation_id,
             "notes": notes,
             "occurrences": record.occurrence_count or 1,
-            "first_seen_at": record.first_seen_at.isoformat()
-            if record.first_seen_at
-            else None,
+            "first_seen_at": record.first_seen_at.isoformat() if record.first_seen_at else None,
             "tp_alert_id": record.id,
         },
         alert_id=f"alert-{record.id}",
@@ -111,4 +107,3 @@ async def forward_escalation(
     await db.refresh(record)
     logger.info("Escalated alert #%s to Augur (escalation_id=%s)", record.id, escalation_id)
     return True, "", ""
-

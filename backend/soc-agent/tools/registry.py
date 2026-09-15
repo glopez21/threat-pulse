@@ -1,9 +1,9 @@
 from tools.base import BaseTool
-from tools.threat_intel import LookupThreatIntel
-from tools.siem import QuerySIEM, SearchLogs
+from tools.blocking import BlockIOC, DisableUser, IsolateHost
 from tools.incident import GetIncident, UpdateIncident
-from tools.blocking import BlockIOC, IsolateHost, DisableUser
 from tools.notification import NotifyAnalyst
+from tools.siem import QuerySIEM, SearchLogs
+from tools.threat_intel import LookupThreatIntel
 
 
 class ToolRegistry:

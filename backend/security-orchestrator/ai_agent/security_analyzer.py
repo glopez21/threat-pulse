@@ -16,7 +16,7 @@ This serves as a fallback when Ollama is not available.
 """
 
 import re
-from typing import Dict, List, Any
+from typing import Any
 
 
 class SecurityAnalyzer:
@@ -55,7 +55,7 @@ class SecurityAnalyzer:
         """Initialize the security analyzer."""
         self.findings = []
 
-    def analyze_scan_output(self, output: str) -> Dict[str, Any]:
+    def analyze_scan_output(self, output: str) -> dict[str, Any]:
         """
         Analyze scan output for vulnerabilities.
 
@@ -101,7 +101,7 @@ class SecurityAnalyzer:
             "summary": self._generate_summary(findings, risk_score),
         }
 
-    def _calculate_risk_score(self, findings: List[Dict]) -> float:
+    def _calculate_risk_score(self, findings: list[dict]) -> float:
         """Calculate overall risk score (0-100)."""
         if not findings:
             return 0.0
@@ -111,7 +111,7 @@ class SecurityAnalyzer:
         score = sum(weights.get(f["severity"], 0) for f in findings)
         return min(score, 100)
 
-    def _generate_recommendations(self, findings: List[Dict]) -> List[str]:
+    def _generate_recommendations(self, findings: list[dict]) -> list[str]:
         """Generate remediation recommendations."""
         recommendations = []
 
@@ -150,7 +150,7 @@ class SecurityAnalyzer:
 
         return unique[:10]  # Limit to top 10
 
-    def _generate_summary(self, findings: List[Dict], risk_score: float) -> str:
+    def _generate_summary(self, findings: list[dict], risk_score: float) -> str:
         """Generate human-readable summary."""
         counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
 
@@ -174,10 +174,10 @@ class SecurityAnalyzer:
 
         return summary
 
-    def explain_finding(self, finding: Dict) -> str:
+    def explain_finding(self, finding: dict) -> str:
         """Explain a single finding in detail."""
         vuln_type = finding["type"]
-        severity = finding["severity"]
+        finding["severity"]
 
         explanations = {
             "SQL Injection": """
@@ -194,9 +194,7 @@ Impact: Complete system compromise, data theft, lateral movement.
 Remediation: Patch immediately, restrict system functions, validate input.""",
         }
 
-        return explanations.get(
-            vuln_type, f"Found {vuln_type} issue. Review and remediate."
-        )
+        return explanations.get(vuln_type, f"Found {vuln_type} issue. Review and remediate.")
 
 
 # Demo

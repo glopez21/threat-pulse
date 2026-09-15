@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, func
+
 from app.core.database import Base
 
 

@@ -1,19 +1,17 @@
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, desc
-from sqlalchemy.ext.asyncio import AsyncSession
-from sse_starlette.sse import EventSourceResponse
-
-from db.database import get_db, async_session_factory
-from db.models import AgentSession, ApprovalRequest
-from api.schemas import TriageRequest, TriageResponse, SessionResponse, SessionTurn
 from agent.loop import ReActAgentLoop
 from agent.prompt import PromptBuilder
+from api.schemas import SessionResponse, SessionTurn, TriageRequest, TriageResponse
+from db.database import async_session_factory, get_db
+from db.models import AgentSession, ApprovalRequest
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sse_starlette.sse import EventSourceResponse
 from tools.registry import create_default_registry
 
 logger = logging.getLogger(__name__)
@@ -46,7 +44,7 @@ async def trigger_triage(request: TriageRequest):
 async def list_sessions(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    status: Optional[str] = None,
+    status: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     query = select(AgentSession).order_by(desc(AgentSession.created_at))
@@ -60,9 +58,7 @@ async def list_sessions(
 
 @router.get("/sessions/{session_id}", response_model=SessionResponse)
 async def get_session(session_id: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(AgentSession).where(AgentSession.session_id == session_id)
-    )
+    result = await db.execute(select(AgentSession).where(AgentSession.session_id == session_id))
     session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -72,9 +68,7 @@ async def get_session(session_id: str, db: AsyncSession = Depends(get_db)):
 @router.get("/sessions/{session_id}/stream")
 async def stream_session(session_id: str):
     async with async_session_factory() as db:
-        result = await db.execute(
-            select(AgentSession).where(AgentSession.session_id == session_id)
-        )
+        result = await db.execute(select(AgentSession).where(AgentSession.session_id == session_id))
         session = result.scalar_one_or_none()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -96,9 +90,16 @@ async def _stream_events(loop: ReActAgentLoop):
 
 
 @router.post("/sessions/{session_id}/approve")
-async def approve_action(session_id: str, action_id: int = Query(...), decision_by: str = "analyst", db: AsyncSession = Depends(get_db)):
+async def approve_action(
+    session_id: str,
+    action_id: int = Query(...),
+    decision_by: str = "analyst",
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
-        select(ApprovalRequest).join(AgentSession).where(
+        select(ApprovalRequest)
+        .join(AgentSession)
+        .where(
             AgentSession.session_id == session_id,
             ApprovalRequest.id == action_id,
         )
@@ -111,16 +112,23 @@ async def approve_action(session_id: str, action_id: int = Query(...), decision_
 
     approval.status = "approved"
     approval.decision_by = decision_by
-    approval.decision_at = datetime.now(timezone.utc)
+    approval.decision_at = datetime.now(UTC)
     await db.commit()
 
     return {"status": "approved", "action_id": action_id, "action": approval.action}
 
 
 @router.post("/sessions/{session_id}/deny")
-async def deny_action(session_id: str, action_id: int = Query(...), decision_by: str = "analyst", db: AsyncSession = Depends(get_db)):
+async def deny_action(
+    session_id: str,
+    action_id: int = Query(...),
+    decision_by: str = "analyst",
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
-        select(ApprovalRequest).join(AgentSession).where(
+        select(ApprovalRequest)
+        .join(AgentSession)
+        .where(
             AgentSession.session_id == session_id,
             ApprovalRequest.id == action_id,
         )
@@ -133,7 +141,7 @@ async def deny_action(session_id: str, action_id: int = Query(...), decision_by:
 
     approval.status = "denied"
     approval.decision_by = decision_by
-    approval.decision_at = datetime.now(timezone.utc)
+    approval.decision_at = datetime.now(UTC)
     await db.commit()
 
     return {"status": "denied", "action_id": action_id, "action": approval.action}

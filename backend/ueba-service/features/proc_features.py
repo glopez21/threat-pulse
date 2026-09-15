@@ -1,21 +1,19 @@
 import math
 from collections import Counter
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List
-
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
 
 from db.database import async_session_factory
 from db.models import ProcEvent
+from sqlalchemy import select
 
 
 class ProcessFeatureEngine:
-    async def compute_features(self, host_id: str, window_hours: int = 1) -> Dict[str, float]:
-        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    async def compute_features(self, host_id: str, window_hours: int = 1) -> dict[str, float]:
+        since = datetime.now(UTC) - timedelta(hours=window_hours)
         events = await self._fetch_events(host_id, since)
         return self._extract(events)
 
-    async def _fetch_events(self, host_id: str, since: datetime) -> List[ProcEvent]:
+    async def _fetch_events(self, host_id: str, since: datetime) -> list[ProcEvent]:
         async with async_session_factory() as session:
             stmt = (
                 select(ProcEvent)
@@ -25,7 +23,7 @@ class ProcessFeatureEngine:
             result = await session.execute(stmt)
             return list(result.scalars().all())
 
-    def _extract(self, events: List[ProcEvent]) -> Dict[str, float]:
+    def _extract(self, events: list[ProcEvent]) -> dict[str, float]:
         total = len(events)
         if total == 0:
             return {
@@ -42,7 +40,14 @@ class ProcessFeatureEngine:
         dll_count = 0
         script_count = 0
         cmd_lines = []
-        suspicious_parents = {"cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe", "mshta.exe", "rundll32.exe"}
+        suspicious_parents = {
+            "cmd.exe",
+            "powershell.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "mshta.exe",
+            "rundll32.exe",
+        }
 
         for e in events:
             if e.process_name:
@@ -53,7 +58,17 @@ class ProcessFeatureEngine:
                 dll_count += len(e.dll_loaded) if isinstance(e.dll_loaded, list) else 0
             if e.command_line:
                 cmd_lines.append(e.command_line)
-            if e.process_name and e.process_name.lower() in ("python.exe", "powershell.exe", "cmd.exe", "wscript.exe", "cscript.exe", "bash", "sh", "perl", "ruby"):
+            if e.process_name and e.process_name.lower() in (
+                "python.exe",
+                "powershell.exe",
+                "cmd.exe",
+                "wscript.exe",
+                "cscript.exe",
+                "bash",
+                "sh",
+                "perl",
+                "ruby",
+            ):
                 script_count += 1
 
         cmd_entropy = 0.0
@@ -62,7 +77,9 @@ class ProcessFeatureEngine:
             if combined:
                 counts = Counter(combined)
                 total_chars = len(combined)
-                cmd_entropy = -sum((c / total_chars) * math.log2(c / total_chars) for c in counts.values())
+                cmd_entropy = -sum(
+                    (c / total_chars) * math.log2(c / total_chars) for c in counts.values()
+                )
 
         return {
             "unique_processes": float(len(processes)),

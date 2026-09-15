@@ -1,15 +1,14 @@
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Optional, List
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -36,13 +35,13 @@ def verify_api_key(api_key: str, api_key_hash: str) -> bool:
     return hmac.compare_digest(hash_api_key(api_key), api_key_hash)
 
 
-def serialize_permissions(perms: Optional[List[str]]) -> str:
+def serialize_permissions(perms: list[str] | None) -> str:
     if not perms:
         return ""
     return ",".join(sorted(set(p.strip() for p in perms if p)))
 
 
-def deserialize_permissions(value: Optional[str]) -> List[str]:
+def deserialize_permissions(value: str | None) -> list[str]:
     if not value:
         return []
     return [p for p in value.split(",") if p]
@@ -52,9 +51,9 @@ def generate_api_key() -> str:
     return secrets.token_urlsafe(48)
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(hours=settings.jwt_expiration_hours))
+    expire = datetime.now(UTC) + (expires_delta or timedelta(hours=settings.jwt_expiration_hours))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
@@ -101,16 +100,23 @@ async def get_agent_from_token(
         payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
         token_type = payload.get("type")
         username = payload.get("sub")
-        if token_type != "service_account" or not username or not username.startswith("service:agent-"):
+        if (
+            token_type != "service_account"
+            or not username
+            or not username.startswith("service:agent-")
+        ):
             raise credentials_exception
     except JWTError:
         raise credentials_exception
 
-    from app.models.user import ServiceAccountModel, AgentModel
     from sqlalchemy import select
 
+    from app.models.user import AgentModel, ServiceAccountModel
+
     sa_name = username.split(":", 1)[1]
-    result = await db.execute(select(ServiceAccountModel).where(ServiceAccountModel.name == sa_name))
+    result = await db.execute(
+        select(ServiceAccountModel).where(ServiceAccountModel.name == sa_name)
+    )
     sa = result.scalar_one_or_none()
     if not sa or not sa.is_active:
         raise credentials_exception

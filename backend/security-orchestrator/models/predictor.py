@@ -157,7 +157,7 @@ class SeverityPredictor:
             cvss_score = 0
 
         # Keyword-based scoring
-        keyword_scores = {
+        {
             "CRITICAL": critical_count * 0.25,
             "HIGH": high_count * 0.2,
             "MEDIUM": medium_count * 0.15,

@@ -15,14 +15,13 @@ This module monitors network traffic and detects:
 ================================================================================
 """
 
-import sys
 import signal
-from datetime import datetime
+import sys
 from collections import defaultdict
-
-from scapy.all import sniff, IP, TCP, UDP, ICMP, DNS, get_if_list, conf
+from datetime import datetime
 
 from rich.console import Console
+from scapy.all import DNS, ICMP, IP, TCP, UDP, conf, get_if_list, sniff
 
 console = Console()
 conf.verb = 0  # Suppress Scapy verbose output
@@ -210,9 +209,7 @@ class NetworkMonitor:
 
         # Print alert
         color = {"high": "red", "medium": "yellow", "low": "cyan"}[severity]
-        console.print(
-            f"[{color}]⚠ [{severity.upper()}] {alert_type}: {message}[/{color}]"
-        )
+        console.print(f"[{color}]⚠ [{severity.upper()}] {alert_type}: {message}[/{color}]")
 
     def _print_stats(self):
         """Print current statistics."""
@@ -233,9 +230,7 @@ class NetworkMonitor:
         # Top ports
         if self.port_usage:
             console.print("\n[cyan]Top Ports:[/cyan]")
-            sorted_ports = sorted(
-                self.port_usage.items(), key=lambda x: x[1], reverse=True
-            )[:5]
+            sorted_ports = sorted(self.port_usage.items(), key=lambda x: x[1], reverse=True)[:5]
             for port, count in sorted_ports:
                 console.print(f"  Port {port}: {count}")
 

@@ -12,7 +12,7 @@ import subprocess
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from app.core.config import settings
@@ -27,7 +27,7 @@ class EnforcementAction:
     reason: str
     severity: str
     source_alert_id: str | None = None
-    executed_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    executed_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     success: bool = False
     error: str | None = None
 
@@ -74,8 +74,7 @@ ENFORCEMENT_RULES: list[dict[str, Any]] = [
 
 class ActionExecutor(ABC):
     @abstractmethod
-    def execute(self, target: str, reason: str) -> EnforcementAction:
-        ...
+    def execute(self, target: str, reason: str) -> EnforcementAction: ...
 
 
 class BlockIpExecutor(ActionExecutor):
@@ -88,8 +87,22 @@ class BlockIpExecutor(ActionExecutor):
         )
         try:
             result = subprocess.run(
-                ["iptables", "-A", "INPUT", "-s", target, "-j", "DROP", "-m", "comment", "--comment", f"ThreatPulse: {reason[:50]}"],
-                capture_output=True, text=True, timeout=10,
+                [
+                    "iptables",
+                    "-A",
+                    "INPUT",
+                    "-s",
+                    target,
+                    "-j",
+                    "DROP",
+                    "-m",
+                    "comment",
+                    "--comment",
+                    f"ThreatPulse: {reason[:50]}",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             action.success = result.returncode == 0
             if not action.success:
@@ -112,12 +125,16 @@ class IsolateContainerExecutor(ActionExecutor):
         try:
             result = subprocess.run(
                 ["docker", "network", "disconnect", "threatpulse-net", target],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             if result.returncode != 0:
                 result = subprocess.run(
                     ["docker", "network", "disconnect", "bridge", target],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
             action.success = result.returncode == 0
             if not action.success:
@@ -140,7 +157,9 @@ class KillProcessExecutor(ActionExecutor):
         try:
             result = subprocess.run(
                 ["kill", "-9", target],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             action.success = result.returncode == 0
             if not action.success:
@@ -159,6 +178,7 @@ class WebhookExecutor(ActionExecutor):
     def _get_session(self):
         if self._session is None:
             import requests
+
             self._session = requests.Session()
         return self._session
 
@@ -172,11 +192,17 @@ class WebhookExecutor(ActionExecutor):
         payload = {
             "text": f"[ThreatPulse] Enforcement: {reason}",
             "blocks": [
-                {"type": "header", "text": {"type": "plain_text", "text": "ThreatPulse Automated Enforcement"}},
-                {"type": "section", "fields": [
-                    {"type": "mrkdwn", "text": f"*Action:* {target}"},
-                    {"type": "mrkdwn", "text": f"*Reason:* {reason}"},
-                ]},
+                {
+                    "type": "header",
+                    "text": {"type": "plain_text", "text": "ThreatPulse Automated Enforcement"},
+                },
+                {
+                    "type": "section",
+                    "fields": [
+                        {"type": "mrkdwn", "text": f"*Action:* {target}"},
+                        {"type": "mrkdwn", "text": f"*Reason:* {reason}"},
+                    ],
+                },
             ],
         }
         try:
@@ -203,7 +229,11 @@ class Enforcer:
     """Evaluates alerts against enforcement rules and executes actions."""
 
     def __init__(self, webhook_url: str | None = None):
-        self._webhook_url = webhook_url or settings.ENFORCEMENT_WEBHOOK_URL if hasattr(settings, "ENFORCEMENT_WEBHOOK_URL") else None
+        self._webhook_url = (
+            webhook_url or settings.ENFORCEMENT_WEBHOOK_URL
+            if hasattr(settings, "ENFORCEMENT_WEBHOOK_URL")
+            else None
+        )
         self._cooldowns: dict[str, float] = {}
         self._lock = threading.Lock()
         self._action_log: list[EnforcementAction] = []
@@ -212,7 +242,7 @@ class Enforcer:
         actions: list[EnforcementAction] = []
         rule_name = alert.get("rule_name", "")
         severity = alert.get("severity", "low")
-        source_id = alert.get("id") or alert.get("timestamp", "")
+        alert.get("id") or alert.get("timestamp", "")
 
         for rule in ENFORCEMENT_RULES:
             if rule_name not in rule["alert_rule_names"]:
@@ -254,13 +284,13 @@ class Enforcer:
         key = f"{rule_name}:{action_type}:{target}"
         with self._lock:
             last = self._cooldowns.get(key, 0.0)
-            elapsed = datetime.now(timezone.utc).timestamp() - last
+            elapsed = datetime.now(UTC).timestamp() - last
             return elapsed < cooldown
 
     def _set_cooldown(self, rule_name: str, action_type: str, target: str):
         key = f"{rule_name}:{action_type}:{target}"
         with self._lock:
-            self._cooldowns[key] = datetime.now(timezone.utc).timestamp()
+            self._cooldowns[key] = datetime.now(UTC).timestamp()
 
     def _record_action(self, action: EnforcementAction):
         with self._lock:

@@ -1,19 +1,17 @@
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List
-
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
 
 from db.database import async_session_factory
 from db.models import DataEvent
+from sqlalchemy import select
 
 
 class DataFeatureEngine:
-    async def compute_features(self, user_id: str, window_hours: int = 1) -> Dict[str, float]:
-        since = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+    async def compute_features(self, user_id: str, window_hours: int = 1) -> dict[str, float]:
+        since = datetime.now(UTC) - timedelta(hours=window_hours)
         events = await self._fetch_events(user_id, since)
         return self._extract(events)
 
-    async def _fetch_events(self, user_id: str, since: datetime) -> List[DataEvent]:
+    async def _fetch_events(self, user_id: str, since: datetime) -> list[DataEvent]:
         async with async_session_factory() as session:
             stmt = (
                 select(DataEvent)
@@ -23,7 +21,7 @@ class DataFeatureEngine:
             result = await session.execute(stmt)
             return list(result.scalars().all())
 
-    def _extract(self, events: List[DataEvent]) -> Dict[str, float]:
+    def _extract(self, events: list[DataEvent]) -> dict[str, float]:
         total = len(events)
         if total == 0:
             return {

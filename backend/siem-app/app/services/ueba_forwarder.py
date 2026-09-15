@@ -1,21 +1,20 @@
 import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx
-
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-_ueba_client: Optional[httpx.AsyncClient] = None
+_ueba_client: httpx.AsyncClient | None = None
 
 AUTH_EVENTS = {"login", "logout", "lockout", "authentication", "auth"}
 NETWORK_EVENTS = {"connection", "network", "traffic", "dns", "firewall"}
 DATA_EVENTS = {"data_access", "file", "download", "upload", "data_transfer"}
 
 
-async def _get_client() -> Optional[httpx.AsyncClient]:
+async def _get_client() -> httpx.AsyncClient | None:
     global _ueba_client
     if _ueba_client is None or _ueba_client.is_closed:
         try:
@@ -35,7 +34,7 @@ async def forward_to_ueba(log) -> None:
         return
 
     category = (log.category or "").lower()
-    event_type = (log.level or "").lower()
+    (log.level or "").lower()
 
     try:
         if category in AUTH_EVENTS or "auth" in (log.message or "").lower():
@@ -51,24 +50,28 @@ async def forward_to_ueba(log) -> None:
         logger.debug("Failed to forward event to UEBA: %s", e)
 
 
-def _build_auth_event(log) -> Dict[str, Any]:
+def _build_auth_event(log) -> dict[str, Any]:
     return {
         "user_id": log.user or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
-        "event_type": "login" if "login" in (log.message or "").lower() else log.category or "login",
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(UTC).isoformat(),
+        "event_type": (
+            "login" if "login" in (log.message or "").lower() else log.category or "login"
+        ),
         "source_ip": log.ip_address,
         "success": "fail" not in (log.message or "").lower(),
-        "failure_reason": None if "fail" not in (log.message or "").lower() else "invalid_credentials",
+        "failure_reason": (
+            None if "fail" not in (log.message or "").lower() else "invalid_credentials"
+        ),
         "auth_method": None,
         "raw_event": log.raw_data,
     }
 
 
-def _build_net_event(log) -> Dict[str, Any]:
+def _build_net_event(log) -> dict[str, Any]:
     raw = log.raw_data or {}
     return {
         "host_id": log.source_name or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(UTC).isoformat(),
         "src_ip": log.ip_address,
         "dst_ip": raw.get("dest_ip"),
         "dst_port": raw.get("dest_port"),
@@ -81,11 +84,11 @@ def _build_net_event(log) -> Dict[str, Any]:
     }
 
 
-def _build_data_event(log) -> Dict[str, Any]:
+def _build_data_event(log) -> dict[str, Any]:
     raw = log.raw_data or {}
     return {
         "user_id": log.user or "unknown",
-        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(timezone.utc).isoformat(),
+        "timestamp": log.timestamp.isoformat() if log.timestamp else datetime.now(UTC).isoformat(),
         "resource_path": raw.get("resource_path"),
         "resource_type": raw.get("resource_type"),
         "operation": raw.get("operation", "read"),

@@ -1,11 +1,10 @@
-from pydantic_settings import SettingsConfigDict, BaseSettings
-from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_name: str = "Security Orchestrator"
     version: str = "1.0.0"
-    database_url: Optional[str] = None
+    database_url: str | None = None
     redis_url: str = "redis://localhost:6379"
     jwt_secret: str = "supersecretjwtkey123"
     ollama_host: str = "http://localhost:11434"
@@ -15,4 +14,6 @@ class Settings(BaseSettings):
     workflow_poll_seconds: int = 5
 
     model_config = SettingsConfigDict(env_file=".env")
+
+
 settings = Settings()

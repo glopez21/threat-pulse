@@ -7,7 +7,12 @@ from pydantic import BaseModel, ConfigDict
 class CollectionTaskCreate(BaseModel):
     case_id: str
     target_host: str
-    evidence_types: list[str] = ["memory_dump", "system_logs", "process_list", "network_connections"]
+    evidence_types: list[str] = [
+        "memory_dump",
+        "system_logs",
+        "process_list",
+        "network_connections",
+    ]
     collector_type: str = "auto"
     parameters: dict[str, Any] = {}
     assigned_to: str = ""

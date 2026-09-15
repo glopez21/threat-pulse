@@ -76,7 +76,7 @@ class ShodanFeed(ThreatFeed):
                     "city": data.get("city"),
                     "vulnerabilities": vulns,
                 },
-                    raw_response=data,
-                )
+                raw_response=data,
+            )
         except Exception:
             return None

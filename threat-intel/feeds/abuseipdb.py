@@ -24,9 +24,7 @@ class AbuseIPDBFeed(ThreatFeed):
 
         try:
             client = self.get_client()
-            response = await client.get(
-                f"{self.BASE_URL}/check", headers=headers, params=params
-            )
+            response = await client.get(f"{self.BASE_URL}/check", headers=headers, params=params)
             if response.status_code != 200:
                 return None
 
@@ -72,8 +70,7 @@ class AbuseIPDBFeed(ThreatFeed):
                     "total_reports": data.get("totalReports", 0),
                     "num_distinct_users": data.get("numDistinctUsers", 0),
                     "last_reported_at": data.get("lastReportedAt"),
-                    "public_proxy_or_vps": data.get("isPublic", False)
-                    or data.get("vps", False),
+                    "public_proxy_or_vps": data.get("isPublic", False) or data.get("vps", False),
                 },
                 raw_response=data,
             )

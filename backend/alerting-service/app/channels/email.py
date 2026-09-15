@@ -4,16 +4,16 @@ Email notification channel using SMTP.
 Sends formatted email notifications with HTML support.
 """
 
-import logging
 import html
-from typing import List, Optional, Dict, Any
-from email.mime.text import MIMEText
+import logging
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from typing import Any
+
 import aiosmtplib
 
 from app.channels.base import BaseChannel
 from app.schemas.alerts import AlertEvent
-
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class EmailChannel(BaseChannel):
 
     name = "email"
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None, **kwargs):
+    def __init__(self, config: dict[str, Any] | None = None, **kwargs):
         """
         Initialize email channel.
 
@@ -54,7 +54,7 @@ class EmailChannel(BaseChannel):
         self.smtp_password = self.config.get("smtp_password", "")
         self.from_email = self.config.get("from_email", "alerts@localhost")
         self.from_name = self.config.get("from_name", "ThreatPulse Alerts")
-        self.recipients: List[str] = self.config.get("recipients", [])
+        self.recipients: list[str] = self.config.get("recipients", [])
         self.use_tls = self.config.get("use_tls", True)
 
     def _build_plain_text(self, title: str, body: str, source: str, severity: str) -> str:
@@ -86,7 +86,7 @@ Severity: {severity.upper()}
 This alert was sent by ThreatPulse Alerting Service.
 """.strip()
 
-    def _build_html(self, title: str, body: str, source: str, severity: str, metadata: Dict) -> str:
+    def _build_html(self, title: str, body: str, source: str, severity: str, metadata: dict) -> str:
         """
         Build HTML email body with styling.
 

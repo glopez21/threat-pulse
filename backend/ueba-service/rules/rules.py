@@ -6,7 +6,9 @@ class Rule:
     description: str = ""
     severity_levels: dict[str, float] = {"low": 0.3, "medium": 0.6, "high": 0.8, "critical": 0.9}
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         raise NotImplementedError
 
 
@@ -14,7 +16,9 @@ class ImpossibleTravelRule(Rule):
     name = "impossible_travel"
     description = "User authenticated from two geolocations within impossible transit time"
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         geo_distance = features.get("geo_distance_from_prev", 0)
         time_delta_minutes = features.get("time_delta_minutes", 60)
         if geo_distance <= 0 or time_delta_minutes <= 0:
@@ -43,7 +47,9 @@ class DataHoardingRule(Rule):
     name = "data_hoarding"
     description = "User accessing abnormally large volumes of sensitive data"
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         files_accessed = features.get("files_accessed", 0)
         sensitive_access = features.get("sensitive_access_count", 0)
         bytes_read = features.get("bytes_read", 0)
@@ -71,7 +77,9 @@ class DataHoardingRule(Rule):
 
 class SuspiciousProcessTreeRule(Rule):
     name = "suspicious_process_tree"
-    description = "Unusual parent-child process relationship indicating potential privilege escalation"
+    description = (
+        "Unusual parent-child process relationship indicating potential privilege escalation"
+    )
 
     SUSPICIOUS_PARENTS = {
         "powershell.exe": ["explorer.exe", "cmd.exe"],
@@ -80,24 +88,37 @@ class SuspiciousProcessTreeRule(Rule):
         "psexec.exe": ["services.exe"],
     }
     SUSPICIOUS_COMMANDS = [
-        "-enc", "-encodedcommand", "-bypass", "-noprofile",
-        "invoke-command", "invoke-expression", "iex",
-        "downloadstring", "downloadfile", "mimikatz",
-        "sekurlsa", "lsadump", "net user", "net localgroup",
+        "-enc",
+        "-encodedcommand",
+        "-bypass",
+        "-noprofile",
+        "invoke-command",
+        "invoke-expression",
+        "iex",
+        "downloadstring",
+        "downloadfile",
+        "mimikatz",
+        "sekurlsa",
+        "lsadump",
+        "net user",
+        "net localgroup",
     ]
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         parent_name = features.get("parent_process", "").lower()
         child_name = features.get("process_name", "").lower()
         command_line = features.get("command_line", "").lower()
         user = features.get("user", "")
         child_process_ratio = features.get("child_process_ratio", 0)
-        cmd_line_entropy = features.get("cmd_line_entropy", 0)
+        features.get("cmd_line_entropy", 0)
         suspicious_cmd = any(c in command_line for c in self.SUSPICIOUS_COMMANDS)
         suspicious_parent = (
             child_name in self.SUSPICIOUS_PARENTS
             and parent_name not in self.SUSPICIOUS_PARENTS.get(child_name, [])
         )
+        historical_mean = (historical or {}).get("child_process_ratio_mean", 0)
         if suspicious_cmd or (suspicious_parent and child_process_ratio > historical_mean):
             severity = "critical" if suspicious_cmd and suspicious_parent else "high"
             return {
@@ -121,7 +142,9 @@ class C2BeaconingRule(Rule):
     name = "c2_beaconing"
     description = "Periodic network connections indicating potential C2 communication"
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         beaconing_score = features.get("beaconing_score", 0)
         unique_destinations = features.get("unique_destinations", 0)
         bytes_per_conn = features.get("bytes_per_connection_avg", 0)
@@ -145,7 +168,9 @@ class AuthAnomalyRule(Rule):
     name = "auth_anomaly"
     description = "Suspicious authentication pattern: elevated failed logins, off-hours activity, or unusual volume"
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         logon_count = features.get("logon_count", 0)
         failed_ratio = features.get("failed_logon_ratio", 0.0)
         off_hours_ratio = features.get("off_hours_ratio", 0.0)
@@ -186,7 +211,9 @@ class CrossAxisFusionRule(Rule):
     name = "cross_axis_fusion"
     description = "Multiple behavioral axes showing anomalies simultaneously"
 
-    def evaluate(self, features: dict[str, Any], historical: dict[str, Any] | None = None) -> dict | None:
+    def evaluate(
+        self, features: dict[str, Any], historical: dict[str, Any] | None = None
+    ) -> dict | None:
         auth_score = features.get("auth_anomaly_score", 0)
         net_score = features.get("net_anomaly_score", 0)
         data_score = features.get("data_anomaly_score", 0)

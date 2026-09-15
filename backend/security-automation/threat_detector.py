@@ -3,58 +3,59 @@
 Threat Detector - Real-time threat detection from log files.
 """
 
-import re
-import time
-import signal
 import argparse
-from datetime import datetime
-from collections import deque
 import os
+import re
+import signal
+import time
+from collections import deque
+from datetime import datetime
 
 THREAT_PATTERNS = [
     {
-        'name': 'SQL Injection',
-        'pattern': r"(SELECT|INSERT|UPDATE|DELETE|DROP|UNION|')",
-        'severity': 'high',
-        'threshold': 3,
-        'timeframe': 60
+        "name": "SQL Injection",
+        "pattern": r"(SELECT|INSERT|UPDATE|DELETE|DROP|UNION|')",
+        "severity": "high",
+        "threshold": 3,
+        "timeframe": 60,
     },
     {
-        'name': 'XSS Attempt',
-        'pattern': r"(<script|javascript:|onerror\w*=)",
-        'severity': 'high',
-        'threshold': 2,
-        'timeframe': 60
+        "name": "XSS Attempt",
+        "pattern": r"(<script|javascript:|onerror\w*=)",
+        "severity": "high",
+        "threshold": 2,
+        "timeframe": 60,
     },
     {
-        'name': 'Brute Force',
-        'pattern': r"(failed|invalid|incorrect).*(password|login|auth)",
-        'severity': 'high',
-        'threshold': 5,
-        'timeframe': 120
+        "name": "Brute Force",
+        "pattern": r"(failed|invalid|incorrect).*(password|login|auth)",
+        "severity": "high",
+        "threshold": 5,
+        "timeframe": 120,
     },
     {
-        'name': 'Port Scan',
-        'pattern': r"(port\s+\d+|scanning|probe)",
-        'severity': 'medium',
-        'threshold': 10,
-        'timeframe': 60
+        "name": "Port Scan",
+        "pattern": r"(port\s+\d+|scanning|probe)",
+        "severity": "medium",
+        "threshold": 10,
+        "timeframe": 60,
     },
     {
-        'name': 'Path Traversal',
-        'pattern': r"(\.\./|\.\.\\|%2e%2e)",
-        'severity': 'high',
-        'threshold': 3,
-        'timeframe': 60
+        "name": "Path Traversal",
+        "pattern": r"(\.\./|\.\.\\|%2e%2e)",
+        "severity": "high",
+        "threshold": 3,
+        "timeframe": 60,
     },
     {
-        'name': 'Suspicious IP',
-        'pattern': r"(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+)",
-        'severity': 'info',
-        'threshold': 0,
-        'timeframe': 0
-    }
+        "name": "Suspicious IP",
+        "pattern": r"(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+)",
+        "severity": "info",
+        "threshold": 0,
+        "timeframe": 0,
+    },
 ]
+
 
 class ThreatDetector:
     def __init__(self):
@@ -70,7 +71,7 @@ class ThreatDetector:
         """Detect threats in a log line."""
         threats = []
         for threat in THREAT_PATTERNS:
-            if re.search(threat['pattern'], line, re.IGNORECASE):
+            if re.search(threat["pattern"], line, re.IGNORECASE):
                 threats.append(threat)
         return threats
 
@@ -83,15 +84,15 @@ class ThreatDetector:
     def alert(self, threat, line, timestamp):
         """Generate an alert."""
         alert = {
-            'timestamp': timestamp,
-            'threat': threat['name'],
-            'severity': threat['severity'],
-            'message': line.strip()[:200]
+            "timestamp": timestamp,
+            "threat": threat["name"],
+            "severity": threat["severity"],
+            "message": line.strip()[:200],
         }
         self.alert_history.append(alert)
 
-        severity_icons = {'high': '⚠️', 'medium': '⚡', 'low': 'ℹ️', 'info': '•'}
-        icon = severity_icons.get(threat['severity'], '•')
+        severity_icons = {"high": "⚠️", "medium": "⚡", "low": "ℹ️", "info": "•"}
+        icon = severity_icons.get(threat["severity"], "•")
 
         print(f"\n{icon} [{threat['severity'].upper()}] {threat['name']}")
         print(f"    Time: {timestamp}")
@@ -101,7 +102,7 @@ class ThreatDetector:
         """Monitor a log file for threats."""
         print(f"[*] Starting threat detection on: {filepath}")
         print(f"[*] Watch mode: {watch}")
-        print(f"[*] Press Ctrl+C to stop\n")
+        print("[*] Press Ctrl+C to stop\n")
 
         signal.signal(signal.SIGINT, self.signal_handler)
 
@@ -117,9 +118,9 @@ class ThreatDetector:
 
     def _scan_file(self, filepath):
         """Scan entire file once."""
-        with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+        with open(filepath, encoding="utf-8", errors="ignore") as f:
             for line_num, line in enumerate(f, 1):
-                timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 threats = self.detect_threat(line)
                 for threat in threats:
                     self.alert(threat, line, timestamp)
@@ -145,16 +146,20 @@ class ThreatDetector:
                     file_pos = 0
 
                 if current_size > file_pos:
-                    with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+                    with open(filepath, encoding="utf-8", errors="ignore") as f:
                         f.seek(file_pos)
                         for line in f:
-                            timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                             threats = self.detect_threat(line)
                             for threat in threats:
-                                threat_key = f"{threat['name']}_{int(time.time()) // threat['timeframe']}"
-                                self.threat_counts[threat_key] = self.threat_counts.get(threat_key, 0) + 1
+                                threat_key = (
+                                    f"{threat['name']}_{int(time.time()) // threat['timeframe']}"
+                                )
+                                self.threat_counts[threat_key] = (
+                                    self.threat_counts.get(threat_key, 0) + 1
+                                )
 
-                                if self.threat_counts[threat_key] >= threat['threshold']:
+                                if self.threat_counts[threat_key] >= threat["threshold"]:
                                     self.alert(threat, line, timestamp)
                         file_pos = f.tell()
 
@@ -164,14 +169,16 @@ class ThreatDetector:
                 print(f"[!] Error: {e}")
                 time.sleep(1)
 
+
 def main():
-    parser = argparse.ArgumentParser(description='Real-time threat detection from log files')
-    parser.add_argument('--log', '-l', required=True, help='Path to log file')
-    parser.add_argument('--watch', '-w', action='store_true', help='Watch file for new entries')
+    parser = argparse.ArgumentParser(description="Real-time threat detection from log files")
+    parser.add_argument("--log", "-l", required=True, help="Path to log file")
+    parser.add_argument("--watch", "-w", action="store_true", help="Watch file for new entries")
     args = parser.parse_args()
 
     detector = ThreatDetector()
     detector.monitor_file(args.log, args.watch)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

@@ -1,29 +1,28 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from typing import List, Optional
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.correlation import CorrelationRule
 from app.schemas.correlation import (
     CorrelationRuleCreate,
-    CorrelationRuleUpdate,
     CorrelationRuleResponse,
+    CorrelationRuleUpdate,
 )
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[CorrelationRuleResponse])
+@router.get("", response_model=list[CorrelationRuleResponse])
 async def list_rules(
     enabled_only: bool = False,
-    correlation_type: Optional[str] = None,
-    severity: Optional[str] = None,
+    correlation_type: str | None = None,
+    severity: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(CorrelationRule)
     if enabled_only:
-        stmt = stmt.where(CorrelationRule.is_enabled == True)
+        stmt = stmt.where(CorrelationRule.is_enabled)
     if correlation_type:
         stmt = stmt.where(CorrelationRule.correlation_type == correlation_type)
     if severity:
@@ -34,9 +33,7 @@ async def list_rules(
 
 @router.post("", response_model=CorrelationRuleResponse, status_code=status.HTTP_201_CREATED)
 async def create_rule(rule_data: CorrelationRuleCreate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationRule).where(CorrelationRule.name == rule_data.name)
-    )
+    result = await db.execute(select(CorrelationRule).where(CorrelationRule.name == rule_data.name))
     existing = result.scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=409, detail=f"Rule '{rule_data.name}' already exists")
@@ -49,9 +46,7 @@ async def create_rule(rule_data: CorrelationRuleCreate, db: AsyncSession = Depen
 
 @router.get("/{rule_id}", response_model=CorrelationRuleResponse)
 async def get_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationRule).where(CorrelationRule.id == rule_id)
-    )
+    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
@@ -62,9 +57,7 @@ async def get_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
 async def update_rule(
     rule_id: int, rule_data: CorrelationRuleUpdate, db: AsyncSession = Depends(get_db)
 ):
-    result = await db.execute(
-        select(CorrelationRule).where(CorrelationRule.id == rule_id)
-    )
+    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
@@ -78,9 +71,7 @@ async def update_rule(
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationRule).where(CorrelationRule.id == rule_id)
-    )
+    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
@@ -90,9 +81,7 @@ async def delete_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.patch("/{rule_id}/toggle")
 async def toggle_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(CorrelationRule).where(CorrelationRule.id == rule_id)
-    )
+    result = await db.execute(select(CorrelationRule).where(CorrelationRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")

@@ -18,8 +18,14 @@ async def list_yara_rules(db: AsyncSession = Depends(get_db)):
 
 @router.post("", response_model=YaraRuleResponse, status_code=status.HTTP_201_CREATED)
 async def create_yara_rule(data: YaraRuleCreate, db: AsyncSession = Depends(get_db)):
-    rule = YaraRule(name=data.name, description=data.description, rule_content=data.rule_content,
-                    mitre_techniques=data.mitre_techniques, category=data.category, severity=data.severity)
+    rule = YaraRule(
+        name=data.name,
+        description=data.description,
+        rule_content=data.rule_content,
+        mitre_techniques=data.mitre_techniques,
+        category=data.category,
+        severity=data.severity,
+    )
     db.add(rule)
     await db.commit()
     await db.refresh(rule)
@@ -36,13 +42,20 @@ async def get_yara_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{rule_id}/match")
-async def match_yara_rule(rule_id: int, request: YaraMatchRequest, db: AsyncSession = Depends(get_db)):
+async def match_yara_rule(
+    rule_id: int, request: YaraMatchRequest, db: AsyncSession = Depends(get_db)
+):
     result = await db.execute(select(YaraRule).where(YaraRule.id == rule_id))
     rule = result.scalar_one_or_none()
     if not rule:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="YARA rule not found")
     matches = YaraEngine.match(rule.rule_content, request.file_content)
-    return {"rule_id": rule_id, "rule_name": rule.name, "matches": matches, "matched": len(matches) > 0}
+    return {
+        "rule_id": rule_id,
+        "rule_name": rule.name,
+        "matches": matches,
+        "matched": len(matches) > 0,
+    }
 
 
 @router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)

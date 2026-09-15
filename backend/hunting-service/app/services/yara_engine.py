@@ -27,11 +27,13 @@ class YaraEngine:
                 matches[name] = {"pattern": pattern, "count": len(found), "modifiers": modifiers}
 
         if YaraEngine._evaluate_condition(condition, matches):
-            results.append({
-                "matched": True,
-                "strings": {k: v["count"] for k, v in matches.items()},
-                "condition": condition,
-            })
+            results.append(
+                {
+                    "matched": True,
+                    "strings": {k: v["count"] for k, v in matches.items()},
+                    "condition": condition,
+                }
+            )
 
         return results
 

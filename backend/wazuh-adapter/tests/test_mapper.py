@@ -44,7 +44,9 @@ def test_aggregate_groups_by_rule_and_agent_and_filters_level():
 
 
 def test_build_alert_payload_shape():
-    g = aggregate_hits([_hit(13, rule_id="x", desc="shellshock attempt", agent="victim2")], min_level=0)[0]
+    g = aggregate_hits(
+        [_hit(13, rule_id="x", desc="shellshock attempt", agent="victim2")], min_level=0
+    )[0]
     payload = build_alert(g, window_seconds=60)
     assert payload["source"] == "wazuh"
     assert payload["severity"] == "critical"

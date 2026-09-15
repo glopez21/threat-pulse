@@ -5,18 +5,17 @@ Manages all notification channel instances and provides routing logic.
 """
 
 import logging
-from typing import Dict, Optional, List, Any
 from enum import Enum
+from typing import Any, Dict, List, Optional
 
 from app.channels.base import BaseChannel
-from app.channels.email import EmailChannel
-from app.channels.slack import SlackChannel
 from app.channels.discord import DiscordChannel
-from app.channels.telegram import TelegramChannel
+from app.channels.email import EmailChannel
 from app.channels.pagerduty import PagerDutyChannel
+from app.channels.slack import SlackChannel
+from app.channels.telegram import TelegramChannel
 from app.channels.webhook import WebhookChannel
-from app.schemas.alerts import AlertEvent, SeverityLevel, ChannelType
-
+from app.schemas.alerts import AlertEvent, ChannelType, SeverityLevel
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +37,7 @@ class ChannelRegistry:
 
     def __init__(self):
         """Initialize the channel registry."""
-        self._channels: Dict[str, BaseChannel] = {}
+        self._channels: dict[str, BaseChannel] = {}
 
     def register_channel(self, name: str, channel: BaseChannel) -> None:
         """
@@ -51,7 +50,7 @@ class ChannelRegistry:
         self._channels[name] = channel
         logger.info(f"Registered channel: {name}")
 
-    def get_channel(self, name: str) -> Optional[BaseChannel]:
+    def get_channel(self, name: str) -> BaseChannel | None:
         """
         Get a channel by name.
 
@@ -63,7 +62,7 @@ class ChannelRegistry:
         """
         return self._channels.get(name)
 
-    def get_all_channels(self) -> Dict[str, BaseChannel]:
+    def get_all_channels(self) -> dict[str, BaseChannel]:
         """
         Get all registered channels.
 
@@ -88,7 +87,7 @@ class ChannelRegistry:
             return True
         return False
 
-    def get_enabled_channels(self) -> Dict[str, BaseChannel]:
+    def get_enabled_channels(self) -> dict[str, BaseChannel]:
         """
         Get all enabled channels.
 
@@ -97,7 +96,7 @@ class ChannelRegistry:
         """
         return {name: channel for name, channel in self._channels.items() if channel.enabled}
 
-    def get_channels_by_severity(self, severity: SeverityLevel) -> List[BaseChannel]:
+    def get_channels_by_severity(self, severity: SeverityLevel) -> list[BaseChannel]:
         """
         Get channels configured for a specific severity level.
 
@@ -134,7 +133,7 @@ class ChannelRegistry:
         return result
 
 
-def create_channel_from_config(channel_type: str, config: Dict[str, Any]) -> Optional[BaseChannel]:
+def create_channel_from_config(channel_type: str, config: dict[str, Any]) -> BaseChannel | None:
     """
     Factory function to create a channel from configuration.
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from neo4j import AsyncGraphDatabase, AsyncDriver, Record
+from neo4j import AsyncDriver, AsyncGraphDatabase, Record
 
 from config import settings
 
@@ -22,9 +22,7 @@ class Neo4jClient:
 
     async def run_write_query(self, query: str, params: dict | None = None) -> list[Record]:
         async with self._driver.session() as session:
-            result = await session.execute_write(
-                lambda tx: tx.run(query, params or {}).fetch(1000)
-            )
+            result = await session.execute_write(lambda tx: tx.run(query, params or {}).fetch(1000))
             return result
 
     async def get_schema(self) -> dict:
@@ -45,9 +43,7 @@ class Neo4jClient:
 
         rel_counts = {}
         for rel in edge_types:
-            count_query = (
-                f"MATCH ()-[r:{rel}]->() RETURN count(r) AS cnt"
-            )
+            count_query = f"MATCH ()-[r:{rel}]->() RETURN count(r) AS cnt"
             count_records = await self.run_query(count_query)
             if count_records:
                 rel_counts[rel] = count_records[0]["cnt"]

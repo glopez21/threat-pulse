@@ -1,9 +1,9 @@
+import asyncio
+from datetime import datetime
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
-from datetime import datetime
-import asyncio
-
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ class CorrelateResponse(BaseModel):
     indicator: str
     indicator_type: str
     total_matches: int
-    results: List[CorrelationResult]
+    results: list[CorrelationResult]
 
 
 MOCK_SIEM_EVENTS = [
@@ -62,7 +62,7 @@ MOCK_SIEM_EVENTS = [
 ]
 
 
-async def get_siem_correlation(indicator: str) -> List[Dict[str, Any]]:
+async def get_siem_correlation(indicator: str) -> list[dict[str, Any]]:
     await asyncio.sleep(0.1)
     matches = []
     for event in MOCK_SIEM_EVENTS:
@@ -96,9 +96,7 @@ async def correlate_indicator(request: CorrelateRequest):
 
 
 @router.get("/siem/events")
-async def get_siem_events(
-    source: Optional[str] = None, severity: Optional[str] = None, limit: int = 20
-):
+async def get_siem_events(source: str | None = None, severity: str | None = None, limit: int = 20):
     events = MOCK_SIEM_EVENTS.copy()
     if source:
         events = [e for e in events if source.lower() in e["source"].lower()]

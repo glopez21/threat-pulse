@@ -14,8 +14,9 @@ router = APIRouter(prefix="/articles", tags=["articles"])
 
 @router.get("", response_model=list[ArticleSummary])
 async def list_articles(
-    source: str = Query(default=""), limit: int = Query(default=50, le=200),
-    db: AsyncSession = Depends(get_db)
+    source: str = Query(default=""),
+    limit: int = Query(default=50, le=200),
+    db: AsyncSession = Depends(get_db),
 ):
     query = select(Article).order_by(Article.published_at.desc().nullslast()).limit(limit)
     if source:
@@ -43,14 +44,18 @@ async def create_article(data: ArticleCreate, db: AsyncSession = Depends(get_db)
 
 @router.get("/recent", response_model=list[ArticleSummary])
 async def recent_articles(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Article).order_by(Article.published_at.desc().nullslast()).limit(20))
+    result = await db.execute(
+        select(Article).order_by(Article.published_at.desc().nullslast()).limit(20)
+    )
     articles = result.scalars().all()
     if not articles:
         for seed in NewsScraper.get_seed_articles():
             article = Article(**seed)
             db.add(article)
         await db.commit()
-        result = await db.execute(select(Article).order_by(Article.published_at.desc().nullslast()).limit(20))
+        result = await db.execute(
+            select(Article).order_by(Article.published_at.desc().nullslast()).limit(20)
+        )
         articles = result.scalars().all()
     return articles
 

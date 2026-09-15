@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock
 
-from app.services.enrichment import DataEnricher, is_private_ip, SUSPICIOUS_TLDS, THREAT_KEYWORDS
+from app.services.enrichment import SUSPICIOUS_TLDS, THREAT_KEYWORDS, DataEnricher, is_private_ip
 
 
 class TestIsPrivateIp:
@@ -75,7 +75,9 @@ class TestDataEnricher:
     def test_check_threat_keyword_match(self):
         enricher = DataEnricher()
         enricher._redis_client = MagicMock()
-        result = enricher._check_threat({"source_ip": "8.8.8.8", "message": "ransomware detected on host"})
+        result = enricher._check_threat(
+            {"source_ip": "8.8.8.8", "message": "ransomware detected on host"}
+        )
         assert result is not None
         assert result["score"] >= 30
         assert "ransomware" in result["indicators"]

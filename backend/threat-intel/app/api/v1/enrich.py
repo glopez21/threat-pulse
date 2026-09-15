@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
 from app.core.config import settings
+from app.core.correlator import ThreatIntelligenceCorrelator
+from app.core.database import get_db
 from app.models.threat import ThreatLookup
 from app.schemas.threat import ThreatEnrichRequest, ThreatEnrichResponse, ThreatHistoryResponse
-from app.core.correlator import ThreatIntelligenceCorrelator
 
 router = APIRouter(tags=["threat-intel"])
 

@@ -1,11 +1,9 @@
 import json
-from typing import Dict, List, Optional
 
 import numpy as np
-from sklearn.neighbors import LocalOutlierFactor
-
 from models.isolation_forest import IsolationForestModel
 from models.zscore import ZScoreModel
+from sklearn.neighbors import LocalOutlierFactor
 
 
 class EnsembleScorer:
@@ -20,12 +18,12 @@ class EnsembleScorer:
         self.lof_weight = lof_weight
         self.zscore_model = ZScoreModel()
         self.if_model = IsolationForestModel()
-        self.lof: Optional[LocalOutlierFactor] = None
-        self.feature_history: List[Dict[str, float]] = []
-        self.feature_names: List[str] = []
-        self.correlation_matrix: Optional[np.ndarray] = None
+        self.lof: LocalOutlierFactor | None = None
+        self.feature_history: list[dict[str, float]] = []
+        self.feature_names: list[str] = []
+        self.correlation_matrix: np.ndarray | None = None
 
-    async def train(self, feature_matrix: List[Dict[str, float]]) -> None:
+    async def train(self, feature_matrix: list[dict[str, float]]) -> None:
         if not feature_matrix:
             return
         self.feature_history = feature_matrix
@@ -43,7 +41,7 @@ class EnsembleScorer:
             self.correlation_matrix = np.corrcoef(X.T)
         self.correlation_matrix = np.nan_to_num(self.correlation_matrix)
 
-    async def predict(self, feature_vector: Dict[str, float]) -> Dict[str, float]:
+    async def predict(self, feature_vector: dict[str, float]) -> dict[str, float]:
         z_scores = await self.zscore_model.predict(feature_vector)
         if_scores = await self.if_model.predict(feature_vector)
 
@@ -92,7 +90,9 @@ class EnsembleScorer:
             "zscore_weight": self.zscore_weight,
             "if_weight": self.if_weight,
             "lof_weight": self.lof_weight,
-            "correlation_matrix": self.correlation_matrix.tolist() if self.correlation_matrix is not None else None,
+            "correlation_matrix": (
+                self.correlation_matrix.tolist() if self.correlation_matrix is not None else None
+            ),
         }
         with open(path + ".ensemble", "w") as f:
             json.dump(data, f)

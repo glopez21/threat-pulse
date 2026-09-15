@@ -1,12 +1,11 @@
 import json
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 import redis.asyncio as aioredis
 
 from config import settings
 
-redis_client: Optional[aioredis.Redis] = None
+redis_client: aioredis.Redis | None = None
 
 
 async def init_redis():
@@ -30,11 +29,11 @@ class AlertPublisher:
         severity: str,
         title: str,
         detail: str = "",
-        evidence: Optional[list] = None,
+        evidence: list | None = None,
         recommended_action: str = "",
         rule_name: str = "",
         axis: str = "",
-        source_ip: Optional[str] = None,
+        source_ip: str | None = None,
     ) -> None:
         if redis_client is None:
             return
@@ -49,6 +48,6 @@ class AlertPublisher:
             "rule_name": rule_name,
             "axis": axis,
             "source_ip": source_ip,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         await redis_client.publish(AlertPublisher.CHANNEL, json.dumps(alert, default=str))

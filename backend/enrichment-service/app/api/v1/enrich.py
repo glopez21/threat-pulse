@@ -1,19 +1,19 @@
 from fastapi import APIRouter, HTTPException
 
 from app.schemas.enrichment import (
-    LogEntryInput,
-    EnrichmentResponse,
     BatchEnrichmentRequest,
     BatchEnrichmentResponse,
-    GeoEnrichRequest,
-    GeoEnrichResponse,
     DNSEnrichRequest,
     DNSEnrichResponse,
+    EnrichmentResponse,
+    EnrichmentStats,
+    GeoEnrichRequest,
+    GeoEnrichResponse,
+    LogEntryInput,
     ThreatCheckRequest,
     ThreatCheckResponse,
-    EnrichmentStats,
 )
-from app.services.enrichment import enricher, _is_private_ip
+from app.services.enrichment import _is_private_ip, enricher
 
 router = APIRouter()
 

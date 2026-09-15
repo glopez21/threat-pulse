@@ -1,7 +1,6 @@
 from datetime import datetime
-from typing import Optional, List
 
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 class User(BaseModel):
@@ -10,8 +9,8 @@ class User(BaseModel):
     email: str
     role: str
     is_active: bool = True
-    created_at: Optional[datetime] = None
-    last_login: Optional[datetime] = None
+    created_at: datetime | None = None
+    last_login: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -24,36 +23,36 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    email: Optional[EmailStr] = None
-    role: Optional[str] = None
-    is_active: Optional[bool] = None
-    password: Optional[str] = None
+    email: EmailStr | None = None
+    role: str | None = None
+    is_active: bool | None = None
+    password: str | None = None
 
 
 class ServiceAccount(BaseModel):
     id: int
     name: str
-    description: Optional[str] = None
-    permissions: List[str] = []
+    description: str | None = None
+    permissions: list[str] = []
     is_active: bool = True
-    created_at: Optional[datetime] = None
-    last_used: Optional[datetime] = None
+    created_at: datetime | None = None
+    last_used: datetime | None = None
 
 
 class ServiceAccountResponse(ServiceAccount):
-    api_key: Optional[str] = None
+    api_key: str | None = None
 
 
 class ServiceAccountCreate(BaseModel):
     name: str
-    description: Optional[str] = None
-    permissions: List[str] = []
+    description: str | None = None
+    permissions: list[str] = []
     is_active: bool = True
 
 
 class ServiceLoginRequest(BaseModel):
     api_key: str
-    service_name: Optional[str] = None
+    service_name: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -64,8 +63,8 @@ class LoginRequest(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str
-    user: Optional[User] = None
-    service_account: Optional[ServiceAccount] = None
+    user: User | None = None
+    service_account: ServiceAccount | None = None
 
 
 class PasswordChange(BaseModel):
@@ -83,8 +82,8 @@ class AgentResponse(BaseModel):
     service_account_id: int
     created_by: int
     status: str = "pending"
-    last_seen: Optional[datetime] = None
-    created_at: Optional[datetime] = None
+    last_seen: datetime | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

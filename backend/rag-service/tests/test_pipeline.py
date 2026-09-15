@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import pytest
-
-from pipeline.router import QueryRouter
-from pipeline.cypher_generator import CypherQueryGenerator
 from pipeline.answer_synthesizer import AnswerSynthesizer
+from pipeline.cypher_generator import CypherQueryGenerator
+from pipeline.router import QueryRouter
 
 
 @pytest.mark.asyncio

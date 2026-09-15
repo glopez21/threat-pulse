@@ -1,6 +1,8 @@
 import json
 import logging
+
 import httpx
+
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -28,10 +30,16 @@ class OllamaClient:
             return resp.json()
         except httpx.TimeoutException:
             logger.error("Ollama request timed out")
-            return {"error": "Request timed out", "message": {"content": "Error: LLM request timed out"}}
+            return {
+                "error": "Request timed out",
+                "message": {"content": "Error: LLM request timed out"},
+            }
         except httpx.HTTPStatusError as e:
             logger.error(f"Ollama returned {e.response.status_code}: {e.response.text}")
-            return {"error": f"HTTP {e.response.status_code}", "message": {"content": f"Error: LLM returned {e.response.status_code}"}}
+            return {
+                "error": f"HTTP {e.response.status_code}",
+                "message": {"content": f"Error: LLM returned {e.response.status_code}"},
+            }
         except httpx.RequestError as e:
             logger.error(f"Ollama request failed: {e}")
             return {"error": str(e), "message": {"content": f"Error: LLM unreachable - {e}"}}

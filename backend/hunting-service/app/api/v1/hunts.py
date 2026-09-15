@@ -19,9 +19,14 @@ async def list_hunts(db: AsyncSession = Depends(get_db)):
 
 @router.post("", response_model=HuntSessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_hunt(data: HuntSessionCreate, db: AsyncSession = Depends(get_db)):
-    session = HuntSession(name=data.name, description=data.description,
-                          hunt_type=data.hunt_type, parameters=data.parameters,
-                          created_by=data.created_by, status="running")
+    session = HuntSession(
+        name=data.name,
+        description=data.description,
+        hunt_type=data.hunt_type,
+        parameters=data.parameters,
+        created_by=data.created_by,
+        status="running",
+    )
     db.add(session)
     await db.commit()
     await db.refresh(session)
@@ -52,7 +57,9 @@ async def stop_hunt(hunt_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/{hunt_id}/results", response_model=list[HuntResultResponse])
 async def get_hunt_results(hunt_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(HuntResult).where(HuntResult.hunt_id == hunt_id).order_by(HuntResult.created_at.desc())
+        select(HuntResult)
+        .where(HuntResult.hunt_id == hunt_id)
+        .order_by(HuntResult.created_at.desc())
     )
     return result.scalars().all()
 

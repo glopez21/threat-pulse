@@ -6,23 +6,21 @@ Handles routing alerts to appropriate channels based on severity and configurati
 
 import hashlib
 import logging
-from typing import Dict, List, Optional
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from app.channels import channel_registry, BaseChannel
-from app.schemas.alerts import AlertEvent, SeverityLevel
+from app.channels import BaseChannel, channel_registry
 from app.config import settings
 from app.database import async_session_factory
-from app.models.alert import NotificationLog, AlertRecord
+from app.models.alert import AlertRecord, NotificationLog
+from app.schemas.alerts import AlertEvent, SeverityLevel
 from app.services.lifecycle import ACTIVE_STATUSES
-
 
 logger = logging.getLogger(__name__)
 
 
-def dedupe_key(alert: AlertEvent) -> Optional[str]:
+def dedupe_key(alert: AlertEvent) -> str | None:
     """
     Stable identity for an alert so repeated/fan-out copies collapse together.
 
@@ -74,7 +72,7 @@ class AlertRouter:
         # channel names already warned as missing (log each once, not per alert)
         self._warned_channels: set = set()
 
-    def get_channels_for_severity(self, severity: SeverityLevel) -> List[str]:
+    def get_channels_for_severity(self, severity: SeverityLevel) -> list[str]:
         """
         Get channel names configured for a severity level.
 
@@ -87,9 +85,11 @@ class AlertRouter:
         return self.routing_rules.get(severity, [])
 
     async def route_alert(
-        self, alert: AlertEvent, explicit_channels: Optional[List[str]] = None,
-        record_id: Optional[int] = None,
-    ) -> Dict[str, bool]:
+        self,
+        alert: AlertEvent,
+        explicit_channels: list[str] | None = None,
+        record_id: int | None = None,
+    ) -> dict[str, bool]:
         """
         Route an alert to appropriate channels.
 
@@ -148,8 +148,8 @@ class AlertRouter:
         return results
 
     async def _store_alert_record(
-        self, alert: AlertEvent, record_id: Optional[int] = None
-    ) -> Optional[AlertRecord]:
+        self, alert: AlertEvent, record_id: int | None = None
+    ) -> AlertRecord | None:
         """
         Store (or update) alert in database for auditing.
 
@@ -160,7 +160,7 @@ class AlertRouter:
         counter and last-seen timestamps.
         """
         try:
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             async with async_session_factory() as session:
                 # Path 1: endpoint already created the record; reuse it.
                 if record_id is not None:
@@ -172,9 +172,11 @@ class AlertRouter:
                             external_id=alert.alert_id,
                             title=alert.title,
                             message=alert.message,
-                            severity=alert.severity.value
-                            if isinstance(alert.severity, SeverityLevel)
-                            else alert.severity,
+                            severity=(
+                                alert.severity.value
+                                if isinstance(alert.severity, SeverityLevel)
+                                else alert.severity
+                            ),
                             source=alert.source,
                             source_ip=alert.source_ip,
                             user=alert.user,
@@ -193,7 +195,7 @@ class AlertRouter:
                     key = dedupe_key(alert)
                     record = None
                     if key:
-                        window = datetime.now(timezone.utc) - timedelta(
+                        window = datetime.now(UTC) - timedelta(
                             seconds=settings.dedupe_window_seconds
                         )
                         result = await session.execute(
@@ -221,18 +223,21 @@ class AlertRouter:
                         await session.commit()
                         await session.refresh(record)
                         logger.info(
-                            "Dedup merged alert '%s' into existing record #%s "
-                            "(occurrences=%s)",
-                            alert.title[:60], record.id, record.occurrence_count,
+                            "Dedup merged alert '%s' into existing record #%s " "(occurrences=%s)",
+                            alert.title[:60],
+                            record.id,
+                            record.occurrence_count,
                         )
                         return record
                     record = AlertRecord(
                         external_id=alert.alert_id,
                         title=alert.title,
                         message=alert.message,
-                        severity=alert.severity.value
-                        if isinstance(alert.severity, SeverityLevel)
-                        else alert.severity,
+                        severity=(
+                            alert.severity.value
+                            if isinstance(alert.severity, SeverityLevel)
+                            else alert.severity
+                        ),
                         source=alert.source,
                         source_ip=alert.source_ip,
                         user=alert.user,
@@ -253,7 +258,7 @@ class AlertRouter:
             return None
 
     async def _send_to_channel(
-        self, channel: BaseChannel, alert: AlertEvent, alert_record: Optional[AlertRecord]
+        self, channel: BaseChannel, alert: AlertEvent, alert_record: AlertRecord | None
     ) -> bool:
         """
         Send alert to a specific channel and log the result.
@@ -290,7 +295,7 @@ class AlertRouter:
         channel_name: str,
         alert: AlertEvent,
         success: bool,
-        alert_record: Optional[AlertRecord],
+        alert_record: AlertRecord | None,
     ) -> None:
         """
         Log notification attempt to database.
@@ -304,7 +309,7 @@ class AlertRouter:
         try:
             async with async_session_factory() as session:
                 log = NotificationLog(
-                    alert_id=alert.alert_id or f"alert-{datetime.now(timezone.utc).timestamp()}",
+                    alert_id=alert.alert_id or f"alert-{datetime.now(UTC).timestamp()}",
                     channel_type=channel_name,
                     status="sent" if success else "failed",
                     error_message=None if success else "Send failed",

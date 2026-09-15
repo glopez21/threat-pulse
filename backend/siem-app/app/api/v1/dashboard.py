@@ -1,18 +1,18 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.core.database import get_db
+from app.models.security import Alert, LogEntry, ThreatIntelligence
 from app.schemas.siem import DashboardSummary
-from app.models.security import LogEntry, Alert, ThreatIntelligence
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
 
 @router.get("/summary", response_model=DashboardSummary)
 async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     last_24h = now - timedelta(hours=24)
 
     logs_24h_result = await db.execute(
@@ -26,15 +26,13 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     alerts_24h = alerts_24h_result.scalar()
 
     critical_alerts_result = await db.execute(
-        select(func.count()).select_from(Alert).where(
-            Alert.severity == "critical", Alert.status == "open"
-        )
+        select(func.count())
+        .select_from(Alert)
+        .where(Alert.severity == "critical", Alert.status == "open")
     )
     critical_alerts = critical_alerts_result.scalar()
 
-    logs_result = await db.execute(
-        select(LogEntry).where(LogEntry.timestamp >= last_24h)
-    )
+    logs_result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= last_24h))
     logs = logs_result.scalars().all()
 
     source_counts = {}
@@ -43,9 +41,7 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     for log in logs:
         source_counts[log.source] = source_counts.get(log.source, 0) + 1
 
-    alerts_result = await db.execute(
-        select(Alert).where(Alert.created_at >= last_24h)
-    )
+    alerts_result = await db.execute(select(Alert).where(Alert.created_at >= last_24h))
     alerts = alerts_result.scalars().all()
     for alert in alerts:
         sev = alert.severity.lower()
@@ -57,9 +53,7 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
         for k, v in sorted(source_counts.items(), key=lambda x: x[1], reverse=True)[:5]
     ]
 
-    threat_count_result = await db.execute(
-        select(func.count()).select_from(ThreatIntelligence)
-    )
+    threat_count_result = await db.execute(select(func.count()).select_from(ThreatIntelligence))
     threat_count = threat_count_result.scalar()
 
     return DashboardSummary(
@@ -74,12 +68,10 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
 
 @router.get("/timeline")
 async def get_timeline(hours: int = 24, db: AsyncSession = Depends(get_db)):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start_time = now - timedelta(hours=hours)
 
-    logs_result = await db.execute(
-        select(LogEntry).where(LogEntry.timestamp >= start_time)
-    )
+    logs_result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= start_time))
     logs = logs_result.scalars().all()
 
     timeline = {}
@@ -89,9 +81,7 @@ async def get_timeline(hours: int = 24, db: AsyncSession = Depends(get_db)):
             timeline[hour_key] = {"logs": 0, "alerts": 0}
         timeline[hour_key]["logs"] += 1
 
-    alerts_result = await db.execute(
-        select(Alert).where(Alert.created_at >= start_time)
-    )
+    alerts_result = await db.execute(select(Alert).where(Alert.created_at >= start_time))
     alerts = alerts_result.scalars().all()
     for alert in alerts:
         hour_key = alert.created_at.strftime("%Y-%m-%d %H:00")

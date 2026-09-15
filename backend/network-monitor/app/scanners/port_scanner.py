@@ -1,8 +1,6 @@
 import socket
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Optional
 from dataclasses import dataclass
-
 
 COMMON_PORTS = {
     21: "FTP",
@@ -33,7 +31,7 @@ class PortResult:
     port: int
     is_open: bool
     service: str
-    banner: Optional[str] = None
+    banner: str | None = None
 
 
 class PortScanner:
@@ -41,7 +39,7 @@ class PortScanner:
         self.timeout = timeout
         self.max_workers = max_workers
 
-    def scan_port(self, host: str, port: int) -> Optional[PortResult]:
+    def scan_port(self, host: str, port: int) -> PortResult | None:
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(self.timeout)
@@ -56,8 +54,8 @@ class PortScanner:
             return None
 
     def scan(
-        self, host: str, ports: Optional[List[int]] = None, port_range: Optional[str] = None
-    ) -> List[PortResult]:
+        self, host: str, ports: list[int] | None = None, port_range: str | None = None
+    ) -> list[PortResult]:
         if ports is None:
             ports = list(COMMON_PORTS.keys())
 
@@ -74,7 +72,7 @@ class PortScanner:
 
         return sorted(results, key=lambda x: x.port)
 
-    def _parse_port_range(self, port_spec: str) -> List[int]:
+    def _parse_port_range(self, port_spec: str) -> list[int]:
         ports = []
         parts = port_spec.split(",")
         for part in parts:
@@ -86,10 +84,10 @@ class PortScanner:
                 ports.append(int(part))
         return ports
 
-    def quick_scan(self, host: str) -> List[PortResult]:
+    def quick_scan(self, host: str) -> list[PortResult]:
         return self.scan(host, list(COMMON_PORTS.keys()))
 
-    def full_scan(self, host: str, start: int = 1, end: int = 1024) -> List[PortResult]:
+    def full_scan(self, host: str, start: int = 1, end: int = 1024) -> list[PortResult]:
         ports = list(range(start, end + 1))
         return self.scan(host, ports)
 

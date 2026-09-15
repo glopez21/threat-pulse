@@ -1,12 +1,13 @@
 import asyncio
 import json
 import logging
-import redis.asyncio as redis
 
-from config import settings
+import redis.asyncio as redis
 from agent.loop import run_agent_stream
 from agent.prompt import PromptBuilder
 from tools.registry import create_default_registry
+
+from config import settings
 
 logger = logging.getLogger(__name__)
 

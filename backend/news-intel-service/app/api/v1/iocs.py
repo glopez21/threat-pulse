@@ -10,8 +10,10 @@ router = APIRouter(prefix="/iocs", tags=["iocs"])
 
 @router.get("", response_model=list[IOCResponse])
 async def list_iocs(
-    ioc_type: str = Query(default=""), severity: str = Query(default=""),
-    limit: int = Query(default=100, le=500), db: AsyncSession = Depends(get_db)
+    ioc_type: str = Query(default=""),
+    severity: str = Query(default=""),
+    limit: int = Query(default=100, le=500),
+    db: AsyncSession = Depends(get_db),
 ):
     query = select(ExtractedIOC).order_by(ExtractedIOC.extracted_at.desc()).limit(limit)
     if ioc_type:
@@ -29,7 +31,13 @@ async def ioc_feed(format: str = Query(default="json"), db: AsyncSession = Depen
     )
     iocs = result.scalars().all()
     return [
-        IOCFeedResponse(type=i.ioc_type, value=i.value, severity=i.severity, source=i.source, extracted_at=i.extracted_at)
+        IOCFeedResponse(
+            type=i.ioc_type,
+            value=i.value,
+            severity=i.severity,
+            source=i.source,
+            extracted_at=i.extracted_at,
+        )
         for i in iocs
     ]
 

@@ -9,7 +9,9 @@ from config import settings
 
 
 class OllamaClient:
-    def __init__(self, base_url: str = settings.OLLAMA_BASE_URL, model: str = settings.OLLAMA_MODEL):
+    def __init__(
+        self, base_url: str = settings.OLLAMA_BASE_URL, model: str = settings.OLLAMA_MODEL
+    ):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=60.0)

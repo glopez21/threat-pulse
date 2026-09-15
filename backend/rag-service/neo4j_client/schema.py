@@ -35,11 +35,13 @@ class SchemaProvider:
             except Exception:
                 count = 0
 
-            node_details.append({
-                "label": label,
-                "count": count,
-                "properties": properties,
-            })
+            node_details.append(
+                {
+                    "label": label,
+                    "count": count,
+                    "properties": properties,
+                }
+            )
 
         return {
             "node_labels": schema["node_labels"],

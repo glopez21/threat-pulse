@@ -5,7 +5,7 @@ import logging
 import re
 import socket
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import redis
@@ -16,19 +16,51 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 PRIVATE_IP_PREFIXES = (
-    "127.", "10.", "192.168.", "172.16.", "172.31.", "169.254.",
-    "localhost", "::1", "fe80:", "fc00:",
+    "127.",
+    "10.",
+    "192.168.",
+    "172.16.",
+    "172.31.",
+    "169.254.",
+    "localhost",
+    "::1",
+    "fe80:",
+    "fc00:",
 )
 
 SUSPICIOUS_TLDS = {
-    "xyz", "top", "gq", "tk", "ml", "ga", "cf", "cc", "pw", "ws",
-    "su", "racing", "download", "work",
+    "xyz",
+    "top",
+    "gq",
+    "tk",
+    "ml",
+    "ga",
+    "cf",
+    "cc",
+    "pw",
+    "ws",
+    "su",
+    "racing",
+    "download",
+    "work",
 }
 
 THREAT_KEYWORDS = [
-    "ransomware", "malware", "trojan", "backdoor", "keylogger",
-    "botnet", "c2", "command and control", "payload", "exploit",
-    "phishing", "scam", "fraud", "fake", "malicious",
+    "ransomware",
+    "malware",
+    "trojan",
+    "backdoor",
+    "keylogger",
+    "botnet",
+    "c2",
+    "command and control",
+    "payload",
+    "exploit",
+    "phishing",
+    "scam",
+    "fraud",
+    "fake",
+    "malicious",
 ]
 
 
@@ -62,6 +94,7 @@ class DataEnricher:
             return
         try:
             import geoip2.database
+
             try:
                 self._geoip_reader = geoip2.database.Reader(settings.GEOIP_DB_PATH)
             except FileNotFoundError:
@@ -88,7 +121,7 @@ class DataEnricher:
             threat = self._check_threat(entry)
             if threat:
                 enriched["enrichment"]["threat"] = threat
-        enriched["enrichment"]["enriched_at"] = datetime.now(timezone.utc).isoformat()
+        enriched["enrichment"]["enriched_at"] = datetime.now(UTC).isoformat()
         return enriched
 
     def enrich_batch(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -153,7 +186,10 @@ class DataEnricher:
         start = time.time()
         try:
             hostname, _, _ = socket.gethostbyaddr(ip)
-            result = {"hostname": hostname, "resolution_time_ms": round((time.time() - start) * 1000, 2)}
+            result = {
+                "hostname": hostname,
+                "resolution_time_ms": round((time.time() - start) * 1000, 2),
+            }
             r.setex(f"dns:{ip}", self.cache_ttl, json.dumps(result))
             return result
         except (socket.herror, socket.gaierror, OSError):
@@ -179,15 +215,17 @@ class DataEnricher:
             result["indicators"].extend(keywords[:3])
             result["matched_rules"].append("Threat Keywords")
         result["category"] = (
-            "malicious" if result["score"] >= 30
-            else "suspicious" if result["score"] >= 10
-            else "clean"
+            "malicious"
+            if result["score"] >= 30
+            else "suspicious" if result["score"] >= 10 else "clean"
         )
         return result if result["indicators"] else None
 
     def _check_feodo(self, ip: str) -> bool:
         try:
-            resp = requests.get("https://feodotracker.abuse.ch/downloads/ipblocklist.json", timeout=5)
+            resp = requests.get(
+                "https://feodotracker.abuse.ch/downloads/ipblocklist.json", timeout=5
+            )
             if resp.status_code == 200:
                 return any(e.get("ip_address") == ip for e in resp.json().get("botnetcc", []))
         except Exception:

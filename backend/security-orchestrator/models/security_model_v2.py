@@ -17,11 +17,12 @@ Architecture:
 ================================================================================
 """
 
-import numpy as np
 import pickle
 import re
-from typing import List, Dict, Tuple, Any
 from collections import Counter
+from typing import Any
+
+import numpy as np
 
 
 class ActivationFunctions:
@@ -340,9 +341,9 @@ class DeepNeuralNetwork:
 
     def __init__(
         self,
-        layer_sizes: List[int],
-        activations: List[str] = None,
-        dropout_rates: List[float] = None,
+        layer_sizes: list[int],
+        activations: list[str] = None,
+        dropout_rates: list[float] = None,
         learning_rate: float = 0.001,
         use_layer_norm: bool = True,
     ):
@@ -438,7 +439,7 @@ class DeepNeuralNetwork:
             name, (ActivationFunctions.relu, ActivationFunctions.relu_derivative)
         )
 
-    def forward(self, x: np.ndarray, training: bool = False) -> List[np.ndarray]:
+    def forward(self, x: np.ndarray, training: bool = False) -> list[np.ndarray]:
         """
         Forward pass through the network.
 
@@ -524,15 +525,11 @@ class DeepNeuralNetwork:
 
         # Update first moment estimate
         self.m[layer_idx] = beta1 * self.m[layer_idx] + (1 - beta1) * grads
-        self.m_bias[layer_idx] = (
-            beta1 * self.m_bias[layer_idx] + (1 - beta1) * grads_bias
-        )
+        self.m_bias[layer_idx] = beta1 * self.m_bias[layer_idx] + (1 - beta1) * grads_bias
 
         # Update second moment estimate
         self.v[layer_idx] = beta2 * self.v[layer_idx] + (1 - beta2) * (grads**2)
-        self.v_bias[layer_idx] = beta2 * self.v_bias[layer_idx] + (1 - beta2) * (
-            grads_bias**2
-        )
+        self.v_bias[layer_idx] = beta2 * self.v_bias[layer_idx] + (1 - beta2) * (grads_bias**2)
 
         # Bias correction
         m_hat = self.m[layer_idx] / (1 - beta1**self.t)
@@ -541,12 +538,8 @@ class DeepNeuralNetwork:
         v_hat_bias = self.v_bias[layer_idx] / (1 - beta2**self.t)
 
         # Update weights
-        self.weights[layer_idx] -= (
-            self.learning_rate * m_hat / (np.sqrt(v_hat) + epsilon)
-        )
-        self.biases[layer_idx] -= (
-            self.learning_rate * m_hat_bias / (np.sqrt(v_hat_bias) + epsilon)
-        )
+        self.weights[layer_idx] -= self.learning_rate * m_hat / (np.sqrt(v_hat) + epsilon)
+        self.biases[layer_idx] -= self.learning_rate * m_hat_bias / (np.sqrt(v_hat_bias) + epsilon)
 
     def train_step(self, x: np.ndarray, y: np.ndarray):
         """
@@ -598,7 +591,7 @@ class DeepNeuralNetwork:
         y: np.ndarray,
         epochs: int = 100,
         batch_size: int = 32,
-        validation_data: Tuple[np.ndarray, np.ndarray] = None,
+        validation_data: tuple[np.ndarray, np.ndarray] = None,
         verbose: bool = True,
     ):
         """
@@ -735,7 +728,7 @@ class TextVectorizer:
     def __init__(
         self,
         max_features: int = 1000,
-        ngram_range: Tuple[int, int] = (1, 2),
+        ngram_range: tuple[int, int] = (1, 2),
         use_tfidf: bool = True,
     ):
         """
@@ -752,7 +745,7 @@ class TextVectorizer:
         self.vocabulary = {}
         self.idf = None
 
-    def _tokenize(self, text: str) -> List[str]:
+    def _tokenize(self, text: str) -> list[str]:
         """
         Tokenize text into words.
 
@@ -775,7 +768,7 @@ class TextVectorizer:
 
         return ngrams
 
-    def fit(self, texts: List[str]):
+    def fit(self, texts: list[str]):
         """
         Build vocabulary from texts.
 
@@ -829,7 +822,7 @@ class TextVectorizer:
 
         return counts
 
-    def fit_transform(self, texts: List[str]) -> np.ndarray:
+    def fit_transform(self, texts: list[str]) -> np.ndarray:
         """
         Fit and transform in one step.
 
@@ -912,7 +905,7 @@ class SecurityModelV2:
     def __init__(
         self,
         max_features: int = 500,
-        hidden_layers: List[int] = None,
+        hidden_layers: list[int] = None,
         learning_rate: float = 0.001,
     ):
         """
@@ -969,9 +962,7 @@ class SecurityModelV2:
             "local": 0.5,
             "physical": 0.25,
         }
-        features.append(
-            attack_encoding.get(attack_vector, 0.5) if attack_vector else 0.5
-        )
+        features.append(attack_encoding.get(attack_vector, 0.5) if attack_vector else 0.5)
 
         # Authentication required
         features.append(0.0 if authenticated else 1.0)
@@ -1048,7 +1039,7 @@ class SecurityModelV2:
         # Combine all features
         return np.concatenate([text_feats, meta_feats, kw_feats])
 
-    def _one_hot_encode(self, labels: List[str]) -> np.ndarray:
+    def _one_hot_encode(self, labels: list[str]) -> np.ndarray:
         """
         One-hot encode labels.
 
@@ -1066,7 +1057,7 @@ class SecurityModelV2:
 
         return encoded
 
-    def _decode_labels(self, indices: np.ndarray) -> List[str]:
+    def _decode_labels(self, indices: np.ndarray) -> list[str]:
         """
         Decode predicted indices to labels.
 
@@ -1080,13 +1071,13 @@ class SecurityModelV2:
 
     def prepare_training_data(
         self,
-        descriptions: List[str],
-        labels: List[str],
-        cvss_scores: List[float] = None,
-        cwe_ids: List[str] = None,
-        attack_vectors: List[str] = None,
-        authenticated: List[bool] = None,
-        user_interactions: List[bool] = None,
+        descriptions: list[str],
+        labels: list[str],
+        cvss_scores: list[float] = None,
+        cwe_ids: list[str] = None,
+        attack_vectors: list[str] = None,
+        authenticated: list[bool] = None,
+        user_interactions: list[bool] = None,
     ):
         """
         Prepare training data from descriptions and labels.
@@ -1124,11 +1115,11 @@ class SecurityModelV2:
 
     def fit(
         self,
-        descriptions: List[str],
-        labels: List[str],
-        cvss_scores: List[float] = None,
-        cwe_ids: List[str] = None,
-        attack_vectors: List[str] = None,
+        descriptions: list[str],
+        labels: list[str],
+        cvss_scores: list[float] = None,
+        cwe_ids: list[str] = None,
+        attack_vectors: list[str] = None,
         epochs: int = 100,
         batch_size: int = 32,
         validation_split: float = 0.2,
@@ -1194,7 +1185,7 @@ class SecurityModelV2:
         attack_vector: str = None,
         authenticated: bool = None,
         user_interaction: bool = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Predict risk level for a vulnerability.
 
@@ -1228,9 +1219,7 @@ class SecurityModelV2:
         return {
             "risk": pred_label,
             "confidence": float(confidence),
-            "probabilities": {
-                label: float(prob) for label, prob in zip(self.LABELS, probs)
-            },
+            "probabilities": {label: float(prob) for label, prob in zip(self.LABELS, probs)},
         }
 
     def save(self, filepath: str):
@@ -1247,32 +1236,32 @@ class SecurityModelV2:
         network_data = []
         for i in range(len(self.network.weights)):
             layer_data = {
-                'weights': self.network.weights[i],
-                'biases': self.network.biases[i],
+                "weights": self.network.weights[i],
+                "biases": self.network.biases[i],
             }
             network_data.append(layer_data)
 
         # Save vectorizer vocabulary and IDF
         vectorizer_data = {
-            'vocabulary': self.vectorizer.vocabulary,
-            'idf': self.vectorizer.idf,
-            'max_features': self.vectorizer.max_features,
-            'ngram_range': self.vectorizer.ngram_range,
-            'use_tfidf': self.vectorizer.use_tfidf,
+            "vocabulary": self.vectorizer.vocabulary,
+            "idf": self.vectorizer.idf,
+            "max_features": self.vectorizer.max_features,
+            "ngram_range": self.vectorizer.ngram_range,
+            "use_tfidf": self.vectorizer.use_tfidf,
         }
 
         data = {
-            'network': network_data,
-            'vectorizer': vectorizer_data,
-            'network_architecture': self.network.layer_sizes,
-            'network_activations': self.network.activations,
-            'max_features': self.max_features,
-            'hidden_layers': self.hidden_layers,
-            'learning_rate': self.learning_rate,
-            'is_trained': self.is_trained,
+            "network": network_data,
+            "vectorizer": vectorizer_data,
+            "network_architecture": self.network.layer_sizes,
+            "network_activations": self.network.activations,
+            "max_features": self.max_features,
+            "hidden_layers": self.hidden_layers,
+            "learning_rate": self.learning_rate,
+            "is_trained": self.is_trained,
         }
 
-        with open(filepath, 'wb') as f:
+        with open(filepath, "wb") as f:
             pickle.dump(data, f)
 
     @classmethod
@@ -1307,7 +1296,7 @@ class SecurityModelV2:
 # =============================================================================
 
 
-def create_sample_data() -> Tuple[List[str], List[str], List[float]]:
+def create_sample_data() -> tuple[list[str], list[str], list[float]]:
     """
     Create sample training data for demonstration.
 
@@ -1398,9 +1387,7 @@ def main():
 
     # Create and train model
     print("[*] Initializing model...")
-    model = SecurityModelV2(
-        max_features=200, hidden_layers=[64, 32], learning_rate=0.01
-    )
+    model = SecurityModelV2(max_features=200, hidden_layers=[64, 32], learning_rate=0.01)
 
     print("[*] Training model...")
     model.fit(

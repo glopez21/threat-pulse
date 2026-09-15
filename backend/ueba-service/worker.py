@@ -13,13 +13,9 @@ Runs as a background asyncio task started from the FastAPI lifespan.
 import asyncio
 import logging
 import time
-from datetime import datetime, timezone
-from typing import Dict, List, Tuple
-
-from sqlalchemy import func, select
+from datetime import UTC, datetime
 
 from alerting.publisher import AlertPublisher
-from config import settings
 from db.database import async_session_factory
 from db.models import AuthEvent, DataEvent, NetEvent, ProcEvent, UebaAlert, UserScore
 from features.auth_features import AuthFeatureEngine
@@ -28,6 +24,9 @@ from features.net_features import NetFeatureEngine
 from features.proc_features import ProcessFeatureEngine
 from models.ensemble import EnsembleScorer
 from rules.engine import RuleEngine
+from sqlalchemy import select
+
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +47,7 @@ SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 # Per axis, the most tell-tale signals for describing WHY an anomaly fired.
 # Each entry: (feature key, low threshold, human label). First threshold that
 # the current window crosses becomes the headline signal.
-SIGNAL_PROFILES: Dict[str, List[Tuple[str, float, str]]] = {
+SIGNAL_PROFILES: dict[str, list[tuple[str, float, str]]] = {
     "auth": [
         ("failed_logon_ratio", 0.3, "Login Failures"),
         ("unique_geos", 1.5, "Distinct Geos"),
@@ -85,7 +84,9 @@ def _fmt_value(value: float) -> str:
     return f"{value:.2f}"
 
 
-def _describe_anomaly(axis: str, features: Dict[str, float], score: float, severity: str) -> Tuple[str, str]:
+def _describe_anomaly(
+    axis: str, features: dict[str, float], score: float, severity: str
+) -> tuple[str, str]:
     """
     Build a human-readable (title, detail) for alerts that fired without a
     specific rule match, using the most tell-tale signal in the window.
@@ -120,13 +121,13 @@ class UebaScoringWorker:
         self.data_features = DataFeatureEngine()
         self.proc_features = ProcessFeatureEngine()
         # per (axis, entity) ensemble scorers so baselines form independently
-        self.scorers: Dict[str, EnsembleScorer] = {}
-        self.history: Dict[str, List[Dict[str, float]]] = {}
+        self.scorers: dict[str, EnsembleScorer] = {}
+        self.history: dict[str, list[dict[str, float]]] = {}
         # last raised alert per (axis|entity|rule): (unix_ts, severity_rank)
-        self._last_alert: Dict[str, Tuple[int, int]] = {}
+        self._last_alert: dict[str, tuple[int, int]] = {}
         self._task: asyncio.Task | None = None
 
-    async def _discover_entities(self) -> Dict[str, List[str]]:
+    async def _discover_entities(self) -> dict[str, list[str]]:
         async with async_session_factory() as session:
             auth_ids = (await session.execute(select(AuthEvent.user_id).distinct())).scalars().all()
             net_ids = (await session.execute(select(NetEvent.host_id).distinct())).scalars().all()
@@ -150,7 +151,7 @@ class UebaScoringWorker:
             return (self.proc_features, entity)
         return (None, None)
 
-    async def _score_axis(self, axis: str, entity: str, features: Dict[str, float]) -> float:
+    async def _score_axis(self, axis: str, entity: str, features: dict[str, float]) -> float:
         key = f"{axis}:{entity}"
         self.history.setdefault(key, []).append(features)
         if len(self.history[key]) > 200:
@@ -175,7 +176,7 @@ class UebaScoringWorker:
                 logger.warning("UEBA predict failed for %s: %s", key, e)
         return 0.0
 
-    async def process_axis(self, axis: str, entities: List[str]) -> None:
+    async def process_axis(self, axis: str, entities: list[str]) -> None:
         async with async_session_factory() as session:
             for entity in entities:
                 engine, arg = self._axis_engine(axis, entity)
@@ -188,14 +189,17 @@ class UebaScoringWorker:
                 rule_score = max((r.get("score", 0.0) for r in rule_results), default=0.0)
                 rule_sev = ""
                 for r in rule_results:
-                    rule_sev = max([rule_sev, r.get("severity", "")], key=lambda s: {"low": 0, "medium": 1, "high": 2, "critical": 3}.get(s, 0))
+                    rule_sev = max(
+                        [rule_sev, r.get("severity", "")],
+                        key=lambda s: {"low": 0, "medium": 1, "high": 2, "critical": 3}.get(s, 0),
+                    )
 
                 score = max(stat_score, rule_score)
 
                 row = UserScore(
                     user_id=entity,
                     axis=axis,
-                    timestamp=datetime.now(timezone.utc),
+                    timestamp=datetime.now(UTC),
                     score=round(score, 4),
                     features=features,
                     model_version="ensemble-v1",
@@ -221,19 +225,26 @@ class UebaScoringWorker:
                     if not (cooled_down or escalated):
                         logger.debug(
                             "Suppressing duplicate UEBA alert %s on %s user=%s (last %ss ago)",
-                            severity, axis, entity, now - last_ts,
+                            severity,
+                            axis,
+                            entity,
+                            now - last_ts,
                         )
                     else:
                         self._last_alert[alert_key] = (now, max(new_rank, last_rank))
                         alert = UebaAlert(
                             user_id=entity,
-                            timestamp=datetime.now(timezone.utc),
+                            timestamp=datetime.now(UTC),
                             score=round(score, 4),
                             severity=severity,
                             title=title,
                             detail=detail,
                             evidence=features,
-                            recommended_action=rule_results[0].get("recommended_action", "") if rule_results else "",
+                            recommended_action=(
+                                rule_results[0].get("recommended_action", "")
+                                if rule_results
+                                else ""
+                            ),
                             status="open",
                             rule_name=rule_name,
                             axis=axis,
@@ -257,7 +268,9 @@ class UebaScoringWorker:
                             axis=axis,
                             source_ip=attacker_ip,
                         )
-                        logger.info("UEBA alert: %s on %s user=%s score=%.3f", severity, axis, entity, score)
+                        logger.info(
+                            "UEBA alert: %s on %s user=%s score=%.3f", severity, axis, entity, score
+                        )
             await session.commit()
 
     async def run_once(self) -> None:

@@ -18,10 +18,10 @@ This is a learning exercise to understand how AI models work under the hood.
 ================================================================================
 """
 
-import numpy as np
 import json
 import os
-from typing import List, Dict, Optional
+
+import numpy as np
 
 
 class SimpleNeuralNetwork:
@@ -36,7 +36,7 @@ class SimpleNeuralNetwork:
     This is a simplified implementation for educational purposes.
     """
 
-    def __init__(self, layer_sizes: List[int]):
+    def __init__(self, layer_sizes: list[int]):
         """
         Initialize the neural network.
 
@@ -50,9 +50,7 @@ class SimpleNeuralNetwork:
         # Initialize weights with Xavier initialization
         for i in range(len(layer_sizes) - 1):
             # Xavier initialization for better gradient flow
-            w = np.random.randn(layer_sizes[i], layer_sizes[i + 1]) * np.sqrt(
-                2.0 / layer_sizes[i]
-            )
+            w = np.random.randn(layer_sizes[i], layer_sizes[i + 1]) * np.sqrt(2.0 / layer_sizes[i])
             b = np.zeros((1, layer_sizes[i + 1]))
 
             self.weights.append(w)
@@ -202,7 +200,7 @@ class SecurityRiskClassifier:
         "missing_patch": ["unpatched", "cve-", "vulnerability"],
     }
 
-    def __init__(self, model_path: Optional[str] = None):
+    def __init__(self, model_path: str | None = None):
         """
         Initialize the security classifier.
 
@@ -241,7 +239,7 @@ class SecurityRiskClassifier:
 
         return np.array(features).reshape(1, -1)
 
-    def train(self, training_data: List[Dict]):
+    def train(self, training_data: list[dict]):
         """
         Train the classifier on labeled data.
 
@@ -267,7 +265,7 @@ class SecurityRiskClassifier:
 
         self._save_model()
 
-    def predict(self, vuln_text: str) -> Dict:
+    def predict(self, vuln_text: str) -> dict:
         """
         Predict risk level for a vulnerability.
 
@@ -340,7 +338,7 @@ class SecurityRiskClassifier:
     def load_model(self):
         """Load saved model."""
         if os.path.exists(self.model_path):
-            with open(self.model_path, "r") as f:
+            with open(self.model_path) as f:
                 model_data = json.load(f)
 
             self.nn.layer_sizes = model_data["layer_sizes"]
@@ -353,7 +351,7 @@ class SecurityRiskClassifier:
         return False
 
 
-def generate_training_data() -> List[Dict]:
+def generate_training_data() -> list[dict]:
     """Generate synthetic training data for the classifier."""
     training_data = [
         # Critical

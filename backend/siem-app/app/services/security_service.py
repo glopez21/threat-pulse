@@ -1,18 +1,18 @@
-import re
 import json
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+import redis
+from app.core.config import settings
+from app.models.security import Alert, DetectionRule, LogEntry, ThreatIntelligence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-import redis
-
-from app.models.security import LogEntry, DetectionRule, Alert, ThreatIntelligence
-from app.core.config import settings
 
 
 class LogProcessor:
     @staticmethod
-    def normalize_log(log_data: Dict[str, Any]) -> Dict[str, Any]:
+    def normalize_log(log_data: dict[str, Any]) -> dict[str, Any]:
         normalized = {}
 
         if "message" in log_data:
@@ -61,7 +61,7 @@ class LogProcessor:
         return normalized
 
     @staticmethod
-    def parse_syslog(message: str) -> Dict[str, Any]:
+    def parse_syslog(message: str) -> dict[str, Any]:
         syslog_pattern = r"<(\d+)>(\w+\s+\d+\s+\d+:\d+:\d+)\s+(\S+)\s+(\S+):\s+(.*)"
         match = re.match(syslog_pattern, message)
 
@@ -81,7 +81,7 @@ class LogProcessor:
             }
 
             return {
-                "timestamp": datetime.now(timezone.utc),
+                "timestamp": datetime.now(UTC),
                 "level": level_map.get(severity, "INFO"),
                 "source": host,
                 "message": content,
@@ -93,10 +93,10 @@ class LogProcessor:
 
 class ThreatDetector:
     @staticmethod
-    async def check_log(db: AsyncSession, log: LogEntry) -> List[Dict[str, Any]]:
+    async def check_log(db: AsyncSession, log: LogEntry) -> list[dict[str, Any]]:
         alerts = []
 
-        result = await db.execute(select(DetectionRule).where(DetectionRule.is_enabled == True))
+        result = await db.execute(select(DetectionRule).where(DetectionRule.is_enabled))
         rules = result.scalars().all()
 
         for rule in rules:
@@ -145,7 +145,7 @@ class ThreatDetector:
         return alerts
 
     @staticmethod
-    async def check_threat_intelligence(db: AsyncSession, ip: str) -> Optional[ThreatIntelligence]:
+    async def check_threat_intelligence(db: AsyncSession, ip: str) -> ThreatIntelligence | None:
         if not ip:
             return None
         result = await db.execute(
@@ -159,7 +159,7 @@ class ThreatDetector:
 
 class AlertManager:
     @staticmethod
-    async def create_alert(db: AsyncSession, alert_data: Dict[str, Any]) -> Alert:
+    async def create_alert(db: AsyncSession, alert_data: dict[str, Any]) -> Alert:
         alert = Alert(**alert_data)
         db.add(alert)
         await db.commit()
@@ -167,19 +167,19 @@ class AlertManager:
         return alert
 
     @staticmethod
-    async def acknowledge_alert(db: AsyncSession, alert_id: int, username: str) -> Optional[Alert]:
+    async def acknowledge_alert(db: AsyncSession, alert_id: int, username: str) -> Alert | None:
         result = await db.execute(select(Alert).where(Alert.id == alert_id))
         alert = result.scalar_one_or_none()
         if alert:
             alert.status = "acknowledged"
             alert.acknowledged_by = username
-            alert.acknowledged_at = datetime.now(timezone.utc)
+            alert.acknowledged_at = datetime.now(UTC)
             await db.commit()
             await db.refresh(alert)
         return alert
 
     @staticmethod
-    async def resolve_alert(db: AsyncSession, alert_id: int, action: str) -> Optional[Alert]:
+    async def resolve_alert(db: AsyncSession, alert_id: int, action: str) -> Alert | None:
         result = await db.execute(select(Alert).where(Alert.id == alert_id))
         alert = result.scalar_one_or_none()
         if alert:
@@ -200,11 +200,16 @@ def _get_redis_client() -> redis.Redis:
 
 
 _SEVERITY_MAP = {
-    "critical": "critical", "crit": "critical",
-    "error": "high", "err": "high",
-    "warning": "medium", "warn": "medium",
-    "info": "low", "informational": "low",
-    "debug": "info", "trace": "info",
+    "critical": "critical",
+    "crit": "critical",
+    "error": "high",
+    "err": "high",
+    "warning": "medium",
+    "warn": "medium",
+    "info": "low",
+    "informational": "low",
+    "debug": "info",
+    "trace": "info",
 }
 
 
@@ -213,9 +218,9 @@ def _publish_to_correlation(log: LogEntry):
         r = _get_redis_client()
         severity = _SEVERITY_MAP.get((log.level or "").lower(), "info")
         event_data = {
-            "timestamp": log.timestamp.isoformat()
-            if log.timestamp
-            else datetime.now(timezone.utc).isoformat(),
+            "timestamp": (
+                log.timestamp.isoformat() if log.timestamp else datetime.now(UTC).isoformat()
+            ),
             "source": log.source_name,
             "level": log.level,
             "severity": severity,

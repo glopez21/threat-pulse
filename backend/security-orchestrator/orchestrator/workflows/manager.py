@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 import copy
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import yaml
-
 from orchestrator.automation import AutomationEngine
 
 
@@ -17,8 +16,8 @@ class WorkflowManager:
         self.automation = automation
         self.workflow_file = workflow_file
         self.workflow_file.parent.mkdir(parents=True, exist_ok=True)
-        self.workflows: List[Dict[str, Any]] = []
-        self.tasks: Dict[str, asyncio.Task] = {}
+        self.workflows: list[dict[str, Any]] = []
+        self.tasks: dict[str, asyncio.Task] = {}
         self._lock = asyncio.Lock()
         self.reload()
 
@@ -29,10 +28,12 @@ class WorkflowManager:
         data = yaml.safe_load(self.workflow_file.read_text()) or {}
         self.workflows = data.get("workflows", [])
 
-    def list_workflows(self) -> List[Dict[str, Any]]:
+    def list_workflows(self) -> list[dict[str, Any]]:
         return copy.deepcopy(self.workflows)
 
-    async def run_workflow(self, name: str, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def run_workflow(
+        self, name: str, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         workflow = self._get_workflow(name)
         if not workflow:
             raise ValueError(f"Workflow '{name}' not found")
@@ -49,7 +50,7 @@ class WorkflowManager:
 
         return {"workflow": name, "steps_executed": results}
 
-    def upsert_workflow(self, workflow: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_workflow(self, workflow: dict[str, Any]) -> dict[str, Any]:
         if "name" not in workflow:
             raise ValueError("Workflow must include name")
 
@@ -75,7 +76,9 @@ class WorkflowManager:
             await self.stop_scheduler()
             for workflow in self.workflows:
                 schedule = workflow.get("schedule", {})
-                interval = schedule.get("interval_seconds") or schedule.get("interval_minutes", 0) * 60
+                interval = (
+                    schedule.get("interval_seconds") or schedule.get("interval_minutes", 0) * 60
+                )
                 if interval:
                     self.tasks[workflow["name"]] = asyncio.create_task(
                         self._run_interval(workflow["name"], interval)
@@ -99,13 +102,13 @@ class WorkflowManager:
                 print(f"[workflow] {workflow_name} error: {exc}")
             await asyncio.sleep(interval)
 
-    def _get_workflow(self, name: str) -> Optional[Dict[str, Any]]:
+    def _get_workflow(self, name: str) -> dict[str, Any] | None:
         for workflow in self.workflows:
             if workflow.get("name") == name:
                 return copy.deepcopy(workflow)
         return None
 
-    def _index_of(self, name: str) -> Optional[int]:
+    def _index_of(self, name: str) -> int | None:
         for idx, workflow in enumerate(self.workflows):
             if workflow.get("name") == name:
                 return idx
@@ -113,12 +116,10 @@ class WorkflowManager:
 
     def _persist(self) -> None:
         payload = {"workflows": self.workflows}
-        self.workflow_file.write_text(
-            yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
-        )
+        self.workflow_file.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True))
 
 
-def _render_step(step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+def _render_step(step: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
     rendered = {}
     for key, value in step.items():
         rendered[key] = _render_value(value, context)
@@ -127,7 +128,7 @@ def _render_step(step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any
     return rendered
 
 
-def _render_value(value: Any, context: Dict[str, Any]) -> Any:
+def _render_value(value: Any, context: dict[str, Any]) -> Any:
     if isinstance(value, str):
         return _template(value, context)
     if isinstance(value, dict):
@@ -137,7 +138,7 @@ def _render_value(value: Any, context: Dict[str, Any]) -> Any:
     return value
 
 
-def _template(value: str, context: Dict[str, Any]) -> str:
+def _template(value: str, context: dict[str, Any]) -> str:
     result = value
     for key, ctx_value in context.items():
         placeholder = f"{{{{{key}}}}}"

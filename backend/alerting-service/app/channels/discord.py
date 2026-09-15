@@ -5,12 +5,12 @@ Sends formatted Discord embeds with rich formatting and color coding.
 """
 
 import logging
-from typing import Optional, Dict, Any
+from typing import Any
+
 import httpx
 
 from app.channels.base import BaseChannel
 from app.schemas.alerts import AlertEvent
-
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class DiscordChannel(BaseChannel):
 
     name = "discord"
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None, **kwargs):
+    def __init__(self, config: dict[str, Any] | None = None, **kwargs):
         """
         Initialize Discord channel.
 
@@ -67,7 +67,7 @@ class DiscordChannel(BaseChannel):
         }
         return color_map.get(severity.lower(), 0x6B7280)
 
-    def _format_message_impl(self, alert: AlertEvent) -> Dict[str, Any]:
+    def _format_message_impl(self, alert: AlertEvent) -> dict[str, Any]:
         """
         Format alert as a Discord webhook payload with embeds.
 
@@ -132,7 +132,7 @@ class DiscordChannel(BaseChannel):
             "description": alert.message,
             "color": self._severity_to_color(severity),
             "fields": fields,
-            "footer": {"text": f"ThreatPulse Alerting Service"},
+            "footer": {"text": "ThreatPulse Alerting Service"},
         }
 
         # Add timestamp if available
@@ -148,7 +148,7 @@ class DiscordChannel(BaseChannel):
 
         return payload
 
-    async def _send_async(self, payload: Dict[str, Any]) -> bool:
+    async def _send_async(self, payload: dict[str, Any]) -> bool:
         """
         Send Discord message asynchronously.
 
@@ -180,7 +180,7 @@ class DiscordChannel(BaseChannel):
             logger.error(f"[discord] Unexpected error: {e}")
             return False
 
-    def _send_impl(self, payload: Dict[str, Any]) -> bool:
+    def _send_impl(self, payload: dict[str, Any]) -> bool:
         """
         Synchronous wrapper for async send.
 

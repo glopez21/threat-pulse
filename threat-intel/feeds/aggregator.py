@@ -21,9 +21,7 @@ _HASH_PATTERNS = [
     re.compile(r"^[a-fA-F0-9]{64}$"),
 ]
 _EMAIL_PATTERN = re.compile(r"^[\w\.-]+@[\w\.-]+\.\w+$")
-_DOMAIN_PATTERN = re.compile(
-    r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$"
-)
+_DOMAIN_PATTERN = re.compile(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
 
 
 @dataclass
@@ -222,9 +220,7 @@ class ThreatIntelAggregator:
 
         return aggregated
 
-    async def _query_feed(
-        self, feed: ThreatFeed, ioc: str, ioc_type: IOCType
-    ) -> IOCResult | None:
+    async def _query_feed(self, feed: ThreatFeed, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         try:
             return await feed.query(ioc, ioc_type)
         except Exception:

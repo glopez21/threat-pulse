@@ -1,75 +1,75 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, Field
 
 
 class AuthEventPayload(BaseModel):
     user_id: str
-    timestamp: Optional[datetime] = None
+    timestamp: datetime | None = None
     event_type: str = "login"
-    source_ip: Optional[str] = None
-    geo_city: Optional[str] = None
-    geo_country: Optional[str] = None
-    geo_lat: Optional[float] = None
-    geo_lon: Optional[float] = None
-    device_id: Optional[str] = None
-    user_agent: Optional[str] = None
+    source_ip: str | None = None
+    geo_city: str | None = None
+    geo_country: str | None = None
+    geo_lat: float | None = None
+    geo_lon: float | None = None
+    device_id: str | None = None
+    user_agent: str | None = None
     success: bool = True
-    failure_reason: Optional[str] = None
-    auth_method: Optional[str] = None
-    raw_event: Optional[Dict[str, Any]] = None
+    failure_reason: str | None = None
+    auth_method: str | None = None
+    raw_event: dict[str, Any] | None = None
 
 
 class NetEventPayload(BaseModel):
     host_id: str
-    timestamp: Optional[datetime] = None
-    src_ip: Optional[str] = None
-    dst_ip: Optional[str] = None
-    dst_port: Optional[int] = None
-    protocol: Optional[str] = None
+    timestamp: datetime | None = None
+    src_ip: str | None = None
+    dst_ip: str | None = None
+    dst_port: int | None = None
+    protocol: str | None = None
     bytes_sent: int = 0
     bytes_received: int = 0
-    duration_sec: Optional[float] = None
-    dns_query: Optional[str] = None
-    conn_state: Optional[str] = None
-    raw_event: Optional[Dict[str, Any]] = None
+    duration_sec: float | None = None
+    dns_query: str | None = None
+    conn_state: str | None = None
+    raw_event: dict[str, Any] | None = None
 
 
 class DataEventPayload(BaseModel):
     user_id: str
-    timestamp: Optional[datetime] = None
-    resource_path: Optional[str] = None
-    resource_type: Optional[str] = None
+    timestamp: datetime | None = None
+    resource_path: str | None = None
+    resource_type: str | None = None
     operation: str = "read"
     bytes_read: int = 0
     bytes_written: int = 0
     is_sensitive: bool = False
-    classification_label: Optional[str] = None
-    app_name: Optional[str] = None
-    raw_event: Optional[Dict[str, Any]] = None
+    classification_label: str | None = None
+    app_name: str | None = None
+    raw_event: dict[str, Any] | None = None
 
 
 class ProcEventPayload(BaseModel):
     host_id: str
-    timestamp: Optional[datetime] = None
-    process_name: Optional[str] = None
-    process_path: Optional[str] = None
-    parent_process_name: Optional[str] = None
-    parent_process_path: Optional[str] = None
-    command_line: Optional[str] = None
-    user_id: Optional[str] = None
-    dll_loaded: Optional[List[str]] = None
-    script_content: Optional[str] = None
-    exit_code: Optional[int] = None
-    raw_event: Optional[Dict[str, Any]] = None
+    timestamp: datetime | None = None
+    process_name: str | None = None
+    process_path: str | None = None
+    parent_process_name: str | None = None
+    parent_process_path: str | None = None
+    command_line: str | None = None
+    user_id: str | None = None
+    dll_loaded: list[str] | None = None
+    script_content: str | None = None
+    exit_code: int | None = None
+    raw_event: dict[str, Any] | None = None
 
 
 class UserScoreResponse(BaseModel):
     user_id: str
     axis: str
     score: float
-    features: Dict[str, float]
+    features: dict[str, float]
     timestamp: datetime
 
 
@@ -77,12 +77,12 @@ class ScoreTimelinePoint(BaseModel):
     timestamp: datetime
     score: float
     axis: str
-    features: Dict[str, float]
+    features: dict[str, float]
 
 
 class ScoreTimelineResponse(BaseModel):
     user_id: str
-    points: List[ScoreTimelinePoint]
+    points: list[ScoreTimelinePoint]
 
 
 class UebaAlertResponse(BaseModel):
@@ -92,12 +92,12 @@ class UebaAlertResponse(BaseModel):
     score: float
     severity: str
     title: str
-    detail: Optional[str]
-    evidence: Optional[Union[list, dict]]
-    recommended_action: Optional[str]
+    detail: str | None
+    evidence: list | dict | None
+    recommended_action: str | None
     status: str
-    rule_name: Optional[str]
-    axis: Optional[str]
+    rule_name: str | None
+    axis: str | None
 
 
 class AlertStatusUpdate(BaseModel):
@@ -105,7 +105,7 @@ class AlertStatusUpdate(BaseModel):
 
 
 class AlertListResponse(BaseModel):
-    alerts: List[UebaAlertResponse]
+    alerts: list[UebaAlertResponse]
     total: int
 
 
@@ -115,12 +115,12 @@ class UserSummaryResponse(BaseModel):
     department: str = "Unknown"
     score: float
     severity: str
-    axes_triggered: List[str]
+    axes_triggered: list[str]
     last_activity: datetime
 
 
 class UserListResponse(BaseModel):
-    users: List[UserSummaryResponse]
+    users: list[UserSummaryResponse]
     total: int
 
 

@@ -4,7 +4,9 @@ from tools.base import BaseTool
 
 class NotifyAnalyst(BaseTool):
     name = "notify_analyst"
-    description = "Send a notification to a human SOC analyst with findings or request for assistance"
+    description = (
+        "Send a notification to a human SOC analyst with findings or request for assistance"
+    )
     parameters = {
         "type": "object",
         "properties": {

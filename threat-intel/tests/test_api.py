@@ -106,14 +106,17 @@ class TestEnrich:
 
 class TestNotify:
     def test_notify_adds_entry(self):
-        resp = client.post("/api/threatintel/notify", json={
-            "type": "ip",
-            "value": "5.6.7.8",
-            "threat_type": "Scanner",
-            "confidence": 50,
-            "source": "Test",
-            "last_seen": datetime.now().isoformat(),
-        })
+        resp = client.post(
+            "/api/threatintel/notify",
+            json={
+                "type": "ip",
+                "value": "5.6.7.8",
+                "threat_type": "Scanner",
+                "confidence": 50,
+                "source": "Test",
+                "last_seen": datetime.now().isoformat(),
+            },
+        )
         assert resp.status_code == 200
         assert resp.json()["status"] == "registered"
 
@@ -145,11 +148,14 @@ class TestStats:
 
 class TestWebhooks:
     def test_register_webhook(self):
-        resp = client.post("/api/threatintel/webhooks", json={
-            "name": "test-webhook",
-            "url": "http://example.com/hook",
-            "events": ["threat_detected"],
-        })
+        resp = client.post(
+            "/api/threatintel/webhooks",
+            json={
+                "name": "test-webhook",
+                "url": "http://example.com/hook",
+                "events": ["threat_detected"],
+            },
+        )
         assert resp.status_code == 200
 
     def test_list_webhooks(self):

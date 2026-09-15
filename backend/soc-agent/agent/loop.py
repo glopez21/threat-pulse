@@ -1,15 +1,16 @@
 import json
 import logging
 import uuid
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
-from config import settings
-from llm.client import OllamaClient
-from agent.prompt import PromptBuilder
-from agent.parser import LLMOutputParser
 from agent.memory import AgentMemory
+from agent.parser import LLMOutputParser
+from agent.prompt import PromptBuilder
 from db.database import async_session_factory
 from db.models import AgentSession, ApprovalRequest
+from llm.client import OllamaClient
+
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,9 @@ class ReActAgentLoop:
                 except json.JSONDecodeError:
                     conclusion_data = {"conclusion": parsed.action_input}
                 conclusion = conclusion_data.get("conclusion", parsed.action_input)
-                await self.memory.persist_turn(turn, parsed.thought, "FINAL_ANSWER", conclusion_data, None)
+                await self.memory.persist_turn(
+                    turn, parsed.thought, "FINAL_ANSWER", conclusion_data, None
+                )
                 await self.memory.save_conclusion(conclusion)
                 yield {"type": "conclusion", "conclusion": conclusion, "data": conclusion_data}
                 break
@@ -89,7 +92,12 @@ class ReActAgentLoop:
             action_input_dict = self._parse_action_input(parsed.action_input)
             observation = await self._execute_action(parsed.action, action_input_dict, turn)
 
-            yield {"type": "observation", "turn": turn, "action": parsed.action, "observation": observation}
+            yield {
+                "type": "observation",
+                "turn": turn,
+                "action": parsed.action,
+                "observation": observation,
+            }
 
             self.memory.add_turn("user", f"Observation: {observation}")
             messages.append({"role": "assistant", "content": content})
@@ -106,9 +114,9 @@ class ReActAgentLoop:
         if turn >= self.max_turns:
             async with async_session_factory() as session:
                 result = await session.execute(
-                    __import__("sqlalchemy").select(AgentSession).where(
-                        AgentSession.session_id == self.session_id
-                    )
+                    __import__("sqlalchemy")
+                    .select(AgentSession)
+                    .where(AgentSession.session_id == self.session_id)
                 )
                 agent_session = result.scalar_one_or_none()
                 if agent_session:
@@ -135,12 +143,14 @@ class ReActAgentLoop:
             logger.exception(f"Tool execution failed: {action}")
             return f"Error executing {action}: {e}"
 
-    async def _create_approval_request(self, action: str, action_input: dict, turn: int) -> ApprovalRequest:
+    async def _create_approval_request(
+        self, action: str, action_input: dict, turn: int
+    ) -> ApprovalRequest:
         async with async_session_factory() as session:
             result = await session.execute(
-                __import__("sqlalchemy").select(AgentSession).where(
-                    AgentSession.session_id == self.session_id
-                )
+                __import__("sqlalchemy")
+                .select(AgentSession)
+                .where(AgentSession.session_id == self.session_id)
             )
             agent_session = result.scalar_one_or_none()
             if not agent_session:
@@ -168,7 +178,9 @@ class ReActAgentLoop:
             return {"input": raw}
 
 
-async def run_agent_stream(alert_data: dict, alert_id: str | None = None, registry=None, prompt_builder=None):
+async def run_agent_stream(
+    alert_data: dict, alert_id: str | None = None, registry=None, prompt_builder=None
+):
     loop = ReActAgentLoop(
         alert_data=alert_data,
         alert_id=alert_id,

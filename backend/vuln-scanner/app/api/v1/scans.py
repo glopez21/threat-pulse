@@ -1,26 +1,23 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.core.database import get_db
+from app.models.vulnerability import Scan, Target, Vulnerability
 from app.schemas.vulnerability import (
-    TargetCreate,
-    TargetResponse,
+    ReportResponse,
     ScanCreate,
     ScanResponse,
-    ReportResponse,
+    TargetCreate,
+    TargetResponse,
 )
-from app.models.vulnerability import Target, Scan, Vulnerability
 from app.services.scanner_service import ScanOrchestrator
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
 
-@router.post(
-    "/targets", response_model=TargetResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/targets", response_model=TargetResponse, status_code=status.HTTP_201_CREATED)
 async def create_target(target_data: TargetCreate, db: AsyncSession = Depends(get_db)):
     target = Target(**target_data.model_dump())
     db.add(target)
@@ -29,46 +26,36 @@ async def create_target(target_data: TargetCreate, db: AsyncSession = Depends(ge
     return target
 
 
-@router.get("/targets", response_model=List[TargetResponse])
+@router.get("/targets", response_model=list[TargetResponse])
 async def list_targets(active_only: bool = False, db: AsyncSession = Depends(get_db)):
     stmt = select(Target)
     if active_only:
-        stmt = stmt.where(Target.is_active == True)
+        stmt = stmt.where(Target.is_active)
     result = await db.execute(stmt)
     return result.scalars().all()
 
 
 @router.get("/targets/{target_id}", response_model=TargetResponse)
 async def get_target(target_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Target).where(Target.id == target_id)
-    )
+    result = await db.execute(select(Target).where(Target.id == target_id))
     target = result.scalar_one_or_none()
     if not target:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Target not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target not found")
     return target
 
 
 @router.post("/targets/{target_id}/scan", response_model=ScanResponse)
-async def scan_target(
-    target_id: int, scan_type: str = "basic", db: AsyncSession = Depends(get_db)
-):
-    result = await db.execute(
-        select(Target).where(Target.id == target_id)
-    )
+async def scan_target(target_id: int, scan_type: str = "basic", db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Target).where(Target.id == target_id))
     target = result.scalar_one_or_none()
     if not target:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Target not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target not found")
 
     scan = Scan(
         target_id=target_id,
         scan_type=scan_type,
         status="running",
-        start_time=datetime.now(timezone.utc),
+        start_time=datetime.now(UTC),
     )
     db.add(scan)
     await db.commit()
@@ -92,21 +79,21 @@ async def scan_target(
             db.add(vulnerability)
 
     scan.status = "completed"
-    scan.end_time = datetime.now(timezone.utc)
+    scan.end_time = datetime.now(UTC)
     scan.hosts_scanned = len(results["hosts"])
     scan.vulnerabilities_found = results["total_vulnerabilities"]
     scan.results = results
 
-    target.last_scan_at = datetime.now(timezone.utc)
+    target.last_scan_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(scan)
     return scan
 
 
-@router.get("", response_model=List[ScanResponse])
+@router.get("", response_model=list[ScanResponse])
 async def list_scans(
-    status: Optional[str] = None,
+    status: str | None = None,
     skip: int = 0,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
@@ -114,9 +101,7 @@ async def list_scans(
     stmt = select(Scan)
     if status:
         stmt = stmt.where(Scan.status == status)
-    result = await db.execute(
-        stmt.order_by(Scan.created_at.desc()).offset(skip).limit(limit)
-    )
+    result = await db.execute(stmt.order_by(Scan.created_at.desc()).offset(skip).limit(limit))
     return result.scalars().all()
 
 
@@ -125,9 +110,7 @@ async def create_scan(scan_data: ScanCreate, db: AsyncSession = Depends(get_db))
     target_ips = scan_data.target_ips or []
 
     if scan_data.target_id:
-        result = await db.execute(
-            select(Target).where(Target.id == scan_data.target_id)
-        )
+        result = await db.execute(select(Target).where(Target.id == scan_data.target_id))
         target = result.scalar_one_or_none()
         if target:
             target_ips.append(target.ip_address)
@@ -147,38 +130,26 @@ async def create_scan(scan_data: ScanCreate, db: AsyncSession = Depends(get_db))
 
 @router.get("/{scan_id}", response_model=ScanResponse)
 async def get_scan(scan_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Scan).where(Scan.id == scan_id)
-    )
+    result = await db.execute(select(Scan).where(Scan.id == scan_id))
     scan = result.scalar_one_or_none()
     if not scan:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
     return scan
 
 
 @router.get("/{scan_id}/report", response_model=ReportResponse)
 async def get_scan_report(scan_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Scan).where(Scan.id == scan_id)
-    )
+    result = await db.execute(select(Scan).where(Scan.id == scan_id))
     scan = result.scalar_one_or_none()
     if not scan:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found"
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan not found")
 
-    result = await db.execute(
-        select(Vulnerability).where(Vulnerability.scan_id == scan_id)
-    )
+    result = await db.execute(select(Vulnerability).where(Vulnerability.scan_id == scan_id))
     vulnerabilities = result.scalars().all()
 
     targets = []
     if scan.target_id:
-        result = await db.execute(
-            select(Target).where(Target.id == scan.target_id)
-        )
+        result = await db.execute(select(Target).where(Target.id == scan.target_id))
         target = result.scalar_one_or_none()
         if target:
             targets.append(target.ip_address)

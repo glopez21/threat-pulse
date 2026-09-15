@@ -21,14 +21,14 @@ Options:
 ================================================================================
 """
 
-import sys
 import os
+import sys
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from orchestrator.runner import OrchestratorRunner
 from orchestrator.config import OrchestratorConfig
+from orchestrator.runner import OrchestratorRunner
 
 
 def main():
@@ -54,9 +54,7 @@ AI Backends:
     parser.add_argument("--target", "-t", help="Target host/network to scan")
     parser.add_argument("--scan", help="Alias for --target")
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
-    parser.add_argument(
-        "--interactive", "-i", action="store_true", help="Interactive mode"
-    )
+    parser.add_argument("--interactive", "-i", action="store_true", help="Interactive mode")
     parser.add_argument(
         "--ai",
         "-a",
@@ -115,7 +113,7 @@ AI Backends:
                 break
 
     elif target:
-        results = runner.run_full_assessment(target)
+        runner.run_full_assessment(target)
     else:
         parser.print_help()
 

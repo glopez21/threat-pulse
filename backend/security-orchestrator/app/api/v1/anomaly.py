@@ -1,4 +1,3 @@
-
 import os
 import sys
 from typing import Any
@@ -9,9 +8,7 @@ from pydantic import BaseModel
 
 sys.path.insert(
     0,
-    os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    ),
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
 )
 from app.services.ml_pipeline import (
     delete_model,
@@ -92,9 +89,7 @@ async def train_baseline(request: TrainRequest):
         elif request.data_type == "process":
             stats = detector.train_process_baseline(df)
         else:
-            raise HTTPException(
-                status_code=400, detail=f"Unknown data type: {request.data_type}"
-            )
+            raise HTTPException(status_code=400, detail=f"Unknown data type: {request.data_type}")
 
         return {
             "status": "trained",
@@ -126,9 +121,7 @@ async def auto_train(request: AutoTrainRequest):
         elif request.data_type == "process":
             stats = detector.train_process_baseline(df)
         else:
-            raise HTTPException(
-                status_code=400, detail=f"Unknown data type: {request.data_type}"
-            )
+            raise HTTPException(status_code=400, detail=f"Unknown data type: {request.data_type}")
 
         saved_path = None
         if request.save:
@@ -224,9 +217,7 @@ async def detect_anomaly(request: AnomalyRequest):
                 detector.train_user_baseline(get_default_user_data())
             result = detector.detect_user_anomaly(arr)
         else:
-            raise HTTPException(
-                status_code=400, detail=f"Unknown data type: {request.data_type}"
-            )
+            raise HTTPException(status_code=400, detail=f"Unknown data type: {request.data_type}")
 
         return result
     except Exception as e:
