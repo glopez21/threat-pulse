@@ -37,7 +37,7 @@ from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.app_name,
-    description="Visual SOAR workflow builder — create, validate, and execute security automation playbooks.",
+    description="Visual SOAR workflow builder — create, validate, and execute security automation playbooks.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",

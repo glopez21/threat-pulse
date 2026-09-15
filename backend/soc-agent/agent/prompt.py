@@ -68,7 +68,7 @@ class PromptBuilder:
     def build_alert_context(self, alert_data: dict) -> str:
         import json
 
-        return f"ALERT DATA:\n{json.dumps(alert_data, indent=2)}\n\nInvestigate this alert and determine the appropriate response."
+        return f"ALERT DATA:\n{json.dumps(alert_data, indent=2)}\n\nInvestigate this alert and determine the appropriate response."  # noqa: E501
 
     def build_messages(self, alert_data: dict, history: list[dict] | None = None) -> list[dict]:
         messages = [self.build_system_message()]

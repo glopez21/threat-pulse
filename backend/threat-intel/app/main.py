@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    description="Threat intelligence enrichment from multiple sources with async PostgreSQL persistence.",
+    description="Threat intelligence enrichment from multiple sources with async PostgreSQL persistence.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
 )

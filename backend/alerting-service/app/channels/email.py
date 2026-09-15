@@ -115,13 +115,13 @@ This alert was sent by ThreatPulse Alerting Service.
         if metadata:
             for key, value in metadata.items():
                 if key not in ["timestamp", "mitre_techniques", "event_count"]:
-                    metadata_rows += f"<tr><td><strong>{key}:</strong></td><td>{html.escape(str(value))}</td></tr>"
+                    metadata_rows += f"<tr><td><strong>{key}:</strong></td><td>{html.escape(str(value))}</td></tr>"  # noqa: E501
 
         # MITRE techniques
         mitre_row = ""
         if metadata.get("mitre_techniques"):
             techniques = ", ".join(metadata["mitre_techniques"])
-            mitre_row = f"<tr><td><strong>MITRE ATT&CK:</strong></td><td>{html.escape(techniques)}</td></tr>"
+            mitre_row = f"<tr><td><strong>MITRE ATT&CK:</strong></td><td>{html.escape(techniques)}</td></tr>"  # noqa: E501
 
         return f"""
 <!DOCTYPE html>

@@ -36,7 +36,7 @@ async def trigger_triage(request: TriageRequest):
     return TriageResponse(
         session_id=session_id,
         status="running",
-        message="Agent investigation started. Use GET /sessions/{session_id}/stream to follow progress.",
+        message="Agent investigation started. Use GET /sessions/{session_id}/stream to follow progress.",  # noqa: E501
     )
 
 

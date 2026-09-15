@@ -16,7 +16,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Enrichment Service",
-    description="Data enrichment service for ThreatPulse. Provides GeoIP lookup, reverse DNS resolution, and threat intelligence correlation.",
+    description="Data enrichment service for ThreatPulse. Provides GeoIP lookup, reverse DNS resolution, and threat intelligence correlation.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
 )

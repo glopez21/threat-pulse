@@ -90,7 +90,7 @@ async def list_templates():
     templates = {
         "malware_containment": {
             "name": "Malware Containment",
-            "description": "Automated response to malware detection — enrich, block, isolate, notify",
+            "description": "Automated response to malware detection — enrich, block, isolate, notify",  # noqa: E501
             "trigger_type": "event",
             "steps": [
                 {

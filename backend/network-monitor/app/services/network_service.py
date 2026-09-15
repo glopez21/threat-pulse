@@ -109,9 +109,7 @@ class IntrusionDetector:
     @staticmethod
     async def check_signatures(db: AsyncSession, flow_data: dict[str, Any]) -> list[IntrusionAlert]:
         alerts = []
-        result = await db.execute(
-            select(DetectionSignature).where(DetectionSignature.is_enabled)
-        )
+        result = await db.execute(select(DetectionSignature).where(DetectionSignature.is_enabled))
         signatures = result.scalars().all()
 
         for sig in signatures:

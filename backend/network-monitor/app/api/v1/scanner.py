@@ -43,7 +43,7 @@ async def scan_ports(request: ScanRequest):
         raise HTTPException(
             status_code=400,
             detail=f"Cannot resolve host: {request.host}. "
-            f"If scanning your local network, ensure the service is running with host network access.",
+            f"If scanning your local network, ensure the service is running with host network access.",  # noqa: E501
         )
 
     scanner = PortScanner(timeout=request.timeout)

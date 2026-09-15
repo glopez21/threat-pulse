@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    description="Proactive threat hunting with Sigma rules, YARA rules, MITRE ATT&CK mapping, and hunt session management.",
+    description="Proactive threat hunting with Sigma rules, YARA rules, MITRE ATT&CK mapping, and hunt session management.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",

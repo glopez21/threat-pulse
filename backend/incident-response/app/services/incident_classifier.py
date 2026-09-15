@@ -255,7 +255,7 @@ class IncidentClassifier:
 
         for incident in incidents:
             # Combine title and description
-            text = f"{incident['title']} {incident.get('description', '')} {incident.get('metadata', '')}"
+            text = f"{incident['title']} {incident.get('description', '')} {incident.get('metadata', '')}"  # noqa: E501
             texts.append(text)
             categories.append(incident["category"])
             severities.append(incident.get("severity", "MEDIUM"))

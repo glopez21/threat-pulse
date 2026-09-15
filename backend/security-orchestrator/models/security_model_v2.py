@@ -653,7 +653,7 @@ class DeepNeuralNetwork:
             if verbose and (epoch + 1) % 10 == 0:
                 val_str = f", Val Acc: {val_acc:.3f}" if val_acc else ""
                 print(
-                    f"Epoch {epoch + 1}/{epochs}, Loss: {avg_loss:.4f}, Acc: {accuracy:.3f}{val_str}"
+                    f"Epoch {epoch + 1}/{epochs}, Loss: {avg_loss:.4f}, Acc: {accuracy:.3f}{val_str}"  # noqa: E501
                 )
 
     def save(self, filepath: str):
@@ -1306,7 +1306,7 @@ def create_sample_data() -> tuple[list[str], list[str], list[float]]:
     data = [
         # CRITICAL vulnerabilities
         (
-            "SQL injection in login form allows attacker to execute arbitrary SQL commands and access database",
+            "SQL injection in login form allows attacker to execute arbitrary SQL commands and access database",  # noqa: E501
             "CRITICAL",
             9.8,
         ),
@@ -1408,7 +1408,7 @@ def main():
     print("\n[*] Testing predictions...")
     test_cases = [
         {
-            "description": "SQL injection vulnerability in user registration form allows attackers to extract password hashes",
+            "description": "SQL injection vulnerability in user registration form allows attackers to extract password hashes",  # noqa: E501
             "cvss": 9.1,
         },
         {
@@ -1416,7 +1416,7 @@ def main():
             "cvss": 3.2,
         },
         {
-            "description": "Cross-site scripting in search bar allows execution of arbitrary JavaScript",
+            "description": "Cross-site scripting in search bar allows execution of arbitrary JavaScript",  # noqa: E501
             "cvss": 6.1,
         },
     ]

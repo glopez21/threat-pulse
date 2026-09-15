@@ -235,7 +235,7 @@ class TelegramChannel(BaseChannel):
         """
         test_alert = AlertEvent(
             title="Test Alert from ThreatPulse",
-            message="This is a test notification to verify the Telegram integration is working correctly.",
+            message="This is a test notification to verify the Telegram integration is working correctly.",  # noqa: E501
             severity="info",
             source="ThreatPulse Alerting Service",
         )

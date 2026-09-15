@@ -68,7 +68,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
     rules = [
         {
             "name": "brute_force_ssh",
-            "description": "Multiple SSH authentication failures from same source IP indicates brute force attempt",
+            "description": "Multiple SSH authentication failures from same source IP indicates brute force attempt",  # noqa: E501
             "severity": "high",
             "correlation_type": "threshold",
             "conditions": [
@@ -87,7 +87,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "port_scan",
-            "description": "Multiple connection attempts to different ports from same source indicates port scanning",
+            "description": "Multiple connection attempts to different ports from same source indicates port scanning",  # noqa: E501
             "severity": "medium",
             "correlation_type": "threshold",
             "conditions": [
@@ -103,7 +103,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "privilege_escalation",
-            "description": "Privilege escalation indicators: sudo failures, setuid execution, root access attempts",
+            "description": "Privilege escalation indicators: sudo failures, setuid execution, root access attempts",  # noqa: E501
             "severity": "critical",
             "correlation_type": "sequence",
             "conditions": [
@@ -123,7 +123,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "data_exfiltration",
-            "description": "Large data transfers or unusual outbound connections suggesting data exfiltration",
+            "description": "Large data transfers or unusual outbound connections suggesting data exfiltration",  # noqa: E501
             "severity": "critical",
             "correlation_type": "aggregation",
             "conditions": [
@@ -139,7 +139,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "web_attack_chain",
-            "description": "Sequence of web attacks: reconnaissance followed by exploitation attempts",
+            "description": "Sequence of web attacks: reconnaissance followed by exploitation attempts",  # noqa: E501
             "severity": "high",
             "correlation_type": "sequence",
             "conditions": [
@@ -155,7 +155,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "malware_indicators",
-            "description": "Malware behavior indicators: suspicious processes, registry changes, file downloads",
+            "description": "Malware behavior indicators: suspicious processes, registry changes, file downloads",  # noqa: E501
             "severity": "critical",
             "correlation_type": "threshold",
             "conditions": [
@@ -174,7 +174,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "account_compromise",
-            "description": "Account compromise indicators: login from unusual location, privilege changes, lateral movement",
+            "description": "Account compromise indicators: login from unusual location, privilege changes, lateral movement",  # noqa: E501
             "severity": "high",
             "correlation_type": "sequence",
             "conditions": [
@@ -194,7 +194,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "lateral_movement",
-            "description": "Lateral movement indicators: multiple internal connections, remote execution, credential reuse",
+            "description": "Lateral movement indicators: multiple internal connections, remote execution, credential reuse",  # noqa: E501
             "severity": "high",
             "correlation_type": "threshold",
             "conditions": [
@@ -210,7 +210,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "service_disruption",
-            "description": "Service disruption indicators: service crashes, restarts, resource exhaustion",
+            "description": "Service disruption indicators: service crashes, restarts, resource exhaustion",  # noqa: E501
             "severity": "medium",
             "correlation_type": "aggregation",
             "conditions": [
@@ -229,7 +229,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "suspicious_process",
-            "description": "Suspicious process execution: encoded commands, temporary directories, unusual parents",
+            "description": "Suspicious process execution: encoded commands, temporary directories, unusual parents",  # noqa: E501
             "severity": "medium",
             "correlation_type": "threshold",
             "conditions": [
@@ -248,7 +248,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "c2_beaconing",
-            "description": "C2 beaconing detected: periodic check-ins to external endpoint with low-jitter intervals",
+            "description": "C2 beaconing detected: periodic check-ins to external endpoint with low-jitter intervals",  # noqa: E501
             "severity": "critical",
             "correlation_type": "threshold",
             "conditions": [
@@ -266,7 +266,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "dga_detection",
-            "description": "Domain Generation Algorithm (DGA) detected: algorithmically generated domain name suggesting C2 communication",
+            "description": "Domain Generation Algorithm (DGA) detected: algorithmically generated domain name suggesting C2 communication",  # noqa: E501
             "severity": "high",
             "correlation_type": "pattern",
             "conditions": [
@@ -282,7 +282,7 @@ def _get_default_rules() -> list[dict[str, Any]]:
         },
         {
             "name": "c2_framework_signature",
-            "description": "Known C2 framework signature matched: Cobalt Strike, Metasploit, Sliver, Havoc, or similar",
+            "description": "Known C2 framework signature matched: Cobalt Strike, Metasploit, Sliver, Havoc, or similar",  # noqa: E501
             "severity": "critical",
             "correlation_type": "pattern",
             "conditions": [
@@ -575,7 +575,7 @@ class CorrelationEngine:
             "rule_description": rule.get("description", ""),
             "title": rule["name"].replace("_", " ").title(),
             "severity": severity,
-            "message": f"Correlation rule '{rule['name']}' triggered: {rule.get('description', '')}",
+            "message": f"Correlation rule '{rule['name']}' triggered: {rule.get('description', '')}",  # noqa: E501
             "attack_phase": kill_chain.replace("_", " ").title(),
             "kill_chain_stage": kill_chain,
             "source": "correlation",

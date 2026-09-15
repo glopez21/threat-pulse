@@ -76,7 +76,7 @@ class EvidenceCollector:
 
             collected.append(
                 {
-                    "item_id": f"EV-{datetime.now(UTC).strftime('%Y%m%d')}-{hash(file_name) % 10000:04d}",
+                    "item_id": f"EV-{datetime.now(UTC).strftime('%Y%m%d')}-{hash(file_name) % 10000:04d}",  # noqa: E501
                     "evidence_type": etype,
                     "description": info.get("description", etype),
                     "source_host": target_host,

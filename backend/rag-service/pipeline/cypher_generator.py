@@ -24,7 +24,7 @@ class CypherQueryGenerator:
 
         system_prompt = system_prompt.replace("{schema}", schema)
 
-        user_prompt = f"Natural language question: {question}\n\nGenerate only the Cypher query with no explanation."
+        user_prompt = f"Natural language question: {question}\n\nGenerate only the Cypher query with no explanation."  # noqa: E501
 
         raw_query = await self._llm.generate(user_prompt, system_prompt=system_prompt)
 

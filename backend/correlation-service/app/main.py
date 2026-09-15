@@ -38,7 +38,7 @@ from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title="Correlation Service",
-    description="Alert correlation engine for ThreatPulse. Analyzes event streams for multi-step attack patterns using threshold, sequence, and aggregation rules mapped to MITRE ATT&CK.",
+    description="Alert correlation engine for ThreatPulse. Analyzes event streams for multi-step attack patterns using threshold, sequence, and aggregation rules mapped to MITRE ATT&CK.",  # noqa: E501
     version="2.0.0",
     lifespan=lifespan,
 )

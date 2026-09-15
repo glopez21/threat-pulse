@@ -214,7 +214,7 @@ class NetworkMonitor:
     def _print_stats(self):
         """Print current statistics."""
         console.print(
-            f"\n[dim]Packets: {self.packet_count} | IPs: {len(self.unique_ips)} | Alerts: {len(self.alerts)}[/dim]"
+            f"\n[dim]Packets: {self.packet_count} | IPs: {len(self.unique_ips)} | Alerts: {len(self.alerts)}[/dim]"  # noqa: E501
         )
 
     def _print_summary(self):

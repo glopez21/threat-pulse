@@ -73,6 +73,16 @@ select = ["E", "F", "I", "N", "W", "UP"]
 "backend/rag-service/**" = ["N999"]
 "backend/soc-agent/**" = ["N999"]
 "backend/ueba-service/**" = ["N999"]
+# Long literal template content (CSS/HTML/SQL/Cypher) that must stay on a
+# single physical line; black cannot wrap string content.
+"backend/alerting-service/app/channels/email.py" = ["E501"]
+"backend/graph-service/app/services/blast_radius.py" = ["E501"]
+"backend/rag-service/pipeline/answer_synthesizer.py" = ["E501"]
+"backend/rag-service/pipeline/cypher_generator.py" = ["E501"]
+"backend/security-automation/report_generator.py" = ["E501"]
+"backend/siem-dashboard/database.py" = ["E501"]
+"backend/siem-dashboard/alerts.py" = ["E501"]
+"backend/soc-agent/agent/prompt.py" = ["E501"]
 
 [tool.black]
 line-length = 100

@@ -67,7 +67,7 @@ class AgentMemory:
                 if turn.thought:
                     content = f"Thought: {turn.thought}"
                     if turn.action:
-                        content += f"\nAction: {turn.action}\nActionInput: {json.dumps(turn.action_input) if turn.action_input else ''}"
+                        content += f"\nAction: {turn.action}\nActionInput: {json.dumps(turn.action_input) if turn.action_input else ''}"  # noqa: E501
                     history.append({"role": "assistant", "content": content})
                 if turn.observation:
                     history.append({"role": "user", "content": f"Observation: {turn.observation}"})

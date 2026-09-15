@@ -356,11 +356,11 @@ def generate_training_data() -> list[dict]:
     training_data = [
         # Critical
         {
-            "text": "Remote code execution vulnerability allows attackers to execute arbitrary commands on the server",
+            "text": "Remote code execution vulnerability allows attackers to execute arbitrary commands on the server",  # noqa: E501
             "risk_level": 0.95,
         },
         {
-            "text": "SQL injection in login form allows attackers to bypass authentication and access database",
+            "text": "SQL injection in login form allows attackers to bypass authentication and access database",  # noqa: E501
             "risk_level": 0.9,
         },
         {

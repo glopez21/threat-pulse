@@ -354,13 +354,13 @@ def get_stats():
 
     # Top source IPs
     c.execute(
-        """SELECT source_ip, COUNT(*) as count FROM logs WHERE source_ip != 'unknown' GROUP BY source_ip ORDER BY count DESC LIMIT 5"""
+        """SELECT source_ip, COUNT(*) as count FROM logs WHERE source_ip != 'unknown' GROUP BY source_ip ORDER BY count DESC LIMIT 5"""  # noqa: E501
     )
     top_ips = [{"ip": row[0], "count": row[1]} for row in c.fetchall()]
 
     # Alerts by type
     c.execute(
-        """SELECT signature, COUNT(*) as count FROM alerts GROUP BY signature ORDER BY count DESC LIMIT 5"""
+        """SELECT signature, COUNT(*) as count FROM alerts GROUP BY signature ORDER BY count DESC LIMIT 5"""  # noqa: E501
     )
     top_signatures = [{"type": row[0], "count": row[1]} for row in c.fetchall()]
 

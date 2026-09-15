@@ -273,7 +273,7 @@ class AlertSubscriber:
                     for inc in existing.json():
                         if inc.get("title") == alert.title[:500]:
                             logger.info(
-                                f"Open incident already exists for alert {alert.alert_id}: {alert.title[:50]}"
+                                f"Open incident already exists for alert {alert.alert_id}: {alert.title[:50]}"  # noqa: E501
                             )
                             return False
                 resp = await client.post(

@@ -37,7 +37,7 @@ from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.app_name,
-    description="Automated forensic evidence collection with chain-of-custody tracking for incident response.",
+    description="Automated forensic evidence collection with chain-of-custody tracking for incident response.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",

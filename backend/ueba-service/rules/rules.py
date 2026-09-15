@@ -38,7 +38,7 @@ class ImpossibleTravelRule(Rule):
                     "max_reasonable_speed": max_reasonable_speed,
                     "locations": features.get("locations", []),
                 },
-                "recommended_action": "Verify with user, force password reset, review data access logs",
+                "recommended_action": "Verify with user, force password reset, review data access logs",  # noqa: E501
             }
         return None
 
@@ -70,7 +70,7 @@ class DataHoardingRule(Rule):
                     "z_score": round(z_score, 2),
                     "baseline_mean": mean_files,
                 },
-                "recommended_action": "Review data access logs, verify business need, check for data exfiltration",
+                "recommended_action": "Review data access logs, verify business need, check for data exfiltration",  # noqa: E501
             }
         return None
 
@@ -133,7 +133,7 @@ class SuspiciousProcessTreeRule(Rule):
                     "suspicious_command": suspicious_cmd,
                     "suspicious_parent": suspicious_parent,
                 },
-                "recommended_action": "Investigate process tree, check user context, review command line arguments",
+                "recommended_action": "Investigate process tree, check user context, review command line arguments",  # noqa: E501
             }
         return None
 
@@ -159,14 +159,14 @@ class C2BeaconingRule(Rule):
                     "bytes_per_connection_avg": bytes_per_conn,
                     "period_seconds": features.get("beacon_period_seconds"),
                 },
-                "recommended_action": "Block destination IPs at perimeter, investigate process on source host, check for persistence mechanisms",
+                "recommended_action": "Block destination IPs at perimeter, investigate process on source host, check for persistence mechanisms",  # noqa: E501
             }
         return None
 
 
 class AuthAnomalyRule(Rule):
     name = "auth_anomaly"
-    description = "Suspicious authentication pattern: elevated failed logins, off-hours activity, or unusual volume"
+    description = "Suspicious authentication pattern: elevated failed logins, off-hours activity, or unusual volume"  # noqa: E501
 
     def evaluate(
         self, features: dict[str, Any], historical: dict[str, Any] | None = None
@@ -190,7 +190,7 @@ class AuthAnomalyRule(Rule):
                     "hour_entropy": hour_entropy,
                     "unique_geos": unique_geos,
                 },
-                "recommended_action": "Verify the account owner, force password reset, review geo history, check for credential stuffing",
+                "recommended_action": "Verify the account owner, force password reset, review geo history, check for credential stuffing",  # noqa: E501
             }
         if logon_count >= 3 and off_hours_ratio > 0.8:
             return {
@@ -233,7 +233,7 @@ class CrossAxisFusionRule(Rule):
                 "severity": severity,
                 "score": max_score,
                 "evidence": {f"{k}_score": v for k, v in axis_scores.items()},
-                "recommended_action": "Escalate to senior analyst, consider account compromise, isolate host if critical",
+                "recommended_action": "Escalate to senior analyst, consider account compromise, isolate host if critical",  # noqa: E501
             }
         return None
 

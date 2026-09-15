@@ -37,7 +37,7 @@ from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.app_name,
-    description="Cybersecurity news aggregation with automatic IOC extraction, CVE tracking, and AI-powered summarization.",
+    description="Cybersecurity news aggregation with automatic IOC extraction, CVE tracking, and AI-powered summarization.",  # noqa: E501
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",

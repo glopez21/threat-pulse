@@ -32,7 +32,7 @@ class AnswerSynthesizer:
         system_prompt = system_prompt.replace("{results}", results_json)
         system_prompt = system_prompt.replace("{question}", question)
 
-        user_prompt = f"Question: {question}\n\nQuery Results:\n{results_json}\n\nProvide a clear, concise answer."
+        user_prompt = f"Question: {question}\n\nQuery Results:\n{results_json}\n\nProvide a clear, concise answer."  # noqa: E501
 
         answer = await self._llm.generate(user_prompt, system_prompt=system_prompt)
 

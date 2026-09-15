@@ -138,7 +138,7 @@ class SlackChannel(BaseChannel):
                             "elements": [
                                 {
                                     "type": "mrkdwn",
-                                    "text": f"*Severity:* {severity.upper()} | *Source:* {alert.source}",
+                                    "text": f"*Severity:* {severity.upper()} | *Source:* {alert.source}",  # noqa: E501
                                 }
                             ],
                         },
@@ -238,7 +238,7 @@ class SlackChannel(BaseChannel):
         """
         test_alert = AlertEvent(
             title="Test Alert from ThreatPulse",
-            message="This is a test notification to verify the Slack integration is working correctly.",
+            message="This is a test notification to verify the Slack integration is working correctly.",  # noqa: E501
             severity="info",
             source="ThreatPulse Alerting Service",
         )

@@ -130,11 +130,11 @@ class ReActAgentLoop:
         tool = self.registry.get(action) if self.registry else None
 
         if not tool:
-            return f"Error: Unknown tool '{action}'. Available tools: {self.registry.list_names() if self.registry else 'none'}"
+            return f"Error: Unknown tool '{action}'. Available tools: {self.registry.list_names() if self.registry else 'none'}"  # noqa: E501
 
         if tool.requires_confirmation and action in settings.agent_confirmation_actions:
             approval = await self._create_approval_request(action, action_input, turn)
-            return f"APPROVAL_PENDING: Action '{action}' requires human approval. Approval request ID: {approval.id}. Waiting for decision..."
+            return f"APPROVAL_PENDING: Action '{action}' requires human approval. Approval request ID: {approval.id}. Waiting for decision..."  # noqa: E501
 
         try:
             result = await tool.execute(**action_input)
