@@ -1,0 +1,20 @@
+# Services kept in the public docker-compose.yml
+# (services whose build context is in MANIFEST are kept automatically)
+postgres
+timescaledb
+redis
+prometheus
+grafana
+alertmanager
+auth-service
+siem-app
+ueba-service
+correlation-service
+alerting-service
+vuln-scanner
+network-monitor
+security-orchestrator
+threat-intel
+forensics-service
+enrichment-service
+frontend

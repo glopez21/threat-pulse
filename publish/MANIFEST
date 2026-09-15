@@ -1,0 +1,37 @@
+# ThreatPulse — Public Edition Export Manifest
+# One path per line. Directories are copied recursively (global excludes applied).
+# Lines starting with # are comments. Overrides in publish/overrides/ replace files
+# copied from here — those paths may also appear below (override wins).
+
+CHANGELOG.md
+.dockerignore
+.python-version
+pyproject.toml
+uv.lock
+Makefile
+start.sh
+
+automation/
+backend/alerting-service/
+backend/auth-service/
+backend/correlation-service/
+backend/enrichment-service/
+backend/forensics-service/
+backend/network-monitor/
+backend/security-orchestrator/
+backend/siem-app/
+backend/ueba-service/
+backend/vuln-scanner/
+
+docs/API.md
+docs/ARCHITECTURE.md
+docs/DEVELOPMENT.md
+docs/FEATURES.md
+docs/KNOWN_ISSUES.md
+docs/ROADMAP.md
+
+frontend/
+monitoring/
+screenshots/
+tests/
+threat-intel/

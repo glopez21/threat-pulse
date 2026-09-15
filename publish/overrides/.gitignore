@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+
+# Environment / secrets — never commit
+.env
+*.env.local
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

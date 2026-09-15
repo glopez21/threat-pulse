@@ -1,0 +1,21 @@
+# Terms that must NEVER appear in the public tree.
+# One regex per line (case-insensitive, rg syntax). Blank lines and # comments ignored.
+clu5t3r
+n4n0
+x5pyd3rx
+4rch3\.io
+61-72-6b-68-e9
+localhost:5122
+192\.168\.1\.33
+192\.168\.1\.160
+10\.20\.30\.
+augur\.4rch3
+forgejo
+glopez21@[^\s]*
+gho_[A-Za-z0-9]+
+ghp_[A-Za-z0-9]+
+ghs_[A-Za-z0-9]+
+git@github\.com
+# hardcoded credential values (env-var interpolation ${...} is fine);
+# 12+ chars with at least one digit to look like a real secret
+(password|secret|api_key|apikey|token)["']?\s*[=:]\s*["'][A-Za-z0-9+/=_.-]{8,}[0-9][A-Za-z0-9+/=_.-]{3,}["']
