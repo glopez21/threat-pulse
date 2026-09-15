@@ -146,7 +146,7 @@ async def load_channel_configs():
 
 
 # Create FastAPI application
-from app.metrics import setup_metrics
+from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.app_name,

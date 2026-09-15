@@ -477,7 +477,7 @@ class RealTimeCollector:
         """Send single log to SIEM."""
         try:
             requests.post(f"{self.siem_url}/api/logs", json=log_entry, timeout=5)
-        except:
+        except Exception:
             pass
 
     def start(self):
@@ -510,7 +510,7 @@ class RealTimeCollector:
                             print(f"[*] Container started: {container.name}")
                             # In practice, you'd start a thread to stream
 
-                    except:
+                    except Exception:
                         pass
 
         except KeyboardInterrupt:

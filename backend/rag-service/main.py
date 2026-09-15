@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         await app.state.session_manager.close()
 
 
-from metrics import setup_metrics
+from metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title="Threat Pulse RAG Service",

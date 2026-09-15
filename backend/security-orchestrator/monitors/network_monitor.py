@@ -139,7 +139,7 @@ class NetworkMonitor:
                         }
                     )
                     self._check_dns_exfil(src_ip)
-                except:
+                except Exception:
                     pass
 
         # ICMP analysis

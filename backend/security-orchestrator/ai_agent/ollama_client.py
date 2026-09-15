@@ -53,7 +53,7 @@ If you don't know something, say so rather than guessing."""
         try:
             response = requests.get(f"{self.host}/api/tags", timeout=5)
             return response.status_code == 200
-        except:
+        except Exception:
             return False
 
     def list_models(self) -> list:
@@ -63,7 +63,7 @@ If you don't know something, say so rather than guessing."""
             if response.status_code == 200:
                 data = response.json()
                 return [m["name"] for m in data.get("models", [])]
-        except:
+        except Exception:
             pass
         return []
 

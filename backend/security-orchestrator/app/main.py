@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.anomaly_detector import AnomalyDetector
+from models.anomaly_detector import AnomalyDetector  # noqa: E402
 from orchestrator.automation import AutomationEngine
 from orchestrator.workflows.manager import WorkflowManager
 
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
         await workflow_manager.stop_scheduler()
 
 
-from app.metrics import setup_metrics
+from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title="Security Orchestrator",

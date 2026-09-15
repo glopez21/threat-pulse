@@ -975,7 +975,7 @@ class SecurityModelV2:
             try:
                 cwe_num = int(cwe.replace("CWE-", "").split("-")[0])
                 features.append(min(cwe_num / 1000, 1.0))
-            except:
+            except Exception:
                 features.append(0.5)
         else:
             features.append(0.5)

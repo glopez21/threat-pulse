@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     await close_db()
 
 
-from app.metrics import setup_metrics
+from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title="Vulnerability Scanner",

@@ -1,4 +1,3 @@
-from app.database import Base
 from app.models.hunt_result import HuntResult
 from app.models.hunt_session import HuntSession
 from app.models.mitre_coverage import MITRECoverage

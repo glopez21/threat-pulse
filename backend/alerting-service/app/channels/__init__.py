@@ -5,8 +5,7 @@ Manages all notification channel instances and provides routing logic.
 """
 
 import logging
-from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from app.channels.base import BaseChannel
 from app.channels.discord import DiscordChannel
@@ -15,7 +14,7 @@ from app.channels.pagerduty import PagerDutyChannel
 from app.channels.slack import SlackChannel
 from app.channels.telegram import TelegramChannel
 from app.channels.webhook import WebhookChannel
-from app.schemas.alerts import AlertEvent, ChannelType, SeverityLevel
+from app.schemas.alerts import SeverityLevel
 
 logger = logging.getLogger(__name__)
 

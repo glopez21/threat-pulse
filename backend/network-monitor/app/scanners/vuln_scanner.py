@@ -105,7 +105,7 @@ class VulnScanner:
                                             details=f"Expired on {not_after}",
                                         )
                                     )
-                            except:
+                            except Exception:
                                 pass
 
         except TimeoutError:

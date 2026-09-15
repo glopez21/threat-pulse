@@ -70,7 +70,7 @@ class PortScanner:
             if result == 0:
                 service = PortScanner.PORT_SERVICES.get(port, "Unknown")
                 return {"port": port, "state": "open", "service": service}
-        except:
+        except Exception:
             pass
         return None
 

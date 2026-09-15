@@ -106,7 +106,7 @@ class ThreatDetector:
                 try:
                     if re.search(rule.pattern, log.message, re.IGNORECASE):
                         matched = True
-                except:
+                except Exception:
                     pass
 
             if not matched and rule.conditions:

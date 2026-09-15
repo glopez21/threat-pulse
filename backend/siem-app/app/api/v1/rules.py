@@ -87,7 +87,7 @@ async def test_rule(rule_id: int, test_data: RuleTestRequest, db: AsyncSession =
             if re.search(rule.pattern, message, re.IGNORECASE):
                 matched_fields.append("pattern")
                 confidence += 70
-        except:
+        except Exception:
             pass
 
     if rule.conditions:

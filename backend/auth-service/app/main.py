@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown complete")
 
 
-from app.metrics import setup_metrics
+from app.metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title=settings.app_name,

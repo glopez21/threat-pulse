@@ -39,7 +39,7 @@ from app.services.lifecycle import (
 
 
 def dedupe_key_for(alert: AlertCreate) -> str | None:
-    from app.schemas.alerts import AlertEvent as _AE
+    from app.schemas.alerts import AlertEvent as _AE  # noqa: N814
 
     return _dedupe_key(
         _AE(

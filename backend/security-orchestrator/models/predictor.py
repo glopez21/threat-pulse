@@ -109,7 +109,7 @@ class SeverityPredictor:
                     score = float(match.group(1))
                     if 0 <= score <= 10:
                         return score
-                except:
+                except Exception:
                     pass
 
         return 0

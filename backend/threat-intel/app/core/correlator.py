@@ -86,7 +86,7 @@ class ThreatIntelligenceCache:
             self.redis = redis.from_url(redis_url, decode_responses=False)
             self.ttl = ttl
             self.enabled = True
-        except:
+        except Exception:
             self.enabled = False
             self.redis = None
 
@@ -99,7 +99,7 @@ class ThreatIntelligenceCache:
             data = self.redis.get(key)
             if data:
                 return pickle.loads(data)
-        except:
+        except Exception:
             pass
         return None
 
@@ -110,7 +110,7 @@ class ThreatIntelligenceCache:
 
         try:
             self.redis.setex(key, self.ttl, pickle.dumps(value))
-        except:
+        except Exception:
             pass
 
     def is_fresh(self, key: str, max_age: int = 3600) -> bool:
@@ -121,7 +121,7 @@ class ThreatIntelligenceCache:
         try:
             ttl = self.redis.ttl(key)
             return ttl > (self.ttl - max_age)
-        except:
+        except Exception:
             return False
 
 
@@ -216,7 +216,7 @@ class ThreatIntelligenceCorrelator:
         try:
             ipaddress.ip_address(observable)
             return "ip"
-        except:
+        except Exception:
             pass
 
         # Domain

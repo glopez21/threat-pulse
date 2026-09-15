@@ -18,7 +18,7 @@ async def lifespan(app: FastAPI):
     await close_redis()
 
 
-from metrics import setup_metrics
+from metrics import setup_metrics  # noqa: E402
 
 app = FastAPI(
     title="UEBA Service",
