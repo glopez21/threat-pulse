@@ -65,6 +65,10 @@
 
 ## Phase 0: Code Quality & Consistency Audit (P0) — 1-2 weeks
 
+> **Status (2026-09-15): all 10 items complete.** Notes: 0.2/0.4 were already
+> resolved in-repo (all deps pinned, all DB URLs asyncpg) — verified. 0.10
+> decision recorded in docs/KNOWN_ISSUES.md "Threat-Intel directory duplication".
+
 | # | Item | Area | Effort | Why |
 |---|------|------|--------|-----|
 | 0.1 | Dockerfile standardization: add missing `EXPOSE` + `HEALTHCHECK`, unify ENV format, fix WORKDIR ordering | Docker | 1d | 4 services missing EXPOSE, 1 missing HEALTHCHECK, 4 have apt-get before WORKDIR |

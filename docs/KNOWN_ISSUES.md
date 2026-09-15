@@ -73,6 +73,12 @@
 | No test coverage for new services | Medium | rag-service, soc-agent, ueba-service, graph-service additions have no unit tests |
 | UEBA forwarder has no retry logic | Low | `ueba_forwarder.py` logs failures but doesn't retry |
 
+### Threat-Intel directory duplication (decision recorded)
+
+| Item | Notes |
+|------|-------|
+| Duplicate `threat-intel/` (root) vs `backend/threat-intel/` | **Decision (2026-09-15, Phase 0.10): keep both, document.** Root `threat-intel/` is the live build/deploy target (docker-compose `context: ./threat-intel`, CI `context: ./threat-intel`, own Dockerfile + feeds + tests; feed aggregator + GraphQL + webhooks, no DB). `backend/threat-intel/` is the async FastAPI wrapper with Postgres persistence (Phase 1.3) that was scaffolded but never wired into any build — only referenced in a CI `PYTHONPATH` string. Re-consolidate only as part of a deliberate Phase 1-style migration (API surface differs: root exposes `/api/threatintel/*` + `/metrics`; wrapper exposes `/api/v1/enrich`).
+
 ### Infrastructure / CI
 
 | Item | Severity | Notes |

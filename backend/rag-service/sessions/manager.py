@@ -5,11 +5,13 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import declarative_base, relationship, selectinload, sessionmaker
+from sqlalchemy.orm import relationship, selectinload, sessionmaker, DeclarativeBase
 
 from config import settings
 
-Base = declarative_base()
+class Base(DeclarativeBase):
+    pass
+
 
 
 class SessionModel(Base):
@@ -38,7 +40,7 @@ class MessageModel(Base):
 
 class SessionManager:
     def __init__(self):
-        database_url = settings.DATABASE_URL
+        database_url = settings.database_url
         if database_url.startswith("postgresql://"):
             database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
         self._engine = create_async_engine(database_url, echo=False)

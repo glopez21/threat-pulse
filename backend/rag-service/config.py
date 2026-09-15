@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     NEO4J_URI: str = "bolt://neo4j:7687"
     NEO4J_USER: str = "neo4j"
     NEO4J_PASSWORD: str
-    DATABASE_URL: str
+    database_url: str
     REDIS_URL: str
     JWT_SECRET: str
     MAX_TOKENS: int = 2048

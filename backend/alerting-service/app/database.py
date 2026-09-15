@@ -5,7 +5,7 @@ Sets up SQLAlchemy async engine and session factory for PostgreSQL.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
 
@@ -28,7 +28,9 @@ async_session_factory = async_sessionmaker(
 )
 
 # Base class for declarative models
-Base = declarative_base()
+class Base(DeclarativeBase):
+    pass
+
 
 
 async def get_db():

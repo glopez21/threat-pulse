@@ -2,7 +2,7 @@ from pydantic_settings import SettingsConfigDict, BaseSettings
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/incidentdb"
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/incidentdb"
     REDIS_URL: str = "redis://localhost:6379"
     CELERY_BROKER_URL: str = "redis://localhost:6379"
     SECRET_KEY: str = "dev-secret-key"
