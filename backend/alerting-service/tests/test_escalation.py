@@ -94,6 +94,13 @@ class TestBuildEscalationPackage:
         assert pkg.mitre_techniques == []
 
 
+def test_related_cutoff_is_naive_to_match_created_at():
+    """created_at is a naive-UTC column; an aware cutoff breaks the asyncpg bind."""
+    cutoff = esc._related_cutoff()
+    assert cutoff.tzinfo is None
+    assert cutoff < datetime.now(UTC).replace(tzinfo=None)
+
+
 class TestSendEscalationPackage:
     async def test_success_sends_api_key_header(self, configured, monkeypatch):
         fake = _FakeClient([_FakeResponse(201)])

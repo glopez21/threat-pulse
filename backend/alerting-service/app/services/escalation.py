@@ -114,6 +114,13 @@ def build_escalation_package(
     )
 
 
+def _related_cutoff() -> datetime:
+    # AlertRecord.created_at is a naive DateTime column storing UTC values
+    # (model default: datetime.utcnow()); an aware datetime would make the
+    # asyncpg bind fail with "can't subtract offset-naive and offset-aware".
+    return datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=_RELATED_WINDOW_HOURS)
+
+
 async def _fetch_related_alerts(db: AsyncSession, record: AlertRecord) -> list[dict]:
     """Other Tier-1 alerts hitting the same IP/user in the last day."""
     conditions = []
@@ -123,7 +130,7 @@ async def _fetch_related_alerts(db: AsyncSession, record: AlertRecord) -> list[d
         conditions.append(AlertRecord.user == record.user)
     if not conditions:
         return []
-    cutoff = datetime.now(UTC) - timedelta(hours=_RELATED_WINDOW_HOURS)
+    cutoff = _related_cutoff()
     query = (
         select(AlertRecord)
         .where(
