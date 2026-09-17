@@ -59,12 +59,12 @@ async def get_alert_stats(
         select(CorrelationAlert).where(CorrelationAlert.created_at >= start_time)
     )
     alerts = result.scalars().all()
-    by_severity = {}
-    by_rule = {}
+    by_severity: dict[str, int] = {}
+    by_rule: dict[str, int] = {}
     open_count = 0
     ack_count = 0
     resolved_count = 0
-    attack_phases = {}
+    attack_phases: dict[str, int] = {}
     for alert in alerts:
         by_severity[alert.severity] = by_severity.get(alert.severity, 0) + 1
         by_rule[alert.rule_name] = by_rule.get(alert.rule_name, 0) + 1

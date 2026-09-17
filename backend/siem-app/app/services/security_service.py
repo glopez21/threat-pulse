@@ -1,7 +1,7 @@
 import json
 import re
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import redis
 from app.core.config import settings
@@ -191,11 +191,14 @@ class AlertManager:
 
 
 def _get_redis_client() -> redis.Redis:
-    return redis.from_url(
-        settings.REDIS_URL,
-        decode_responses=True,
-        socket_keepalive=True,
-        health_check_interval=30,
+    return cast(
+        redis.Redis,
+        redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_keepalive=True,
+            health_check_interval=30,
+        ),
     )
 
 

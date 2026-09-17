@@ -2,9 +2,8 @@
 
 from datetime import datetime
 
+from app.main import PaginatedResponse, ThreatIntelEntry, ThreatType, app
 from fastapi.testclient import TestClient
-
-from app.main import app, ThreatIntelEntry, PaginatedResponse, ThreatType
 
 client = TestClient(app)
 

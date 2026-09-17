@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +55,9 @@ class DiskQueue:
 
     def _release_stale_locks(self):
         stale = (time.time() - 300,)
-        self._conn.execute("UPDATE entries SET locked_at = NULL, locked_by = NULL WHERE locked_at < ?", stale)
+        self._conn.execute(
+            "UPDATE entries SET locked_at = NULL, locked_by = NULL WHERE locked_at < ?", stale
+        )
         self._conn.commit()
 
     def _get_conn(self) -> sqlite3.Connection:
@@ -73,7 +75,7 @@ class DiskQueue:
             conn.commit()
             return cur.lastrowid or 0
 
-    def put_batch(self, payloads: list[dict[str, Any]]) -> int:
+    def put_batch(self, payloads: Sequence[dict[str, Any]]) -> int:
         with self._lock:
             conn = self._get_conn()
             now = time.time()
@@ -178,7 +180,9 @@ class DiskQueue:
             except sqlite3.Error as e:
                 logger.debug("WAL checkpoint failed: %s", e)
 
-    def sweep(self, max_depth: int = 0, stale_seconds: int = 300, dead_letter_ttl: int = 86400) -> dict[str, int]:
+    def sweep(
+        self, max_depth: int = 0, stale_seconds: int = 300, dead_letter_ttl: int = 86400
+    ) -> dict[str, int]:
         """Periodic maintenance: release stale locks, purge dead letters,
         enforce depth cap, checkpoint the WAL."""
         released = purged = evicted = 0
@@ -201,13 +205,17 @@ class DiskQueue:
     def depth(self) -> int:
         with self._lock:
             conn = self._get_conn()
-            row = conn.execute("SELECT COUNT(*) FROM entries WHERE retries < ?", (self._max_retries,)).fetchone()
+            row = conn.execute(
+                "SELECT COUNT(*) FROM entries WHERE retries < ?", (self._max_retries,)
+            ).fetchone()
             return row[0] if row else 0
 
     def dead_letters(self) -> int:
         with self._lock:
             conn = self._get_conn()
-            row = conn.execute("SELECT COUNT(*) FROM entries WHERE retries >= ?", (self._max_retries,)).fetchone()
+            row = conn.execute(
+                "SELECT COUNT(*) FROM entries WHERE retries >= ?", (self._max_retries,)
+            ).fetchone()
             return row[0] if row else 0
 
     def close(self):

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -37,26 +36,28 @@ class ThreatPulseAPIClient:
             headers["Authorization"] = f"Bearer {self.token}"
         return headers
 
-    async def _request(self, method: str, path: str, json_data: dict | None = None) -> httpx.Response:
+    async def _request(
+        self, method: str, path: str, json_data: dict | None = None
+    ) -> httpx.Response:
         url = f"{self.api_url}{path}"
         for attempt in range(4):
             async with self.semaphore:
                 try:
                     resp = await self.client.request(method, url, json=json_data)
                     if resp.status_code == 429:
-                        wait = 2 ** attempt * 2
+                        wait = 2**attempt * 2
                         logger.warning("Rate limited, backing off %ds", wait)
                         await asyncio.sleep(wait)
                         continue
                     if resp.status_code >= 500 and attempt < 3:
-                        wait = 2 ** attempt
+                        wait = 2**attempt
                         logger.warning("Server error %d, retrying in %ds", resp.status_code, wait)
                         await asyncio.sleep(wait)
                         continue
                     return resp
                 except httpx.RequestError as e:
                     if attempt < 3:
-                        wait = 2 ** attempt
+                        wait = 2**attempt
                         logger.warning("Connection error: %s, retrying in %ds", e, wait)
                         await asyncio.sleep(wait)
                         continue
@@ -70,7 +71,7 @@ class ThreatPulseAPIClient:
             resp = await self._request("POST", "/api/v1/logs/batch", {"logs": entries[:1000]})
             if resp.is_success:
                 result = resp.json()
-                return result.get("ingested", len(entries))
+                return int(result.get("ingested", len(entries)))
             logger.error("Batch send failed: %d %s", resp.status_code, resp.text[:200])
             return 0
         except Exception as e:
@@ -86,7 +87,9 @@ class ThreatPulseAPIClient:
 
     async def send_heartbeat(self, auth_url: str) -> bool:
         try:
-            resp = await self._request("POST", f"{auth_url}/agents/heartbeat" if "://" in auth_url else f"/agents/heartbeat")
+            resp = await self._request(
+                "POST", f"{auth_url}/agents/heartbeat" if "://" in auth_url else "/agents/heartbeat"
+            )
             return resp.status_code == 200
         except Exception as e:
             logger.warning("Heartbeat failed: %s", e)

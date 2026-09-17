@@ -6,13 +6,12 @@ Quick start script for simulating various attack scenarios
 import asyncio
 import random
 from datetime import datetime
+
 from data_generator import (
+    BASE_URL,
+    MALICIOUS_IPS,
     DataGenerator,
     Simulator,
-    ATTACK_TYPES,
-    MALICIOUS_IPS,
-    BASE_URL,
-    get_endpoints,
 )
 
 
@@ -40,9 +39,7 @@ class AttackSimulator:
                 "flags": ["SYN"],
                 "is_anomalous": port % 100 == 0,
             }
-            await self.simulator.send_event(
-                f"{BASE_URL}/api/network/api/v1/flows", flow
-            )
+            await self.simulator.send_event(f"{BASE_URL}/api/network/api/v1/flows", flow)
             await asyncio.sleep(0.1)
 
         # Generate incident
@@ -54,10 +51,8 @@ class AttackSimulator:
             "source_ip": random.choice(MALICIOUS_IPS),
             "target_asset": target_ip,
         }
-        await self.simulator.send_event(
-            f"{BASE_URL}/api/incident/api/v1/incidents", incident
-        )
-        print(f"Port scan complete!")
+        await self.simulator.send_event(f"{BASE_URL}/api/incident/api/v1/incidents", incident)
+        print("Port scan complete!")
 
     async def simulate_brute_force(self, target: str, attempts: int = 100):
         """Simulate SSH brute force attack"""
@@ -101,18 +96,14 @@ class AttackSimulator:
             "source_ip": attacker_ip,
             "target_asset": target,
         }
-        await self.simulator.send_event(
-            f"{BASE_URL}/api/incident/api/v1/incidents", incident
-        )
-        print(f"Brute force simulation complete!")
+        await self.simulator.send_event(f"{BASE_URL}/api/incident/api/v1/incidents", incident)
+        print("Brute force simulation complete!")
 
     async def simulate_ddos(self, target: str, duration: int = 30):
         """Simulate DDoS attack"""
         print(f"\n Simulating DDoS attack against {target}...")
 
-        attacker_ips = [
-            fake.ipv4_public() for fake in [__import__("faker").Faker()]
-        ] * 50
+        attacker_ips = [fake.ipv4_public() for fake in [__import__("faker").Faker()]] * 50
 
         start_time = datetime.now()
         while (datetime.now() - start_time).seconds < duration:
@@ -130,15 +121,13 @@ class AttackSimulator:
                     "flags": random.sample(["SYN", "ACK", "FIN"], random.randint(1, 2)),
                     "is_anomalous": True,
                 }
-                await self.simulator.send_event(
-                    f"{BASE_URL}/api/network/api/v1/flows", flow
-                )
+                await self.simulator.send_event(f"{BASE_URL}/api/network/api/v1/flows", flow)
 
             log = {
                 "timestamp": datetime.now().isoformat(),
                 "source": "ids",
                 "level": "critical",
-                "message": f"DDoS attack in progress - flood detected",
+                "message": "DDoS attack in progress - flood detected",
                 "category": "intrusion",
                 "source_ip": "multiple",
                 "alert_type": "DDoS",
@@ -156,10 +145,8 @@ class AttackSimulator:
             "source_ip": "distributed",
             "target_asset": target,
         }
-        await self.simulator.send_event(
-            f"{BASE_URL}/api/incident/api/v1/incidents", incident
-        )
-        print(f"DDoS simulation complete!")
+        await self.simulator.send_event(f"{BASE_URL}/api/incident/api/v1/incidents", incident)
+        print("DDoS simulation complete!")
 
     async def simulate_data_exfil(self, source: str, destination: str):
         """Simulate data exfiltration"""
@@ -180,16 +167,17 @@ class AttackSimulator:
                 "flags": ["ACK", "PSH"],
                 "is_anomalous": True,
             }
-            await self.simulator.send_event(
-                f"{BASE_URL}/api/network/api/v1/flows", flow
-            )
+            await self.simulator.send_event(f"{BASE_URL}/api/network/api/v1/flows", flow)
 
         # Alert
         log = {
             "timestamp": datetime.now().isoformat(),
             "source": "ids",
             "level": "critical",
-            "message": f"Potential data exfiltration detected: Large outbound transfer to suspicious destination",
+            "message": (
+                "Potential data exfiltration detected: "
+                "Large outbound transfer to suspicious destination"
+            ),
             "category": "data-theft",
             "source_ip": source,
             "destination_ip": destination,
@@ -198,17 +186,15 @@ class AttackSimulator:
         await self.simulator.send_event(f"{BASE_URL}/api/siem/api/v1/logs", log)
 
         incident = {
-            "title": f"Data Exfiltration Suspected",
+            "title": "Data Exfiltration Suspected",
             "description": f"Large data transfer from {source} to external IP {destination}",
             "severity": "critical",
             "status": "new",
             "source_ip": source,
             "target_asset": destination,
         }
-        await self.simulator.send_event(
-            f"{BASE_URL}/api/incident/api/v1/incidents", incident
-        )
-        print(f"Data exfiltration simulation complete!")
+        await self.simulator.send_event(f"{BASE_URL}/api/incident/api/v1/incidents", incident)
+        print("Data exfiltration simulation complete!")
 
     async def simulate_malware_c2(self, infected_host: str):
         """Simulate malware C2 communication"""
@@ -224,9 +210,9 @@ class AttackSimulator:
                 "timestamp": datetime.now().isoformat(),
                 "source_ip": infected_host,
                 "source_port": random.randint(1024, 65535),
-                "destination_ip": c2
-                if c2[0].isdigit()
-                else "93.184.216.34",  # IP or resolved# DNS query
+                "destination_ip": (
+                    c2 if c2[0].isdigit() else "93.184.216.34"
+                ),  # IP or resolved# DNS query
                 "destination_port": random.choice([80, 443, 53]),
                 "protocol": "HTTPS",
                 "bytes": random.randint(100, 500),
@@ -235,24 +221,20 @@ class AttackSimulator:
                 "flags": ["ACK"],
                 "is_anomalous": False,
             }
-            await self.simulator.send_event(
-                f"{BASE_URL}/api/network/api/v1/flows", flow
-            )
+            await self.simulator.send_event(f"{BASE_URL}/api/network/api/v1/flows", flow)
 
             await asyncio.sleep(random.uniform(2, 5))
 
         incident = {
             "title": f"Malware C2 Detected - {infected_host}",
-            "description": f"Host communicating with known command and control servers",
+            "description": "Host communicating with known command and control servers",
             "severity": "critical",
             "status": "new",
             "source_ip": infected_host,
             "target_asset": ", ".join(c2_servers),
         }
-        await self.simulator.send_event(
-            f"{BASE_URL}/api/incident/api/v1/incidents", incident
-        )
-        print(f"Malware C2 simulation complete!")
+        await self.simulator.send_event(f"{BASE_URL}/api/incident/api/v1/incidents", incident)
+        print("Malware C2 simulation complete!")
 
     async def run_attack_scenario(self, scenario: str):
         """Run a specific attack scenario"""
@@ -277,15 +259,9 @@ async def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="CyberSecOps Attack Simulator")
-    parser.add_argument(
-        "--scenario", "-s", type=str, help="Attack scenario to simulate"
-    )
-    parser.add_argument(
-        "--target", "-t", type=str, default="10.0.1.50", help="Target IP"
-    )
-    parser.add_argument(
-        "--url", type=str, default="http://localhost", help="Base API URL"
-    )
+    parser.add_argument("--scenario", "-s", type=str, help="Attack scenario to simulate")
+    parser.add_argument("--target", "-t", type=str, default="10.0.1.50", help="Target IP")
+    parser.add_argument("--url", type=str, default="http://localhost", help="Base API URL")
     args = parser.parse_args()
 
     global BASE_URL

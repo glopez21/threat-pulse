@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 from neo4j import AsyncDriver, AsyncGraphDatabase, Record
 
 from config import settings
@@ -18,12 +20,12 @@ class Neo4jClient:
         async with self._driver.session() as session:
             result = await session.run(query, params or {})
             records = await result.fetch(1000)
-            return records
+            return cast("list[Record]", records)
 
     async def run_write_query(self, query: str, params: dict | None = None) -> list[Record]:
         async with self._driver.session() as session:
             result = await session.execute_write(lambda tx: tx.run(query, params or {}).fetch(1000))
-            return result
+            return cast("list[Record]", result)
 
     async def get_schema(self) -> dict:
         query = """

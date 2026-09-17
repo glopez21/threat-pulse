@@ -19,7 +19,7 @@ Models supported:
 """
 
 import json
-from typing import Any
+from typing import Any, cast
 
 import requests
 
@@ -92,7 +92,7 @@ If you don't know something, say so rather than guessing."""
         """
         system = system or self.system_prompt
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "prompt": prompt,
             "system": system,
@@ -106,7 +106,7 @@ If you don't know something, say so rather than guessing."""
 
             if response.status_code == 200:
                 result = response.json()
-                return result.get("response", "").strip()
+                return cast(str, result.get("response", "").strip())
             else:
                 return f"Error: {response.status_code} - {response.text}"
 

@@ -14,8 +14,14 @@ logger = logging.getLogger(__name__)
 JOURNALCTL = "/usr/bin/journalctl"
 
 LEVEL_MAP = {
-    0: "emerg", 1: "alert", 2: "crit", 3: "error",
-    4: "warning", 5: "notice", 6: "info", 7: "debug",
+    0: "emerg",
+    1: "alert",
+    2: "crit",
+    3: "error",
+    4: "warning",
+    5: "notice",
+    6: "info",
+    7: "debug",
 }
 
 

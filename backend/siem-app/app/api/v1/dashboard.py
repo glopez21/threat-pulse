@@ -35,7 +35,7 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     logs_result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= last_24h))
     logs = logs_result.scalars().all()
 
-    source_counts = {}
+    source_counts: dict[str, int] = {}
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
 
     for log in logs:

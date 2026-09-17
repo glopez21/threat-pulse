@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import cast
 
 import redis.asyncio as redis
 
@@ -33,7 +34,7 @@ class Collector:
     async def _cursor(self, r: redis.Redis) -> str:
         cur = await r.get(settings.CURSOR_KEY)
         if cur:
-            return cur
+            return cast(str, cur)
         fallback = (
             datetime.now(UTC) - timedelta(seconds=settings.LOOKBACK_START_SECONDS)
         ).isoformat()

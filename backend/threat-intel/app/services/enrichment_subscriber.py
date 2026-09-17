@@ -123,6 +123,7 @@ class EnrichmentSubscriber:
             logger.error("Error handling siem event: %s", e)
 
     async def _subscribe(self) -> None:
+        assert self.redis_client is not None
         channels = [settings.redis_channel_siem_events]
 
         self.pubsub = self.redis_client.pubsub()

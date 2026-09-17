@@ -62,7 +62,7 @@ class AlertRouter:
 
         Loads routing configuration from settings.
         """
-        self.routing_rules = {
+        self.routing_rules: dict[SeverityLevel, list[str]] = {
             SeverityLevel.CRITICAL: settings.routing_critical_channels,
             SeverityLevel.HIGH: settings.routing_high_channels,
             SeverityLevel.MEDIUM: settings.routing_medium_channels,

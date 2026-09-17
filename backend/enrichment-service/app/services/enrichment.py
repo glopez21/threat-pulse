@@ -3,7 +3,7 @@ import logging
 import socket
 import time
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import redis
 import requests
@@ -147,7 +147,7 @@ class DataEnricher:
         return result
 
     def _lookup_geoip(self, ip: str) -> dict | None:
-        result = {}
+        result: dict[str, Any] = {}
         if self._geoip_reader:
             try:
                 response = self._geoip_reader.city(ip)
@@ -214,7 +214,7 @@ class DataEnricher:
         ip = entry.get("source_ip")
         message = entry.get("message", "").lower()
         entry.get("category", "")
-        result = {"score": 0, "indicators": [], "matched_rules": []}
+        result: dict[str, Any] = {"score": 0, "indicators": [], "matched_rules": []}
         if ip and not _is_private_ip(ip):
             if self._check_abusech_feodo(ip):
                 result["score"] += 50
@@ -258,7 +258,7 @@ class DataEnricher:
         matches = url_pattern.findall(message)
         for tld in matches:
             if tld.lower() in SUSPICIOUS_TLDS:
-                return tld
+                return cast(str, tld)
         return None
 
     def _check_threat_keywords(self, message: str) -> list[str]:

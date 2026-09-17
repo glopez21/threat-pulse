@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncGenerator
+from typing import Any, cast
 
 import httpx
 
@@ -33,7 +34,7 @@ class OllamaClient:
             return response.text
 
         data = response.json()
-        return data
+        return cast("dict[Any, Any]", data)
 
     async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         messages = []
@@ -42,7 +43,7 @@ class OllamaClient:
         messages.append({"role": "user", "content": prompt})
 
         data = await self.chat(messages, stream=False)
-        return data["message"]["content"]
+        return cast(str, data["message"]["content"])
 
     async def stream_chat(self, messages: list[dict]) -> AsyncGenerator[str]:
         payload = {

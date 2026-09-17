@@ -1,17 +1,16 @@
-from collections import defaultdict
-from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from typing import Optional, List
-from datetime import datetime
-from enum import Enum
 import os
-import httpx
-import time
+from collections import defaultdict
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
 
-from api.graphql import RateLimiter, WebhookManager, create_rate_limiter, create_webhook_manager
-from api.webhook_client import WebhookSender, WebhookEvent
-from feeds.aggregator import ThreatIntelAggregator, create_aggregator
+from api.graphql import create_rate_limiter, create_webhook_manager
+from api.webhook_client import WebhookSender
+from app.metrics import setup_metrics
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
+from feeds.aggregator import create_aggregator
+from pydantic import BaseModel, Field
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379")
 aggregator = create_aggregator(REDIS_URL if REDIS_URL else None)
@@ -22,8 +21,6 @@ rate_limiter = create_rate_limiter(
 )
 webhook_manager = create_webhook_manager()
 webhook_sender = WebhookSender()
-
-from app.metrics import setup_metrics
 
 app = FastAPI(
     title="Threat Intelligence Service",
@@ -42,7 +39,7 @@ app.add_middleware(
 )
 
 
-class ThreatType(str, Enum):
+class ThreatType(StrEnum):
     ip = "ip"
     domain = "domain"
     hash = "hash"
@@ -59,19 +56,19 @@ class ThreatIntelEntry(BaseModel):
     source: str
     first_seen: datetime
     last_seen: datetime
-    tags: List[str] = []
-    details: Optional[dict] = None
+    tags: list[str] = []
+    details: dict | None = None
 
 
 class PaginatedResponse(BaseModel):
-    data: List[ThreatIntelEntry]
+    data: list[ThreatIntelEntry]
     total: int
     page: int
     per_page: int
     total_pages: int
 
 
-fake_threat_db = [
+fake_threat_db: list[dict[str, Any]] = [
     {
         "id": "1",
         "type": "ip",
@@ -117,8 +114,8 @@ async def health():
 async def list_entries(
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
-    type: Optional[ThreatType] = None,
-    search: Optional[str] = None,
+    type: ThreatType | None = None,
+    search: str | None = None,
 ):
     entries = fake_threat_db.copy()
     if type:
@@ -151,7 +148,7 @@ async def lookup_ioc(ioc: str, use_feeds: bool = True):
                     id=f"feed-{ioc[:16]}",
                     type=ThreatType(result.ioc_type.value),
                     value=result.value,
-                    threat_type=result.results[0].threat_type if first else "Unknown",
+                    threat_type=(result.results[0].threat_type or "Unknown") if first else "Unknown",
                     confidence=result.overall_confidence,
                     source=", ".join(r.source for r in result.results),
                     first_seen=(
@@ -226,8 +223,8 @@ async def metrics():
 class WebhookInput(BaseModel):
     name: str
     url: str
-    events: List[str]
-    secret: Optional[str] = None
+    events: list[str]
+    secret: str | None = None
     enabled: bool = True
 
 
@@ -311,8 +308,8 @@ async def feeds_status():
 
 class GraphQLRequest(BaseModel):
     query: str
-    variables: Optional[dict] = None
-    operation_name: Optional[str] = None
+    variables: dict | None = None
+    operation_name: str | None = None
 
 
 @app.post("/api/graphql")

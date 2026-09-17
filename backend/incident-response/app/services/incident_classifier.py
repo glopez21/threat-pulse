@@ -186,7 +186,7 @@ class IncidentClassifier:
         ],
     }
 
-    def __init__(self, model_path: str = None):
+    def __init__(self, model_path: str | None = None):
         """
         Initialize classifier.
 

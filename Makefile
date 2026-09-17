@@ -38,7 +38,12 @@ fmt:
 typecheck: typecheck-py typecheck-ts
 
 typecheck-py:
-	mypy $(PY_DIRS) tests/ --ignore-missing-imports
+	@status=0; \
+	for dir in $(PY_DIRS) tests/; do \
+	  echo ">>> mypy $$dir"; \
+	  mypy $$dir --ignore-missing-imports || status=1; \
+	done; \
+	exit $$status
 
 typecheck-ts:
 	cd frontend && npx tsc --noEmit

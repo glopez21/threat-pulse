@@ -1,14 +1,12 @@
 import hashlib
 import hmac
 import json
-from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi.testclient import TestClient
-
-from app.main import app
 from app.core.config import settings
+from app.main import app
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
@@ -31,40 +29,47 @@ class TestVerifySignature:
         body = b'{"message":"test"}'
         sig = _make_signature(body, "test-secret")
         from app.api.v1.webhooks import _verify_signature
+
         assert _verify_signature(body, sig) is True
 
     @patch.object(settings, "WEBHOOK_SECRET", "test-secret")
     def test_invalid_signature(self):
         body = b'{"message":"test"}'
         from app.api.v1.webhooks import _verify_signature
+
         assert _verify_signature(body, "bad-signature") is False
 
     @patch.object(settings, "WEBHOOK_SECRET", "test-secret")
     def test_missing_signature(self):
         body = b'{"message":"test"}'
         from app.api.v1.webhooks import _verify_signature
+
         assert _verify_signature(body, "") is False
 
 
 class TestParseTimestamp:
     def test_iso_format(self):
         from app.api.v1.webhooks import _parse_timestamp
+
         result = _parse_timestamp("2026-04-22T10:30:00Z")
         assert result is not None
         assert result.year == 2026 and result.month == 4 and result.day == 22
 
     def test_iso_format_with_offset(self):
         from app.api.v1.webhooks import _parse_timestamp
+
         result = _parse_timestamp("2026-04-22T10:30:00+00:00")
         assert result is not None
 
     def test_invalid_format(self):
         from app.api.v1.webhooks import _parse_timestamp
+
         result = _parse_timestamp("not-a-date")
         assert result is None
 
     def test_none(self):
         from app.api.v1.webhooks import _parse_timestamp
+
         result = _parse_timestamp(None)
         assert result is None
 

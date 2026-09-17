@@ -93,7 +93,7 @@ async def docker_request(method: str, endpoint: str, data: dict | None = None) -
                             status_code=resp.status, detail=f"Docker API error: {resp.status}"
                         )
             elif method in ["POST", "DELETE"]:
-                kwargs = {"url": url, "timeout": aiohttp.ClientTimeout(total=30)}
+                kwargs: dict[str, Any] = {"url": url, "timeout": aiohttp.ClientTimeout(total=30)}
                 if data:
                     kwargs["json"] = data
                 async with session.request(method, **kwargs) as resp:
@@ -182,7 +182,7 @@ def get_status_from_state(state: str) -> str:
     return "stopped"
 
 
-def format_bytes(bytes_val: int) -> str:
+def format_bytes(bytes_val: int | float) -> str:
     """Format bytes to human readable string."""
     for unit in ["B", "KB", "MB", "GB", "TB"]:
         if bytes_val < 1024:

@@ -16,7 +16,7 @@ from threatpulse_agent.collectors.base import BaseCollector
 
 logger = logging.getLogger(__name__)
 
-_UNITS = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
+_UNITS = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
 
 
 def _parse_bytes(s: str) -> int:
@@ -49,7 +49,9 @@ class DockerStatsCollector(BaseCollector):
         try:
             raw = subprocess.run(
                 ["docker", "stats", "--no-stream", "--format", "{{json .}}"],
-                capture_output=True, text=True, timeout=15,
+                capture_output=True,
+                text=True,
+                timeout=15,
             )
             for line in raw.stdout.strip().split("\n"):
                 line = line.strip()

@@ -1,16 +1,16 @@
-import os
 import asyncio
-import httpx
-import hmac
 import hashlib
+import hmac
 import json
-from typing import Optional, Any, Callable, Awaitable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
+
+import httpx
 
 
-class WebhookEvent(str, Enum):
+class WebhookEvent(StrEnum):
     IOC_CREATED = "ioc.created"
     IOC_UPDATED = "ioc.updated"
     THREAT_DETECTED = "threat.detected"
@@ -43,7 +43,7 @@ class WebhookSender:
         self,
         url: str,
         payload: dict,
-        secret: Optional[str] = None,
+        secret: str | None = None,
     ) -> bool:
         payload_str = json.dumps(payload, default=str)
 
@@ -65,7 +65,7 @@ class WebhookSender:
                         timeout=self.timeout,
                     )
                     if response.status_code < 500:
-                        return 200 <= response.status_code < 300
+                        return bool(200 <= response.status_code < 300)
                 except Exception:
                     if attempt < self._retry_count - 1:
                         await asyncio.sleep(self._retry_delay * (attempt + 1))
@@ -74,7 +74,7 @@ class WebhookSender:
 
     async def broadcast(
         self,
-        webhooks: list[tuple[str, Optional[str]]],
+        webhooks: list[tuple[str, str | None]],
         event: str,
         data: dict,
     ) -> dict:

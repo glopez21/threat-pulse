@@ -1,5 +1,4 @@
-from typing import Optional
-from .base import ThreatFeed, IOCResult, IOCType, ThreatLevel
+from .base import IOCResult, IOCType, ThreatFeed, ThreatLevel
 
 
 class URLhausFeed(ThreatFeed):
@@ -15,7 +14,7 @@ class URLhausFeed(ThreatFeed):
     def supported_types(self) -> list[IOCType]:
         return [IOCType.URL, IOCType.DOMAIN]
 
-    async def query(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         if ioc_type == IOCType.IP:
             endpoint = f"{self.BASE_URL}/json/host/{ioc}"
         elif ioc_type == IOCType.DOMAIN:
@@ -87,7 +86,7 @@ class URLhausFeed(ThreatFeed):
                     "malware_names": list(set(malware_names))[:5],
                     "urlhaus_reference": first_result.get("urlhaus_link"),
                 },
-                raw_response=urlhaus_results,
+                raw_response=data,
             )
         except Exception:
             return None

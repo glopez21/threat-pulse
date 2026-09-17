@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+from typing import Any
 
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -58,7 +59,7 @@ class OrchestratorRunner:
         """
         self.config = config
         self.verbose = verbose
-        self.results = {}
+        self.results: dict[str, Any] = {}
         self.ai_client = None
         self.use_ai = False  # Set to True for Ollama, False for custom model
 
@@ -117,7 +118,7 @@ class OrchestratorRunner:
 
         console.print(status_table)
 
-    def _run_script(self, script_name: str, args: list[str] = None) -> dict:
+    def _run_script(self, script_name: str, args: list[str] | None = None) -> dict:
         """
         Run a security script and capture output.
 
@@ -151,7 +152,7 @@ class OrchestratorRunner:
         except Exception as e:
             return {"error": str(e), "success": False}
 
-    def run_port_scan(self, target: str, ports: str = None, threads: int = None):
+    def run_port_scan(self, target: str, ports: str | None = None, threads: int | None = None):
         """
         Run port scanner on target.
 
@@ -186,7 +187,7 @@ class OrchestratorRunner:
 
         return result
 
-    def run_vuln_scan(self, target: str, checks: str = None):
+    def run_vuln_scan(self, target: str, checks: str | None = None):
         """
         Run vulnerability scanner on target.
 
@@ -212,7 +213,7 @@ class OrchestratorRunner:
 
         return result
 
-    def run_log_analysis(self, log_file: str, output: str = None):
+    def run_log_analysis(self, log_file: str, output: str | None = None):
         """
         Analyze log file for threats.
 

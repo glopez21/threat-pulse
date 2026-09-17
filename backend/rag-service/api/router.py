@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from api.schemas import AskRequest, AskResponse, SchemaResponse, SessionResponse
+from typing import cast
+
 from fastapi import APIRouter, HTTPException, Request
+
+from api.schemas import AskRequest, AskResponse, SchemaResponse, SessionResponse
 
 router = APIRouter()
 
@@ -39,7 +42,7 @@ async def ask(req: Request, body: AskRequest) -> AskResponse:
     if session_id:
         await state.session_manager.add_message(session_id, "assistant", response.answer)
 
-    return response
+    return cast(AskResponse, response)
 
 
 @router.get("/sessions", response_model=list[SessionResponse])

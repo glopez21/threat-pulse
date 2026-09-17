@@ -38,5 +38,6 @@ def test_auth_url_explicit():
 
 def test_source_defaults_to_hostname():
     import socket
+
     config = AgentConfig()
     assert config.source == socket.gethostname()

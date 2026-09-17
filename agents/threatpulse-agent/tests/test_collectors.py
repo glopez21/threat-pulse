@@ -1,10 +1,8 @@
 """Tests for collectors."""
 
-import json
 import tempfile
 from pathlib import Path
 
-import pytest
 
 from threatpulse_agent.collectors.file import FileCollector, FileRegistry
 
@@ -45,7 +43,9 @@ class TestFileCollector:
             log_file = Path(tmpdir) / "test.log"
             log_file.write_text("line1\nline2\nline3\n")
 
-            collector = FileCollector(source="test-host", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test-host", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("test.log")
 
             entries = collector.collect()
@@ -59,7 +59,9 @@ class TestFileCollector:
             log_file = Path(tmpdir) / "test.log"
             log_file.write_text("line1\nline2\n")
 
-            collector = FileCollector(source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("test.log")
 
             entries1 = collector.collect()
@@ -75,7 +77,9 @@ class TestFileCollector:
             log_file = Path(tmpdir) / "empty.log"
             log_file.write_text("")
 
-            collector = FileCollector(source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("empty.log")
 
             entries = collector.collect()
@@ -83,7 +87,9 @@ class TestFileCollector:
 
     def test_nonexistent_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            collector = FileCollector(source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("nonexistent.log")
             entries = collector.collect()
             assert len(entries) == 0
@@ -93,7 +99,9 @@ class TestFileCollector:
             log_file = Path(tmpdir) / "rotated.log"
             log_file.write_text("old\ncontent\n")
 
-            collector = FileCollector(source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("rotated.log")
 
             collector.collect()
@@ -110,7 +118,9 @@ class TestFileCollector:
             log_file = Path(tmpdir) / "level.log"
             log_file.write_text("normal line\nERROR: something broke\nwarning: disk full\n")
 
-            collector = FileCollector(source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json")
+            collector = FileCollector(
+                source="test", log_dir=tmpdir, registry_path=Path(tmpdir) / "registry.json"
+            )
             collector.add_file("level.log")
 
             entries = collector.collect()

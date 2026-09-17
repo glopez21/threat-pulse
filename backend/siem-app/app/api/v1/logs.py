@@ -287,9 +287,9 @@ async def get_log_stats(
     result = await db.execute(select(LogEntry).where(LogEntry.timestamp >= start_time))
     logs = result.scalars().all()
 
-    by_level = {}
-    by_source = {}
-    by_category = {}
+    by_level: dict[str, int] = {}
+    by_source: dict[str, int] = {}
+    by_category: dict[str, int] = {}
 
     for log in logs:
         by_level[log.level] = by_level.get(log.level, 0) + 1

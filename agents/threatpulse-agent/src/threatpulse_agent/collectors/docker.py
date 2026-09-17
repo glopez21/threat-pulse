@@ -4,8 +4,6 @@ Reads container logs via the Docker API (either Unix socket or TCP).
 Supports both the Docker SDK (if available) and a fallback via `docker logs` CLI.
 """
 
-import asyncio
-import json
 import logging
 import subprocess
 from collections.abc import Sequence
@@ -26,18 +24,25 @@ class DockerCollector(BaseCollector):
     newer than first_since_seconds are read — no history re-ingest.
     """
 
-    def __init__(self, source: str, socket_path: str = "unix:///var/run/docker.sock", tail: int = 100, first_since_seconds: int = 60):
+    def __init__(
+        self,
+        source: str,
+        socket_path: str = "unix:///var/run/docker.sock",
+        tail: int = 100,
+        first_since_seconds: int = 60,
+    ):
         self.source = source
         self.socket_path = socket_path
         self.tail = tail
         self.first_since_seconds = first_since_seconds
         self._since: dict[str, str] = {}
-        self._client = None
+        self._client: Any = None
         self._init_client()
 
     def _init_client(self):
         try:
             import docker
+
             self._client = docker.DockerClient(base_url=self.socket_path)
             self._client.ping()
             logger.info("Docker SDK connected")
@@ -58,7 +63,7 @@ class DockerCollector(BaseCollector):
         return start.strftime("%Y-%m-%dT%H:%M:%S.%f") + "000Z"
 
     def _collect_sdk(self) -> list[dict[str, Any]]:
-        entries = []
+        entries: list[dict[str, Any]] = []
         try:
             containers = self._client.containers.list()
         except Exception as e:
@@ -102,7 +107,9 @@ class DockerCollector(BaseCollector):
         try:
             result = subprocess.run(
                 ["docker", "ps", "--format", "{{.ID}}\t{{.Names}}"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             for line in result.stdout.strip().split("\n"):
                 if not line or "\t" not in line:
@@ -141,7 +148,15 @@ class DockerCollector(BaseCollector):
     def _extract_timestamp(line: str) -> str | None:
         if line.startswith("20") and len(line) > 30:
             parts = line.split(" ", 1)
-            if len(parts) == 2 and parts[0].replace("-", "").replace(":", "").replace("T", "").replace("Z", "").isdigit():
+            if (
+                len(parts) == 2
+                and parts[0]
+                .replace("-", "")
+                .replace(":", "")
+                .replace("T", "")
+                .replace("Z", "")
+                .isdigit()
+            ):
                 return parts[0]
         return None
 

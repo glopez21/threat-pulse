@@ -1,5 +1,4 @@
-from typing import Optional
-from .base import ThreatFeed, IOCResult, IOCType, ThreatLevel
+from .base import IOCResult, IOCType, ThreatFeed, ThreatLevel
 
 
 class ShodanFeed(ThreatFeed):
@@ -15,7 +14,7 @@ class ShodanFeed(ThreatFeed):
     def supported_types(self) -> list[IOCType]:
         return [IOCType.IP, IOCType.DOMAIN]
 
-    async def query(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         if not self.api_key:
             return None
 

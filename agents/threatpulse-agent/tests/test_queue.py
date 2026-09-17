@@ -27,7 +27,7 @@ def test_put_and_claim(queue: DiskQueue):
 
 
 def test_ack_removes_entry(queue: DiskQueue):
-    qid = queue.put({"message": "test"})
+    _qid = queue.put({"message": "test"})
     batch = queue.claim(batch_size=10)
     queue.ack(batch[0]["id"])
     assert queue.depth() == 0

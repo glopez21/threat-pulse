@@ -1,4 +1,7 @@
+from typing import Any, cast
+
 import httpx
+
 from tools.base import BaseTool
 
 
@@ -30,7 +33,7 @@ class QuerySIEM(BaseTool):
                     params={"q": query, "time_range": time_range},
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {"error": f"SIEM service returned {e.response.status_code}", "query": query}
         except httpx.RequestError as e:
@@ -63,7 +66,7 @@ class SearchLogs(BaseTool):
 
     async def execute(self, pattern: str, source: str = "", limit: int = 50) -> dict:
         try:
-            params = {"q": pattern, "limit": limit}
+            params: dict[str, Any] = {"q": pattern, "limit": limit}
             if source:
                 params["source"] = source
             async with httpx.AsyncClient(timeout=15.0) as client:
@@ -72,7 +75,7 @@ class SearchLogs(BaseTool):
                     params=params,
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {"error": f"SIEM service returned {e.response.status_code}", "pattern": pattern}
         except httpx.RequestError as e:

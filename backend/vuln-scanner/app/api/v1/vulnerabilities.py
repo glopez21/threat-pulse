@@ -113,7 +113,7 @@ async def get_vulnerability_stats(db: AsyncSession = Depends(get_db)):
     vulns = result.scalars().all()
 
     by_severity = {"critical": 0, "high": 0, "medium": 0, "low": 0}
-    by_service = {}
+    by_service: dict[str, int] = {}
 
     for vuln in vulns:
         sev = vuln.severity.lower()

@@ -1,9 +1,9 @@
-from .base import ThreatFeed, IOCResult, IOCType
 from .abuseipdb import AbuseIPDBFeed
-from .otx import AlienVaultOTXFeed
-from .urlhaus import URLhausFeed
+from .base import IOCResult, IOCType, ThreatFeed
 from .hybrid_analysis import HybridAnalysisFeed
+from .otx import AlienVaultOTXFeed
 from .shodan import ShodanFeed
+from .urlhaus import URLhausFeed
 
 __all__ = [
     "ThreatFeed",

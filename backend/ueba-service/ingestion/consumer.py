@@ -1,7 +1,7 @@
 import json
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from alerting.publisher import redis_client
@@ -44,4 +44,4 @@ class BaseEventConsumer(ABC):
             }
         )
 
-        return orm_obj.id
+        return cast(UUID, orm_obj.id)

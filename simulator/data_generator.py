@@ -38,15 +38,12 @@ Dependencies:
 """
 
 # Standard Library Imports
-import random  # Random number generation
-import time  # Time scheduling
-import json  # JSON encoding (for debugging)
-import asyncio  # Async/await for concurrent operations
 import argparse  # Command-line argument parsing
+import asyncio  # Async/await for concurrent operations
+import random  # Random number generation
 from datetime import datetime, timedelta  # Date/time handling
-from typing import List, Dict, Any, Optional  # Type hints
-from dataclasses import dataclass, asdict  # Data classes
-from enum import Enum  # Enumerations
+from enum import StrEnum  # Enumerations
+from typing import Any  # Type hints
 
 # Third-Party Imports
 import httpx  # Async HTTP client
@@ -115,7 +112,7 @@ Used to classify the impact of security events:
 """
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -133,7 +130,7 @@ Tracks the lifecycle of a security incident:
 """
 
 
-class IncidentStatus(str, Enum):
+class IncidentStatus(StrEnum):
     NEW = "new"
     INVESTIGATING = "investigating"
     RESOLVED = "resolved"
@@ -152,7 +149,7 @@ Standard syslog-style severity levels:
 """
 
 
-class LogLevel(str, Enum):
+class LogLevel(StrEnum):
     DEBUG = "debug"
     INFO = "info"
     WARNING = "warning"
@@ -175,7 +172,7 @@ Common network protocols for traffic simulation:
 """
 
 
-class Protocol(str, Enum):
+class Protocol(StrEnum):
     TCP = "TCP"
     UDP = "UDP"
     ICMP = "ICMP"
@@ -205,7 +202,7 @@ These match real-world attack patterns from:
 
 Used by generate_incident() to create realistic incidents.
 """
-ATTACK_TYPES = [
+ATTACK_TYPES: list[dict[str, Any]] = [
     # Reconnaissance: Attacker gathering information
     {
         "name": "Port Scan",
@@ -426,7 +423,7 @@ class DataGenerator:
         log = generator.generate_log()
     """
 
-    def __init__(self, rate: float = 1.0, seed: Optional[int] = None):
+    def __init__(self, rate: float = 1.0, seed: int | None = None):
         """
         Initialize the Data Generator.
 
@@ -483,9 +480,9 @@ class DataGenerator:
                 return f"192.168.{random.randint(0, 255)}.{random.randint(1, 254)}"
 
         # Generate external/public IP
-        return fake.ipv4_public()
+        return str(fake.ipv4_public())
 
-    def generate_incident(self) -> Dict[str, Any]:
+    def generate_incident(self) -> dict[str, Any]:
         """
         Generate a realistic security incident.
 
@@ -528,7 +525,7 @@ class DataGenerator:
             "evidence": self._generate_evidence(attack),
         }
 
-    def _generate_evidence(self, attack: Dict) -> List[Dict]:
+    def _generate_evidence(self, attack: dict) -> list[dict]:
         """
         Generate evidence for an incident.
 
@@ -568,7 +565,7 @@ class DataGenerator:
 
         return evidence
 
-    def generate_log(self) -> Dict[str, Any]:
+    def generate_log(self) -> dict[str, Any]:
         """
         Generate a realistic SIEM log entry.
 
@@ -605,7 +602,7 @@ class DataGenerator:
         else:
             return self._generate_generic_log(source)
 
-    def _generate_firewall_log(self) -> Dict[str, Any]:
+    def _generate_firewall_log(self) -> dict[str, Any]:
         """
         Generate a firewall log entry.
 
@@ -643,10 +640,13 @@ class DataGenerator:
             "protocol": "TCP",
             "action": action,
             # Raw log mimics actual firewall format
-            "raw_log": f"{datetime.now().strftime('%b %d %H:%M:%S')} firewall: {action} IN=eth0 OUT= SRC={src_ip} DST={dst_ip} DPT={dst_port}",
+            "raw_log": (
+                f"{datetime.now().strftime('%b %d %H:%M:%S')} firewall: {action} "
+                f"IN=eth0 OUT= SRC={src_ip} DST={dst_ip} DPT={dst_port}"
+            ),
         }
 
-    def _generate_ids_log(self) -> Dict[str, Any]:
+    def _generate_ids_log(self) -> dict[str, Any]:
         """
         Generate an Intrusion Detection System (IDS) alert.
 
@@ -672,7 +672,7 @@ class DataGenerator:
             "severity": attack["severity"].value,
         }
 
-    def _generate_webserver_log(self) -> Dict[str, Any]:
+    def _generate_webserver_log(self) -> dict[str, Any]:
         """
         Generate a web server access log.
 
@@ -719,7 +719,7 @@ class DataGenerator:
             "user_agent": fake.user_agent(),
         }
 
-    def _generate_auth_log(self) -> Dict[str, Any]:
+    def _generate_auth_log(self) -> dict[str, Any]:
         """
         Generate an authentication log entry.
 
@@ -755,7 +755,7 @@ class DataGenerator:
             "auth_method": random.choice(["password", "ssh-key", "mfa"]),
         }
 
-    def _generate_dns_log(self) -> Dict[str, Any]:
+    def _generate_dns_log(self) -> dict[str, Any]:
         """
         Generate a DNS query log entry.
 
@@ -795,7 +795,7 @@ class DataGenerator:
             "source_ip": self.generate_ip(internal=True),
         }
 
-    def _generate_generic_log(self, source: str) -> Dict[str, Any]:
+    def _generate_generic_log(self, source: str) -> dict[str, Any]:
         """
         Generate a generic log entry.
 
@@ -816,7 +816,7 @@ class DataGenerator:
             "source_ip": self.generate_ip() if random.random() > 0.5 else None,
         }
 
-    def generate_network_flow(self) -> Dict[str, Any]:
+    def generate_network_flow(self) -> dict[str, Any]:
         """
         Generate a network flow record.
 
@@ -869,7 +869,7 @@ class DataGenerator:
             "is_anomalous": is_anomalous,
         }
 
-    def generate_vulnerability(self) -> Dict[str, Any]:
+    def generate_vulnerability(self) -> dict[str, Any]:
         """
         Generate a vulnerability finding.
 
@@ -879,7 +879,7 @@ class DataGenerator:
             Vulnerability dictionary with CVE info
         """
         # Predefined vulnerability patterns
-        vuln_types = [
+        vuln_types: list[dict[str, Any]] = [
             {
                 "name": "CVE-2024-1234",
                 "desc": "Remote Code Execution in Web Server",
@@ -951,7 +951,7 @@ class DataGenerator:
             "discovered_at": (datetime.now() - timedelta(days=random.randint(0, 30))).isoformat(),
         }
 
-    def generate_threat_intel(self) -> Dict[str, Any]:
+    def generate_threat_intel(self) -> dict[str, Any]:
         """
         Generate a threat intelligence entry.
 
@@ -1061,7 +1061,7 @@ class Simulator:
             "errors": 0,
         }
 
-    async def send_event(self, endpoint: str, data: Dict[str, Any]) -> bool:
+    async def send_event(self, endpoint: str, data: dict[str, Any]) -> bool:
         """
         Send an event to the API.
 
@@ -1096,7 +1096,8 @@ class Simulator:
             if success:
                 self.stats["incidents"] += 1
                 print(
-                    f"[{datetime.now().strftime('%H:%M:%S')}] Generated incident: {incident['title']}"
+                    f"[{datetime.now().strftime('%H:%M:%S')}] Generated incident: "
+                    f"{incident['title']}"
                 )
             await asyncio.sleep(random.uniform(5, 30) / self.generator.rate)
 
@@ -1139,7 +1140,8 @@ class Simulator:
             if success:
                 self.stats["vulns"] += 1
                 print(
-                    f"[{datetime.now().strftime('%H:%M:%S')}] Generated vulnerability: {vuln['cve']}"
+                    f"[{datetime.now().strftime('%H:%M:%S')}] Generated vulnerability: "
+                    f"{vuln['cve']}"
                 )
 
     async def run_threat_intel_generator(self):
@@ -1173,7 +1175,7 @@ class Simulator:
         Uses asyncio.gather to run all generators in parallel.
         """
         self.generator.running = True
-        print(f"\n Starting CyberSecOps Data Simulator...")
+        print("\n Starting CyberSecOps Data Simulator...")
         print(f"Rate: {self.generator.rate}x")
         print(f"Target: {BASE_URL}")
         print(f"{'=' * 50}\n")

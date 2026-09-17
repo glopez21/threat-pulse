@@ -11,13 +11,13 @@ class TestParseBytes:
         assert _parse_bytes("1KiB") == 1024
 
     def test_mebibytes(self):
-        assert _parse_bytes("1MiB") == 1024 ** 2
+        assert _parse_bytes("1MiB") == 1024**2
 
     def test_gibibytes(self):
-        assert _parse_bytes("1GiB") == 1024 ** 3
+        assert _parse_bytes("1GiB") == 1024**3
 
     def test_float_value(self):
-        assert _parse_bytes("1.5MiB") == int(1.5 * 1024 ** 2)
+        assert _parse_bytes("1.5MiB") == int(1.5 * 1024**2)
 
     def test_zero(self):
         assert _parse_bytes("0B") == 0

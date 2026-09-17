@@ -1,6 +1,7 @@
 """Async client for the Wazuh indexer (OpenSearch REST, port 9200)."""
 
 import logging
+from typing import cast
 
 import httpx
 
@@ -24,7 +25,7 @@ class IndexerClient:
                 timeout=settings.REQUEST_TIMEOUT,
             )
             resp.raise_for_status()
-            return resp.json()
+            return cast(dict, resp.json())
 
     async def alerts_since(self, since_iso: str, size: int = 2000) -> list[dict]:
         """Newest-first hits with a timestamp later than since_iso."""

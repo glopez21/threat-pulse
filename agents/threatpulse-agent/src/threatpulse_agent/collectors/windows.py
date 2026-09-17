@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -15,6 +14,7 @@ class WindowsLogCollector:
         self.source = source
         try:
             import win32evtlog
+
             self._win32evtlog = win32evtlog
             self._available = True
         except ImportError:
@@ -33,18 +33,32 @@ class WindowsLogCollector:
         for log_name in logs:
             try:
                 hand = self._win32evtlog.OpenEventLog(None, log_name)
-                flags = self._win32evtlog.EVENTLOG_BACKWARDS_READ | self._win32evtlog.EVENTLOG_SEQUENTIAL_READ
+                flags = (
+                    self._win32evtlog.EVENTLOG_BACKWARDS_READ
+                    | self._win32evtlog.EVENTLOG_SEQUENTIAL_READ
+                )
                 events = self._win32evtlog.ReadEventLog(hand, flags, 0)
 
                 for event in events[:50]:
-                    entries.append({
-                        "timestamp": event.TimeGenerated.isoformat() if hasattr(event.TimeGenerated, "isoformat") else str(event.TimeGenerated),
-                        "level": self._map_level(event.EventType),
-                        "source": self.source,
-                        "message": str(event.StringInserts or event.EventID)[:2000],
-                        "category": "windows_event",
-                        "raw_data": {"event_id": event.EventID, "category": event.EventCategory, "type": event.EventType, "source": f"Windows/{log_name}"},
-                    })
+                    entries.append(
+                        {
+                            "timestamp": (
+                                event.TimeGenerated.isoformat()
+                                if hasattr(event.TimeGenerated, "isoformat")
+                                else str(event.TimeGenerated)
+                            ),
+                            "level": self._map_level(event.EventType),
+                            "source": self.source,
+                            "message": str(event.StringInserts or event.EventID)[:2000],
+                            "category": "windows_event",
+                            "raw_data": {
+                                "event_id": event.EventID,
+                                "category": event.EventCategory,
+                                "type": event.EventType,
+                                "source": f"Windows/{log_name}",
+                            },
+                        }
+                    )
                 self._win32evtlog.CloseEventLog(hand)
             except Exception as e:
                 logger.debug("Error reading Windows event log %s: %s", log_name, e)

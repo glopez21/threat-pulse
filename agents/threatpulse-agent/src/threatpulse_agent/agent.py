@@ -4,17 +4,13 @@ import asyncio
 import logging
 import os
 import re
-import signal
 import sys
-import time
-from collections.abc import Sequence
 from typing import Any
 
 from threatpulse_agent.api_client import ThreatPulseAPIClient
 from threatpulse_agent.collectors.base import BaseCollector
 from threatpulse_agent.collectors.docker import DockerCollector
 from threatpulse_agent.collectors.docker_stats import DockerStatsCollector
-from threatpulse_agent.collectors.file import FileCollector
 from threatpulse_agent.collectors.linux import LinuxLogCollector
 from threatpulse_agent.collectors.windows import WindowsLogCollector
 from threatpulse_agent.config import AgentConfig
@@ -23,7 +19,7 @@ from threatpulse_agent.queue.disk_queue import DiskQueue
 try:
     from threatpulse_agent.collectors.journald import JournaldCollector
 except ImportError:
-    JournaldCollector = None
+    JournaldCollector = None  # type: ignore[assignment, misc]
 
 logger = logging.getLogger(__name__)
 

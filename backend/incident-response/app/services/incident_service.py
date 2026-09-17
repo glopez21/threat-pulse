@@ -223,7 +223,7 @@ class PlaybookService:
         await db.commit()
         await db.refresh(execution)
 
-        results = {"steps_completed": [], "automated_actions": []}
+        results: dict[str, list] = {"steps_completed": [], "automated_actions": []}
 
         for step in playbook.steps:
             if step.get("automated"):
@@ -302,7 +302,7 @@ class EvidenceService:
         if not evidence:
             return None
 
-        chain = evidence.chain_of_custody or []
+        chain: list[dict[str, Any]] = evidence.chain_of_custody or []
         chain.append(
             {
                 "action": action,

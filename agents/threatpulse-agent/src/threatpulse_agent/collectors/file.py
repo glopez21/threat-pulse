@@ -43,10 +43,14 @@ class FileRegistry:
         saved_inode = entry.get("inode")
         if saved_inode is not None and saved_inode != current_inode:
             return 0
-        return entry.get("position", 0)
+        return int(entry.get("position", 0))
 
     def set_position(self, path: str, position: int):
-        self._data[path] = {"position": position, "inode": self._get_inode(path), "updated": datetime.now(timezone.utc).isoformat()}
+        self._data[path] = {
+            "position": position,
+            "inode": self._get_inode(path),
+            "updated": datetime.now(timezone.utc).isoformat(),
+        }
         self._save()
 
     def _get_inode(self, path: str) -> int | None:
@@ -63,7 +67,12 @@ class FileRegistry:
 class FileCollector(BaseCollector):
     """Tails log files with rotation-aware position tracking."""
 
-    def __init__(self, source: str, log_dir: str | Path = "/var/log", registry_path: str | Path = "/var/lib/threatpulse-agent/registry.json"):
+    def __init__(
+        self,
+        source: str,
+        log_dir: str | Path = "/var/log",
+        registry_path: str | Path = "/var/lib/threatpulse-agent/registry.json",
+    ):
         self.source = source
         self.log_dir = Path(log_dir)
         self.registry = FileRegistry(registry_path)
@@ -89,7 +98,7 @@ class FileCollector(BaseCollector):
         return entries
 
     def _tail(self, path: Path) -> list[dict[str, Any]]:
-        entries = []
+        entries: list[dict[str, Any]] = []
         try:
             stat = path.stat()
             current_size = stat.st_size

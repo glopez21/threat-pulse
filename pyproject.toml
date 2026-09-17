@@ -50,6 +50,7 @@ dev = [
     "black>=23.0.0",
     "ruff>=0.1.0",
     "mypy>=1.0.0",
+    "types-pyyaml>=6.0.12.20260906",
 ]
 
 [tool.uv]

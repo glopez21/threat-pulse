@@ -75,7 +75,7 @@ class PortScanner:
         return None
 
     @staticmethod
-    def scan_host(ip: str, ports: list[int] = None, max_workers: int = 50) -> dict[str, Any]:
+    def scan_host(ip: str, ports: list[int] | None = None, max_workers: int = 50) -> dict[str, Any]:
         if ports is None:
             ports = PortScanner.COMMON_PORTS
 

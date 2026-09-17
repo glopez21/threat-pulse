@@ -80,7 +80,7 @@ async def get_alert_stats(
     result = await db.execute(select(Alert).where(Alert.created_at >= start_time))
     alerts = result.scalars().all()
 
-    by_severity = {}
+    by_severity: dict[str, int] = {}
     open_count = 0
     ack_count = 0
     resolved_count = 0

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import cast
 
 
 class QueryRouter:
@@ -78,7 +79,7 @@ Respond with JSON only: {{"query_type": "...", "confidence": 0.0-1.0, "reason": 
                 import json
 
                 parsed = json.loads(result)
-                return parsed
+                return cast(dict, parsed)
             except Exception:
                 pass
 

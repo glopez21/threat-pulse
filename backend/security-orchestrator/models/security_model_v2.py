@@ -342,8 +342,8 @@ class DeepNeuralNetwork:
     def __init__(
         self,
         layer_sizes: list[int],
-        activations: list[str] = None,
-        dropout_rates: list[float] = None,
+        activations: list[str] | None = None,
+        dropout_rates: list[float] | None = None,
         learning_rate: float = 0.001,
         use_layer_norm: bool = True,
     ):
@@ -379,7 +379,7 @@ class DeepNeuralNetwork:
         # Initialize weights with Xavier initialization
         self.weights = []
         self.biases = []
-        self.layer_norms = []
+        self.layer_norms: list[LayerNormalization | None] = []
         self.dropout_layers = []
 
         for i in range(len(layer_sizes) - 1):
@@ -408,8 +408,8 @@ class DeepNeuralNetwork:
         self.t = 0
 
         # Training history
-        self.loss_history = []
-        self.accuracy_history = []
+        self.loss_history: list[float] = []
+        self.accuracy_history: list[float] = []
 
     def _get_activation(self, name: str):
         """
@@ -457,8 +457,9 @@ class DeepNeuralNetwork:
             z = activations[-1] @ self.weights[i] + self.biases[i]
 
             # Apply layer normalization
-            if self.layer_norms[i] is not None:
-                z = self.layer_norms[i].forward(z, training)
+            layer_norm = self.layer_norms[i]
+            if layer_norm is not None:
+                z = layer_norm.forward(z, training)
 
             # Apply activation (skip for last layer - softmax handles it)
             if i < len(self.weights) - 1:
@@ -591,7 +592,7 @@ class DeepNeuralNetwork:
         y: np.ndarray,
         epochs: int = 100,
         batch_size: int = 32,
-        validation_data: tuple[np.ndarray, np.ndarray] = None,
+        validation_data: tuple[np.ndarray, np.ndarray] | None = None,
         verbose: bool = True,
     ):
         """
@@ -742,8 +743,8 @@ class TextVectorizer:
         self.max_features = max_features
         self.ngram_range = ngram_range
         self.use_tfidf = use_tfidf
-        self.vocabulary = {}
-        self.idf = None
+        self.vocabulary: dict[str, int] = {}
+        self.idf: dict[str, float] | None = None
 
     def _tokenize(self, text: str) -> list[str]:
         """
@@ -905,7 +906,7 @@ class SecurityModelV2:
     def __init__(
         self,
         max_features: int = 500,
-        hidden_layers: list[int] = None,
+        hidden_layers: list[int] | None = None,
         learning_rate: float = 0.001,
     ):
         """
@@ -931,11 +932,11 @@ class SecurityModelV2:
 
     def _extract_metadata_features(
         self,
-        cvss: float = None,
-        cwe: str = None,
-        attack_vector: str = None,
-        authenticated: bool = None,
-        user_interaction: bool = None,
+        cvss: float | None = None,
+        cwe: str | None = None,
+        attack_vector: str | None = None,
+        authenticated: bool | None = None,
+        user_interaction: bool | None = None,
     ) -> np.ndarray:
         """
         Extract metadata features from vulnerability attributes.
@@ -1005,11 +1006,11 @@ class SecurityModelV2:
     def _create_feature_vector(
         self,
         description: str,
-        cvss: float = None,
-        cwe: str = None,
-        attack_vector: str = None,
-        authenticated: bool = None,
-        user_interaction: bool = None,
+        cvss: float | None = None,
+        cwe: str | None = None,
+        attack_vector: str | None = None,
+        authenticated: bool | None = None,
+        user_interaction: bool | None = None,
     ) -> np.ndarray:
         """
         Create complete feature vector from inputs.
@@ -1073,11 +1074,11 @@ class SecurityModelV2:
         self,
         descriptions: list[str],
         labels: list[str],
-        cvss_scores: list[float] = None,
-        cwe_ids: list[str] = None,
-        attack_vectors: list[str] = None,
-        authenticated: list[bool] = None,
-        user_interactions: list[bool] = None,
+        cvss_scores: list[float] | None = None,
+        cwe_ids: list[str] | None = None,
+        attack_vectors: list[str] | None = None,
+        authenticated: list[bool] | None = None,
+        user_interactions: list[bool] | None = None,
     ):
         """
         Prepare training data from descriptions and labels.
@@ -1117,9 +1118,9 @@ class SecurityModelV2:
         self,
         descriptions: list[str],
         labels: list[str],
-        cvss_scores: list[float] = None,
-        cwe_ids: list[str] = None,
-        attack_vectors: list[str] = None,
+        cvss_scores: list[float] | None = None,
+        cwe_ids: list[str] | None = None,
+        attack_vectors: list[str] | None = None,
         epochs: int = 100,
         batch_size: int = 32,
         validation_split: float = 0.2,
@@ -1180,11 +1181,11 @@ class SecurityModelV2:
     def predict(
         self,
         description: str,
-        cvss: float = None,
-        cwe: str = None,
-        attack_vector: str = None,
-        authenticated: bool = None,
-        user_interaction: bool = None,
+        cvss: float | None = None,
+        cwe: str | None = None,
+        attack_vector: str | None = None,
+        authenticated: bool | None = None,
+        user_interaction: bool | None = None,
     ) -> dict[str, Any]:
         """
         Predict risk level for a vulnerability.

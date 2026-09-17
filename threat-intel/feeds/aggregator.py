@@ -99,8 +99,8 @@ class ThreatIntelAggregator:
         if not results:
             return ThreatLevel.UNKNOWN, 0
 
-        weighted_sum = 0
-        total_weight = 0
+        weighted_sum = 0.0
+        total_weight = 0.0
         threat_counts = {
             ThreatLevel.CRITICAL: 0,
             ThreatLevel.MALICIOUS: 0,

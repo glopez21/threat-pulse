@@ -1,8 +1,7 @@
-from typing import Optional, List
-from dataclasses import dataclass
-from datetime import datetime
 import hashlib
 import time
+from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass
@@ -57,8 +56,8 @@ class WebhookManager:
         self,
         name: str,
         url: str,
-        events: List[str],
-        secret: Optional[str] = None,
+        events: list[str],
+        secret: str | None = None,
         enabled: bool = True,
     ) -> dict:
         webhook = {
@@ -79,13 +78,13 @@ class WebhookManager:
             return True
         return False
 
-    def get(self, name: str) -> Optional[dict]:
+    def get(self, name: str) -> dict | None:
         return self._webhooks.get(name)
 
-    def list_all(self) -> List[dict]:
+    def list_all(self) -> list[dict]:
         return list(self._webhooks.values())
 
-    def for_event(self, event: str) -> List[dict]:
+    def for_event(self, event: str) -> list[dict]:
         return [w for w in self._webhooks.values() if event in w["events"] and w["enabled"]]
 
 

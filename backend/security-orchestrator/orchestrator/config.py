@@ -18,6 +18,7 @@ Manages:
 import json
 import os
 from pathlib import Path
+from typing import cast
 
 
 class OrchestratorConfig:
@@ -91,7 +92,7 @@ class OrchestratorConfig:
 
     def get_script_path(self, script_name: str) -> str:
         """Get full path to a security script."""
-        return os.path.join(self.config["scripts_dir"], f"{script_name}.py")
+        return os.path.join(cast(str, self.config["scripts_dir"]), f"{script_name}.py")
 
     def is_allowed_target(self, target: str) -> bool:
         """

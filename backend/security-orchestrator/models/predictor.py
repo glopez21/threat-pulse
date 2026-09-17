@@ -114,7 +114,7 @@ class SeverityPredictor:
 
         return 0
 
-    def predict(self, description: str, cvss: float = None, cwe: str = None) -> dict:
+    def predict(self, description: str, cvss: float | None = None, cwe: str | None = None) -> dict:
         """
         Predict severity from vulnerability description.
 

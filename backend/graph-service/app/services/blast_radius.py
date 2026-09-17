@@ -1,4 +1,5 @@
 import logging
+from typing import cast
 
 logger = logging.getLogger(__name__)
 
@@ -199,8 +200,8 @@ class BlastRadiusEngine:
         return {"ip": entity, "hostname": "", "criticality": 0.3, "first_seen": None}
 
     def _calculate_risk_score(self, asset: dict, vulns: list[dict]) -> float:
-        base_score = asset.get("criticality", 0.5)
-        hop_penalty = 1.0 / (asset.get("hops", 1) + 1)
+        base_score: float = asset.get("criticality", 0.5)
+        hop_penalty = 1.0 / (cast(int, asset.get("hops", 1)) + 1)
         vuln_boost = min(len(vulns) * 0.1, 0.3)
         return min(base_score * (1 - hop_penalty * 0.3) + vuln_boost, 1.0)
 
@@ -249,7 +250,7 @@ class BlastRadiusEngine:
         return plan
 
     def _build_kill_chain(self, entity: str, alerts: list[dict], at_risk: list[dict]) -> list[dict]:
-        chain = []
+        chain: list[dict] = []
         phase_order = [
             "Reconnaissance",
             "Initial Access",

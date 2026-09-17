@@ -3,7 +3,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ KNOWN_ROUTERS = {
     "00:1C:10": {"name": "Guest Router", "type": "trusted"},
 }
 
-MOCK_NETWORKS = [
+MOCK_NETWORKS: list[dict[str, Any]] = [
     {
         "ssid": "Corporate-Secure",
         "bssid": "00:1C:10:22:33:44",
@@ -96,7 +96,7 @@ class WiFiScanner:
 
     def get_vendor(self, mac: str) -> str:
         prefix = mac.upper()[:8]
-        return self.vendor_prefixes.get(prefix, "Unknown")
+        return cast(str, self.vendor_prefixes.get(prefix, "Unknown"))
 
     def check_rogue(self, bssid: str) -> str:
         prefix = bssid.upper()[:8]
@@ -120,7 +120,7 @@ class WiFiScanner:
 
     def _parse_iwlist(self, output: str) -> list[WiFiNetwork]:
         networks = []
-        current = {}
+        current: dict[str, Any] = {}
         for line in output.splitlines():
             line = line.strip()
             if line.startswith("Cell"):

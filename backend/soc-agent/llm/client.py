@@ -1,5 +1,6 @@
 import json
 import logging
+from typing import cast
 
 import httpx
 
@@ -27,7 +28,7 @@ class OllamaClient:
                 json=payload,
             )
             resp.raise_for_status()
-            return resp.json()
+            return cast(dict, resp.json())
         except httpx.TimeoutException:
             logger.error("Ollama request timed out")
             return {

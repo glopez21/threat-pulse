@@ -1,4 +1,7 @@
+from typing import cast
+
 import httpx
+
 from tools.base import BaseTool
 
 
@@ -24,7 +27,7 @@ class GetIncident(BaseTool):
                     f"http://incident-response:8000/api/v1/incidents/{incident_id}",
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"incident-response service returned {e.response.status_code}",
@@ -69,7 +72,11 @@ class UpdateIncident(BaseTool):
     requires_confirmation = False
 
     async def execute(
-        self, incident_id: str, status: str = None, severity: str = None, notes: str = None
+        self,
+        incident_id: str,
+        status: str | None = None,
+        severity: str | None = None,
+        notes: str | None = None,
     ) -> dict:
         try:
             body = {}
@@ -85,7 +92,7 @@ class UpdateIncident(BaseTool):
                     json=body,
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"incident-response service returned {e.response.status_code}",

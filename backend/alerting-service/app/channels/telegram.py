@@ -5,7 +5,7 @@ Sends formatted messages with HTML/Markdown support.
 """
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -257,7 +257,7 @@ class TelegramChannel(BaseChannel):
                 data = response.json()
 
                 if response.status_code == 200 and data.get("ok"):
-                    return data.get("result")
+                    return cast("dict[str, Any] | None", data.get("result"))
                 return None
         except Exception:
             return None

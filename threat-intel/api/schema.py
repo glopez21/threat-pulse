@@ -1,10 +1,9 @@
-from typing import Optional, List
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class IOCType(str, Enum):
+class IOCType(StrEnum):
     IP = "ip"
     DOMAIN = "domain"
     HASH = "hash"
@@ -12,7 +11,7 @@ class IOCType(str, Enum):
     EMAIL = "email"
 
 
-class ThreatLevel(str, Enum):
+class ThreatLevel(StrEnum):
     BENIGN = "benign"
     SUSPICIOUS = "suspicious"
     MALICIOUS = "malicious"
@@ -28,18 +27,18 @@ class IOCEntry:
     confidence: int
     source: str
     threat_type: str = ""
-    tags: List[str] = field(default_factory=list)
-    first_seen: Optional[datetime] = None
-    last_seen: Optional[datetime] = None
-    details: Optional[dict] = None
+    tags: list[str] = field(default_factory=list)
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
+    details: dict | None = None
 
 
 @dataclass
 class FeedStatus:
     name: str
     connected: bool
-    last_check: Optional[str] = None
-    errors: Optional[str] = None
+    last_check: str | None = None
+    errors: str | None = None
 
 
 @dataclass

@@ -198,7 +198,7 @@ class DataEnricher:
     def _check_threat(self, entry: dict[str, Any]) -> dict | None:
         ip = entry.get("source_ip") or entry.get("ip", "")
         message = entry.get("message", "").lower()
-        result = {"score": 0, "indicators": [], "matched_rules": []}
+        result: dict[str, Any] = {"score": 0, "indicators": [], "matched_rules": []}
         if ip and not is_private_ip(ip):
             if self._check_feodo(ip):
                 result["score"] += 50

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from typing import cast
 
 import httpx
 
@@ -36,7 +37,7 @@ class WazuhAPIClient:
                     raise RuntimeError("Wazuh auth response missing token")
                 self._token = token
                 self._token_at = time.monotonic()
-                return token
+                return cast(str, token)
 
     async def _request(self, method: str, path: str, params: dict | None = None):
         token = await self._credentials_token()

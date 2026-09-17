@@ -2,12 +2,12 @@ import asyncio
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 import httpx
 
 
-class IOCType(str, Enum):
+class IOCType(StrEnum):
     IP = "ip"
     DOMAIN = "domain"
     HASH = "hash"
@@ -15,7 +15,7 @@ class IOCType(str, Enum):
     EMAIL = "email"
 
 
-class ThreatLevel(str, Enum):
+class ThreatLevel(StrEnum):
     UNKNOWN = "unknown"
     BENIGN = "benign"
     SUSPICIOUS = "suspicious"
@@ -86,9 +86,9 @@ class ThreatFeed(ABC):
     async def query_with_cache(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         cache_key = f"{ioc_type.value}:{ioc}"
         if cache_key in self._cache:
-            result, timestamp = self._cache[cache_key]
+            cached, timestamp = self._cache[cache_key]
             if asyncio.get_event_loop().time() - timestamp < self.cache_ttl:
-                return result
+                return cached
         result = await self.query(ioc, ioc_type)
         if result:
             self._cache[cache_key] = (result, asyncio.get_event_loop().time())

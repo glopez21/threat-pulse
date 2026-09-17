@@ -1,5 +1,4 @@
-from typing import Optional
-from .base import ThreatFeed, IOCResult, IOCType, ThreatLevel
+from .base import IOCResult, IOCType, ThreatFeed, ThreatLevel
 
 
 class AbuseIPDBFeed(ThreatFeed):
@@ -15,12 +14,12 @@ class AbuseIPDBFeed(ThreatFeed):
     def supported_types(self) -> list[IOCType]:
         return [IOCType.IP]
 
-    async def query(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         if not self.api_key:
             return None
 
         headers = {"Key": self.api_key, "Accept": "application/json"}
-        params = {"ipAddress": ioc, "maxAgeInDays": 90, "verbose": ""}
+        params: dict[str, str | int] = {"ipAddress": ioc, "maxAgeInDays": 90, "verbose": ""}
 
         try:
             client = self.get_client()

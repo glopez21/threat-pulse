@@ -41,16 +41,16 @@ class AnomalyDetector:
             contamination: Expected proportion of anomalies (0.0to 0.5)
             n_estimators: Number of trees in isolation forest
         """
-        self.models = {}
-        self.scalers = {}
-        self.pca = {}
+        self.models: dict[str, Any] = {}
+        self.scalers: dict[str, Any] = {}
+        self.pca: dict[str, Any] = {}
         self.contamination = contamination
         self.n_estimators = n_estimators
-        self.baselines = {}
-        self.feature_importance = {}
+        self.baselines: dict[str, Any] = {}
+        self.feature_importance: dict[str, Any] = {}
 
     def train_network_baseline(
-        self, traffic_data: pd.DataFrame, features: list[str] = None
+        self, traffic_data: pd.DataFrame, features: list[str] | None = None
     ) -> dict[str, Any]:
         """
         Learn normal network traffic patterns.
@@ -127,7 +127,7 @@ class AnomalyDetector:
         return baseline_stats
 
     def train_user_baseline(
-        self, user_activity: pd.DataFrame, features: list[str] = None
+        self, user_activity: pd.DataFrame, features: list[str] | None = None
     ) -> dict[str, Any]:
         """
         Learn normal user behavior patterns.
@@ -186,7 +186,7 @@ class AnomalyDetector:
         return baseline_stats
 
     def train_process_baseline(
-        self, process_data: pd.DataFrame, features: list[str] = None
+        self, process_data: pd.DataFrame, features: list[str] | None = None
     ) -> dict[str, Any]:
         """
         Learn normal process execution patterns.
@@ -329,7 +329,7 @@ class AnomalyDetector:
         return result
 
     def detect_user_anomaly(
-        self, user_sample: np.ndarray, user_id: str = None, return_details: bool = True
+        self, user_sample: np.ndarray, user_id: str | None = None, return_details: bool = True
     ) -> dict[str, Any]:
         """
         Detect anomalous user behavior.

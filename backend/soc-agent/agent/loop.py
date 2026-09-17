@@ -2,14 +2,15 @@ import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
+from typing import cast
 
-from agent.memory import AgentMemory
-from agent.parser import LLMOutputParser
-from agent.prompt import PromptBuilder
 from db.database import async_session_factory
 from db.models import AgentSession, ApprovalRequest
 from llm.client import OllamaClient
 
+from agent.memory import AgentMemory
+from agent.parser import LLMOutputParser
+from agent.prompt import PromptBuilder
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -173,7 +174,7 @@ class ReActAgentLoop:
         if not raw:
             return {}
         try:
-            return json.loads(raw)
+            return cast(dict, json.loads(raw))
         except json.JSONDecodeError:
             return {"input": raw}
 

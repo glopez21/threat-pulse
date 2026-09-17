@@ -48,8 +48,8 @@ async def get_dashboard_summary(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(IntrusionAlert).where(IntrusionAlert.created_at >= last_24h))
     alerts = result.scalars().all()
 
-    attack_sources = defaultdict(int)
-    protocol_dist = defaultdict(int)
+    attack_sources: defaultdict[str, int] = defaultdict(int)
+    protocol_dist: defaultdict[str, int] = defaultdict(int)
 
     for alert in alerts:
         if alert.source_ip:

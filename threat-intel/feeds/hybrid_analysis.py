@@ -1,5 +1,4 @@
-from typing import Optional
-from .base import ThreatFeed, IOCResult, IOCType, ThreatLevel
+from .base import IOCResult, IOCType, ThreatFeed, ThreatLevel
 
 
 class HybridAnalysisFeed(ThreatFeed):
@@ -15,7 +14,7 @@ class HybridAnalysisFeed(ThreatFeed):
     def supported_types(self) -> list[IOCType]:
         return [IOCType.HASH, IOCType.URL]
 
-    async def query(self, ioc: str, ioc_type: IOCType) -> Optional[IOCResult]:
+    async def query(self, ioc: str, ioc_type: IOCType) -> IOCResult | None:
         if not self.api_key:
             return None
 
@@ -27,9 +26,12 @@ class HybridAnalysisFeed(ThreatFeed):
 
         return None
 
-    async def _query_by_hash(self, ioc: str) -> Optional[IOCResult]:
+    async def _query_by_hash(self, ioc: str) -> IOCResult | None:
+        api_key = self.api_key
+        if not api_key:
+            return None
         headers = {
-            "api-key": self.api_key,
+            "api-key": api_key,
             "Content-Type": "application/json",
         }
 
@@ -70,9 +72,12 @@ class HybridAnalysisFeed(ThreatFeed):
         except Exception:
             return None
 
-    async def _query_by_url(self, ioc: str) -> Optional[IOCResult]:
+    async def _query_by_url(self, ioc: str) -> IOCResult | None:
+        api_key = self.api_key
+        if not api_key:
+            return None
         headers = {
-            "api-key": self.api_key,
+            "api-key": api_key,
             "Content-Type": "application/json",
         }
 

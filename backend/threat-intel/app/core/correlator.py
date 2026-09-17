@@ -27,7 +27,7 @@ import hashlib
 import os
 import pickle
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import aiohttp
 import redis
@@ -46,7 +46,7 @@ class ThreatIntelResult:
     malware_families: list[str]
     actors: list[str]
     campaigns: list[str]
-    attack_techniques: list[dict[str, str]]
+    attack_techniques: list[str]
     first_seen: str | None
     last_seen: str | None
     recommendations: list[str]
@@ -98,7 +98,7 @@ class ThreatIntelligenceCache:
         try:
             data = self.redis.get(key)
             if data:
-                return pickle.loads(data)
+                return cast("dict | None", pickle.loads(data))
         except Exception:
             pass
         return None
@@ -119,8 +119,8 @@ class ThreatIntelligenceCache:
             return False
 
         try:
-            ttl = self.redis.ttl(key)
-            return ttl > (self.ttl - max_age)
+            ttl = int(self.redis.ttl(key))
+            return bool(ttl > (self.ttl - max_age))
         except Exception:
             return False
 
@@ -132,7 +132,7 @@ class ThreatIntelligenceCorrelator:
     Aggregates data from multiple sources for comprehensive enrichment.
     """
 
-    def __init__(self, api_keys: dict[str, str] = None, cache_enabled: bool = True):
+    def __init__(self, api_keys: dict[str, str] | None = None, cache_enabled: bool = True):
         """
         Initialize correlator.
 
@@ -140,18 +140,22 @@ class ThreatIntelligenceCorrelator:
             api_keys: Dictionary of API keys for different services
             cache_enabled: Whether to use caching
         """
-        self.api_keys = api_keys or {
-            "virustotal": os.getenv("VT_API_KEY"),
-            "abuseipdb": os.getenv("ABUSEIPDB_API_KEY"),
-            "misp": os.getenv("MISP_API_KEY"),
-            "otx": os.getenv("OTX_API_KEY"),
-            "threatfox": os.getenv("THREATFOX_API_KEY"),
-            "hybrid_analysis": os.getenv("HYBRID_ANALYSIS_API_KEY"),
-            "ipinfo": os.getenv("IPINFO_API_KEY"),
-        }
+        self.api_keys: dict[str, str | None] = cast(
+            dict[str, str | None],
+            api_keys
+            or {
+                "virustotal": os.getenv("VT_API_KEY"),
+                "abuseipdb": os.getenv("ABUSEIPDB_API_KEY"),
+                "misp": os.getenv("MISP_API_KEY"),
+                "otx": os.getenv("OTX_API_KEY"),
+                "threatfox": os.getenv("THREATFOX_API_KEY"),
+                "hybrid_analysis": os.getenv("HYBRID_ANALYSIS_API_KEY"),
+                "ipinfo": os.getenv("IPINFO_API_KEY"),
+            },
+        )
 
         self.cache = ThreatIntelligenceCache() if cache_enabled else None
-        self.session = None
+        self.session: aiohttp.ClientSession | None = None
 
     async def __aenter__(self):
         """Async context manager entry."""
@@ -163,7 +167,15 @@ class ThreatIntelligenceCorrelator:
         if self.session:
             await self.session.close()
 
-    async def enrich(self, observable: str, observable_type: str = None) -> ThreatIntelResult:
+    def _session(self) -> aiohttp.ClientSession:
+        """Return the active session, creating it lazily if needed."""
+        if self.session is None:
+            self.session = aiohttp.ClientSession()
+        return self.session
+
+    async def enrich(
+        self, observable: str, observable_type: str | None = None
+    ) -> ThreatIntelResult:
         """
         Enrich an observable (IP, domain, hash, URL) with threat intelligence.
 
@@ -231,7 +243,7 @@ class ThreatIntelligenceCorrelator:
 
     def _get_relevant_queries(self, observable: str, observable_type: str) -> list:
         """Get relevant query methods based on observable type."""
-        query_map = {
+        query_map: dict[str, list] = {
             "ip": [
                 self._check_virustotal_ip,
                 self._check_abuseipdb,
@@ -256,11 +268,12 @@ class ThreatIntelligenceCorrelator:
             ],
         }
 
-        return query_map.get(observable_type, [])
+        return query_map.get(observable_type) or []
 
     async def _check_virustotal_ip(self, ip: str) -> dict:
         """Check IP against VirusTotal."""
-        if not self.api_keys.get("virustotal"):
+        api_key = self.api_keys.get("virustotal")
+        if not api_key:
             return {
                 "source": "VirusTotal",
                 "malicious": 0,
@@ -269,9 +282,9 @@ class ThreatIntelligenceCorrelator:
 
         try:
             url = f"https://www.virustotal.com/api/v3/ip_addresses/{ip}"
-            headers = {"x-apikey": self.api_keys["virustotal"]}
+            headers = {"x-apikey": api_key}
 
-            async with self.session.get(url, headers=headers) as resp:
+            async with self._session().get(url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     stats = data["data"]["attributes"]["last_analysis_stats"]
@@ -287,10 +300,12 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
+        return {"source": "VirusTotal", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_abuseipdb(self, ip: str) -> dict:
         """Check IP against AbuseIPDB."""
-        if not self.api_keys.get("abuseipdb"):
+        api_key = self.api_keys.get("abuseipdb")
+        if not api_key:
             return {
                 "source": "AbuseIPDB",
                 "malicious": 0,
@@ -299,10 +314,10 @@ class ThreatIntelligenceCorrelator:
 
         try:
             url = "https://api.abuseipdb.com/api/v2/check"
-            headers = {"Key": self.api_keys["abuseipdb"]}
-            params = {"ipAddress": ip, "maxAgeInDays": 90}
+            headers = {"Key": api_key}
+            params: dict[str, str | int] = {"ipAddress": ip, "maxAgeInDays": 90}
 
-            async with self.session.get(url, headers=headers, params=params) as resp:
+            async with self._session().get(url, headers=headers, params=params) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     result = data["data"]
@@ -317,6 +332,7 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "AbuseIPDB", "malicious": 0, "error": str(e)}
+        return {"source": "AbuseIPDB", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_misp_ip(self, ip: str) -> dict:
         """Check IP against MISP."""
@@ -325,14 +341,15 @@ class ThreatIntelligenceCorrelator:
 
     async def _check_otx_ip(self, ip: str) -> dict:
         """Check IP against OTX."""
-        if not self.api_keys.get("otx"):
+        api_key = self.api_keys.get("otx")
+        if not api_key:
             return {"source": "OTX", "malicious": 0, "error": "API key not configured"}
 
         try:
             url = f"https://otx.alienvault.com/api/v1/indicators/IPv4/{ip}"
-            headers = {"X-OTX-API-KEY": self.api_keys["otx"]}
+            headers = {"X-OTX-API-KEY": api_key}
 
-            async with self.session.get(url, headers=headers) as resp:
+            async with self._session().get(url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
 
@@ -347,10 +364,12 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "OTX", "malicious": 0, "error": str(e)}
+        return {"source": "OTX", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_ipinfo(self, ip: str) -> dict:
         """Get IP information from IPinfo."""
-        if not self.api_keys.get("ipinfo"):
+        api_key = self.api_keys.get("ipinfo")
+        if not api_key:
             return {
                 "source": "IPinfo",
                 "malicious": 0,
@@ -359,9 +378,9 @@ class ThreatIntelligenceCorrelator:
 
         try:
             url = f"https://ipinfo.io/{ip}/json"
-            params = {"token": self.api_keys["ipinfo"]}
+            params = {"token": api_key}
 
-            async with self.session.get(url, params=params) as resp:
+            async with self._session().get(url, params=params) as resp:
                 if resp.status == 200:
                     data = await resp.json()
 
@@ -376,10 +395,12 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "IPinfo", "malicious": 0, "error": str(e)}
+        return {"source": "IPinfo", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_virustotal_domain(self, domain: str) -> dict:
         """Check domain against VirusTotal."""
-        if not self.api_keys.get("virustotal"):
+        api_key = self.api_keys.get("virustotal")
+        if not api_key:
             return {
                 "source": "VirusTotal",
                 "malicious": 0,
@@ -388,9 +409,9 @@ class ThreatIntelligenceCorrelator:
 
         try:
             url = f"https://www.virustotal.com/api/v3/domains/{domain}"
-            headers = {"x-apikey": self.api_keys["virustotal"]}
+            headers = {"x-apikey": api_key}
 
-            async with self.session.get(url, headers=headers) as resp:
+            async with self._session().get(url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     stats = data["data"]["attributes"]["last_analysis_stats"]
@@ -403,6 +424,7 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
+        return {"source": "VirusTotal", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_misp_domain(self, domain: str) -> dict:
         """Check domain against MISP."""
@@ -410,14 +432,15 @@ class ThreatIntelligenceCorrelator:
 
     async def _check_otx_domain(self, domain: str) -> dict:
         """Check domain against OTX."""
-        if not self.api_keys.get("otx"):
+        api_key = self.api_keys.get("otx")
+        if not api_key:
             return {"source": "OTX", "malicious": 0, "error": "API key not configured"}
 
         try:
             url = f"https://otx.alienvault.com/api/v1/indicators/domain/{domain}"
-            headers = {"X-OTX-API-KEY": self.api_keys["otx"]}
+            headers = {"X-OTX-API-KEY": api_key}
 
-            async with self.session.get(url, headers=headers) as resp:
+            async with self._session().get(url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     pulses = data.get("pulse_info", {}).get("pulses", [])
@@ -429,10 +452,12 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "OTX", "malicious": 0, "error": str(e)}
+        return {"source": "OTX", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_virustotal_hash(self, file_hash: str) -> dict:
         """Check file hash against VirusTotal."""
-        if not self.api_keys.get("virustotal"):
+        api_key = self.api_keys.get("virustotal")
+        if not api_key:
             return {
                 "source": "VirusTotal",
                 "malicious": 0,
@@ -441,9 +466,9 @@ class ThreatIntelligenceCorrelator:
 
         try:
             url = f"https://www.virustotal.com/api/v3/files/{file_hash}"
-            headers = {"x-apikey": self.api_keys["virustotal"]}
+            headers = {"x-apikey": api_key}
 
-            async with self.session.get(url, headers=headers) as resp:
+            async with self._session().get(url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     attrs = data["data"]["attributes"]
@@ -464,10 +489,12 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
+        return {"source": "VirusTotal", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_hybrid_analysis(self, file_hash: str) -> dict:
         """Check file hash against Hybrid Analysis."""
-        if not self.api_keys.get("hybrid_analysis"):
+        api_key = self.api_keys.get("hybrid_analysis")
+        if not api_key:
             return {
                 "source": "HybridAnalysis",
                 "malicious": 0,
@@ -477,12 +504,12 @@ class ThreatIntelligenceCorrelator:
         try:
             url = "https://www.hybrid-analysis.com/api/v2/search/hash"
             headers = {
-                "api-key": self.api_keys["hybrid_analysis"],
+                "api-key": api_key,
                 "user-agent": "Falcon Sandbox",
             }
             data = {"hash": file_hash}
 
-            async with self.session.post(url, headers=headers, data=data) as resp:
+            async with self._session().post(url, headers=headers, data=data) as resp:
                 if resp.status == 200:
                     result = await resp.json()
 
@@ -496,6 +523,7 @@ class ThreatIntelligenceCorrelator:
                         }
         except Exception as e:
             return {"source": "HybridAnalysis", "malicious": 0, "error": str(e)}
+        return {"source": "HybridAnalysis", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_misp_hash(self, file_hash: str) -> dict:
         """Check hash against MISP."""
@@ -507,7 +535,8 @@ class ThreatIntelligenceCorrelator:
 
     async def _check_virustotal_url(self, url: str) -> dict:
         """Check URL against VirusTotal."""
-        if not self.api_keys.get("virustotal"):
+        api_key = self.api_keys.get("virustotal")
+        if not api_key:
             return {
                 "source": "VirusTotal",
                 "malicious": 0,
@@ -517,9 +546,9 @@ class ThreatIntelligenceCorrelator:
         try:
             url_id = hashlib.sha256(url.encode()).hexdigest()
             vt_url = f"https://www.virustotal.com/api/v3/urls/{url_id}"
-            headers = {"x-apikey": self.api_keys["virustotal"]}
+            headers = {"x-apikey": api_key}
 
-            async with self.session.get(vt_url, headers=headers) as resp:
+            async with self._session().get(vt_url, headers=headers) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     stats = data["data"]["attributes"]["last_analysis_stats"]
@@ -532,6 +561,7 @@ class ThreatIntelligenceCorrelator:
                     }
         except Exception as e:
             return {"source": "VirusTotal", "malicious": 0, "error": str(e)}
+        return {"source": "VirusTotal", "malicious": 0, "error": "HTTP request failed"}
 
     async def _check_misp_url(self, url: str) -> dict:
         """Check URL against MISP."""
@@ -542,15 +572,15 @@ class ThreatIntelligenceCorrelator:
     ) -> ThreatIntelResult:
         """Aggregate results from multiple sources."""
         malicious_count = 0
-        sources = []
-        threat_names = set()
-        malware_families = set()
-        actors = set()
-        campaigns = set()
-        attack_techniques = []
-        first_seen = None
-        last_seen = None
-        raw_data = {}
+        sources: list[str] = []
+        threat_names: set[str] = set()
+        malware_families: set[str] = set()
+        actors: set[str] = set()
+        campaigns: set[str] = set()
+        attack_techniques: list[str] = []
+        first_seen: str | None = None
+        last_seen: str | None = None
+        raw_data: dict[str, Any] = {}
 
         for result in results:
             if isinstance(result, Exception):
@@ -566,7 +596,7 @@ class ThreatIntelligenceCorrelator:
             # Count malicious
             malicious = result.get("malicious", 0)
             if isinstance(malicious, (int, float)):
-                malicious_count += malicious
+                malicious_count += int(malicious)
             elif isinstance(malicious, bool) and malicious:
                 malicious_count += 1
 

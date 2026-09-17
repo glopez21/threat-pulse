@@ -1,7 +1,9 @@
+from typing import cast
+
 import httpx
-from tools.base import BaseTool
 
 from config import settings
+from tools.base import BaseTool
 
 
 class LookupThreatIntel(BaseTool):
@@ -32,7 +34,7 @@ class LookupThreatIntel(BaseTool):
                     json={"indicator": indicator, "type": indicator_type},
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"threat-intel service returned {e.response.status_code}",

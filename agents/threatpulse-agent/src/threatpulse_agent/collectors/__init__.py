@@ -7,7 +7,7 @@ from threatpulse_agent.collectors.windows import WindowsLogCollector
 try:
     from threatpulse_agent.collectors.journald import JournaldCollector
 except Exception:
-    JournaldCollector = None
+    JournaldCollector = None  # type: ignore[assignment, misc]
 
 __all__ = [
     "BaseCollector",

@@ -1,4 +1,7 @@
+from typing import cast
+
 import httpx
+
 from tools.base import BaseTool
 
 
@@ -46,7 +49,7 @@ class BlockIOC(BaseTool):
                     },
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"blocking service returned {e.response.status_code}",
@@ -83,7 +86,7 @@ class IsolateHost(BaseTool):
                     json={"hostname": hostname, "reason": reason},
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"isolation service returned {e.response.status_code}",
@@ -120,7 +123,7 @@ class DisableUser(BaseTool):
                     json={"username": username, "reason": reason},
                 )
                 resp.raise_for_status()
-                return resp.json()
+                return cast(dict, resp.json())
         except httpx.HTTPStatusError as e:
             return {
                 "error": f"auth service returned {e.response.status_code}",

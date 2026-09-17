@@ -48,5 +48,6 @@ class AgentConfig(BaseSettings):
             self.auth_url = self.api_url.replace("/api/siem", "/api/auth")
         if not self.source:
             import socket
+
             self.source = socket.gethostname()
         self.queue_path = str(Path(self.queue_path).resolve())

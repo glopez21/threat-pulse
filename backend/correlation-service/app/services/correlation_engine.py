@@ -4,7 +4,7 @@ import re
 import threading
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import redis
 
@@ -498,7 +498,7 @@ class CorrelationEngine:
             if self._cleanup_counter >= 100:
                 self._cleanup_counter = 0
                 self._prune_all_buffers()
-            return len(self._event_buffer[rule_key]) >= threshold
+            return len(self._event_buffer[rule_key]) >= cast(int, threshold)
 
     def _prune_all_buffers(self):
         now = datetime.now(UTC)
@@ -537,7 +537,7 @@ class CorrelationEngine:
             cutoff = event_ts - timedelta(seconds=time_window)
             self._prune_buffer(rule_key, cutoff)
             self._event_buffer[rule_key].append(event)
-            return len(self._event_buffer[rule_key]) >= threshold
+            return len(self._event_buffer[rule_key]) >= cast(int, threshold)
 
     def _match_conditions(self, conditions: list[dict], event: dict) -> bool:
         return any(self._match_condition(c, event) for c in conditions)

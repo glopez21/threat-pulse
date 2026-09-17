@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Any
+from typing import Any, cast
 
 from ai_agent.ollama_client import OllamaClient
 
@@ -103,7 +103,7 @@ class PlaybookGenerator:
             cleaned = cleaned[:-3]
         cleaned = cleaned.strip()
         try:
-            return json.loads(cleaned)
+            return cast("dict[str, Any] | None", json.loads(cleaned))
         except json.JSONDecodeError:
             logger.warning("Failed to parse LLM response as JSON: %s", cleaned[:200])
             return None

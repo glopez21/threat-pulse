@@ -73,7 +73,7 @@ class PortScanner:
         return sorted(results, key=lambda x: x.port)
 
     def _parse_port_range(self, port_spec: str) -> list[int]:
-        ports = []
+        ports: list[int] = []
         parts = port_spec.split(",")
         for part in parts:
             part = part.strip()

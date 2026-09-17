@@ -40,8 +40,8 @@ class TrafficAnalyzer:
         total_bytes = sum(f.bytes_in + f.bytes_out for f in flows)
         total_packets = sum(f.packets_in + f.packets_out for f in flows)
 
-        ip_stats = defaultdict(lambda: {"in": 0, "out": 0, "flows": 0})
-        protocol_stats = defaultdict(int)
+        ip_stats: defaultdict[str, dict[str, int]] = defaultdict(lambda: {"in": 0, "out": 0, "flows": 0})
+        protocol_stats: defaultdict[str, int] = defaultdict(int)
 
         for flow in flows:
             ip_stats[flow.source_ip]["out"] += flow.bytes_out

@@ -2,7 +2,7 @@ import re
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 THREAT_PATTERNS = {
     "sql_injection": {
@@ -70,7 +70,7 @@ class ThreatAlert:
 
 class ThreatDetector:
     def __init__(self):
-        self.threats = THREAT_PATTERNS
+        self.threats: dict[str, dict[str, Any]] = THREAT_PATTERNS
         self._event_buffers: dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
         self._compiled_patterns = {
             key: re.compile(pattern["pattern"], re.IGNORECASE)
@@ -131,7 +131,7 @@ class ThreatDetector:
 
         recent_events = [e for e in self._event_buffers[threat_id] if e.timestamp >= cutoff]
 
-        return len(recent_events) >= threat["threshold"]
+        return len(recent_events) >= cast(int, threat["threshold"])
 
     def get_alerts(self, severity: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         alerts = self._alerts

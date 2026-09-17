@@ -3,11 +3,12 @@ Simulator entry point with CLI
 """
 
 import asyncio
-import sys
 import os
 import random
-from data_generator import DataGenerator, Simulator, BASE_URL, get_endpoints
+import sys
+
 from attack_scenarios import AttackSimulator
+from data_generator import DataGenerator, Simulator
 
 
 def set_base_url(url: str):
@@ -171,7 +172,7 @@ async def run_non_interactive():
     attack_frequency = os.environ.get("ATTACK_FREQUENCY", "medium")
 
     # Default to running indefinitely in Docker mode
-    duration = 0  # 0 means run forever
+    _duration = 0  # 0 means run forever
 
     print_banner()
     print("\n🔧 Non-Interactive Mode (Docker)")
@@ -247,7 +248,7 @@ async def main():
         choice = input("Select option: ").strip()
 
         if choice == "1":
-            print(f"\n🚀 Starting Normal Traffic Generator...")
+            print("\n🚀 Starting Normal Traffic Generator...")
             print(f"Rate: {config['rate']}x | Seed: {config['seed'] or 'Random'}")
 
             generator = DataGenerator(rate=config["rate"], seed=config["seed"])

@@ -3,6 +3,7 @@
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -40,12 +41,14 @@ def run(
     source: str = typer.Option(None, "--source", "-s", help="Source hostname / identifier"),
     config_file: str = typer.Option("", "--config", "-c", help="Path to .env config file"),
     daemon: bool = typer.Option(False, "--daemon", "-d", help="Run as daemon"),
-    log_level: str = typer.Option("INFO", "--log-level", "-l", help="Log level (DEBUG, INFO, WARNING, ERROR)"),
+    log_level: str = typer.Option(
+        "INFO", "--log-level", "-l", help="Log level (DEBUG, INFO, WARNING, ERROR)"
+    ),
 ):
     """Run the threatpulse-agent to collect and forward logs."""
     _setup_logging(log_level)
 
-    overrides = {}
+    overrides: dict[str, Any] = {}
     if api_url:
         overrides["api_url"] = api_url
     if token:
@@ -53,7 +56,7 @@ def run(
     if source:
         overrides["source"] = source
     if config_file:
-        overrides.get("_env_file", config_file)
+        overrides["_env_file"] = config_file
 
     config = AgentConfig(**overrides)
     if config_file:
@@ -70,7 +73,9 @@ def run(
 
 @app.command()
 def status(
-    queue_path: str = typer.Option("/var/lib/threatpulse-agent/queue.db", "--queue", "-q", help="Queue database path"),
+    queue_path: str = typer.Option(
+        "/var/lib/threatpulse-agent/queue.db", "--queue", "-q", help="Queue database path"
+    ),
 ):
     """Show agent queue and collector status."""
     from threatpulse_agent.queue.disk_queue import DiskQueue
@@ -87,8 +92,12 @@ def status(
 
 @app.command()
 def flush(
-    queue_path: str = typer.Option("/var/lib/threatpulse-agent/queue.db", "--queue", "-q", help="Queue database path"),
-    api_url: str = typer.Option("http://localhost/api/siem", "--api-url", "-u", help="SIEM API URL"),
+    queue_path: str = typer.Option(
+        "/var/lib/threatpulse-agent/queue.db", "--queue", "-q", help="Queue database path"
+    ),
+    api_url: str = typer.Option(
+        "http://localhost/api/siem", "--api-url", "-u", help="SIEM API URL"
+    ),
     token: str = typer.Option("", "--token", "-t", help="Auth token"),
 ):
     """Flush any queued entries to the API."""
@@ -124,7 +133,9 @@ def flush(
 
 @app.command()
 def install(
-    api_url: str = typer.Option("http://localhost/api/siem", "--api-url", "-u", help="ThreatPulse SIEM API URL"),
+    api_url: str = typer.Option(
+        "http://localhost/api/siem", "--api-url", "-u", help="ThreatPulse SIEM API URL"
+    ),
     token: str = typer.Option("", "--token", "-t", help="Authentication token"),
     source: str = typer.Option("", "--source", "-s", help="Source hostname"),
 ):
@@ -168,7 +179,9 @@ WantedBy=multi-user.target
 """
     service_path = Path("/etc/systemd/system/threatpulse-agent.service")
     service_path.write_text(service)
-    service_path.chmod(service_path.stat().st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+    service_path.chmod(
+        service_path.stat().st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH
+    )
 
     console.print("[bold green]threatpulse-agent installed as systemd service[/]")
     console.print("  Start: sudo systemctl start threatpulse-agent")
