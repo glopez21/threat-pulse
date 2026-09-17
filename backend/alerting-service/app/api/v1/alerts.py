@@ -292,6 +292,8 @@ async def analyze_alert(
     if target == DEFERRED:
         record.deferred_at = datetime.now(UTC)
         record.deferred_to = body.deferred_to
+    else:
+        record.deferred_to = None
 
     await db.commit()
     await db.refresh(record)
@@ -356,6 +358,8 @@ async def transition_alert(
     elif target == DEFERRED:
         record.deferred_at = now
         record.deferred_to = body.deferred_to
+    if target != DEFERRED:
+        record.deferred_to = None
 
     await db.commit()
     await db.refresh(record)

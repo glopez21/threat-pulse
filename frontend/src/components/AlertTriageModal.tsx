@@ -128,7 +128,7 @@ function AlertDetails({ alert }: { alert: AlertRecord }) {
         )}
         {alert.assigned_to && <Detail label="Assigned To">{alert.assigned_to}</Detail>}
         {alert.analyst && <Detail label="Analyst">{alert.analyst}</Detail>}
-        {alert.deferred_at && (
+        {alert.status === 'deferred' && alert.deferred_at && (
           <Detail label={alert.deferred_to ? 'Deferred to' : 'Deferred'}>
             {fmt(alert.deferred_at)}
             {alert.deferred_to ? ` → ${deferLabel(alert.deferred_to)}` : ''}

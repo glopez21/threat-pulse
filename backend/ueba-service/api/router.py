@@ -310,6 +310,8 @@ async def update_alert_status(
     elif target == REOPENED:
         alert.reopened_at = now
         alert.resolved_at = None
+    if target != DEFERRED:
+        alert.deferred_to = None
 
     await db.flush()
 

@@ -152,7 +152,7 @@ function DetectionDetails({ detection }: { detection: UEBADetectionWorkflow }) {
         {detection.rule_name && <Detail label="Rule">{detection.rule_name}</Detail>}
         {detection.analyst && <Detail label="Analyst">{detection.analyst}</Detail>}
         {detection.assigned_to && <Detail label="Assigned To">{detection.assigned_to}</Detail>}
-        {detection.deferred_at && (
+        {detection.status === 'deferred' && detection.deferred_at && (
           <Detail label={detection.deferred_to ? 'Deferred to' : 'Deferred'}>
             {fmt(detection.deferred_at)}
             {detection.deferred_to ? ` → ${deferLabel(detection.deferred_to)}` : ''}
