@@ -98,10 +98,23 @@ class UebaAlertResponse(BaseModel):
     status: str
     rule_name: str | None
     axis: str | None
+    analyst: str | None = None
+    analyst_notes: str | None = None
+    analyzed_at: datetime | None = None
+    assigned_to: str | None = None
+    assigned_at: datetime | None = None
+    resolved_at: datetime | None = None
+    deferred_at: datetime | None = None
+    reopened_at: datetime | None = None
 
 
 class AlertStatusUpdate(BaseModel):
-    status: str = Field(pattern=r"^(open|acknowledged|investigating|resolved|false_positive)$")
+    status: str = Field(
+        pattern=r"^(open|triaged|assigned|resolving|resolved|deferred|reopened|acknowledged|investigating|false_positive)$"
+    )
+    analyst: str | None = Field(default=None, max_length=100)
+    notes: str | None = Field(default="", max_length=5000)
+    assignee: str | None = Field(default=None, max_length=100)
 
 
 class AlertListResponse(BaseModel):

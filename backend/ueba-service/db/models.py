@@ -110,3 +110,13 @@ class UebaAlert(Base):
     status = Column(String(20), nullable=False, default="open")
     rule_name = Column(String(100), nullable=True)
     axis = Column(String(50), nullable=True)
+
+    # --- analyst workflow additions ---
+    analyst = Column(String(100), nullable=True)
+    analyst_notes = Column(Text, nullable=True)
+    analyzed_at = Column(DateTime(timezone=True), nullable=True)
+    assigned_to = Column(String(100), nullable=True)
+    assigned_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    deferred_at = Column(DateTime(timezone=True), nullable=True)
+    reopened_at = Column(DateTime(timezone=True), nullable=True)

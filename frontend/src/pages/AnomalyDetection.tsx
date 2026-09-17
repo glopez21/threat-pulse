@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   FiAlertTriangle,
   FiUsers,
@@ -7,8 +7,10 @@ import {
   FiChevronRight,
   FiArrowUpRight,
   FiClock,
+  FiTrello,
 } from 'react-icons/fi'
 import api from '../lib/api'
+import UEBATriageModal, { type UEBADetectionWorkflow } from '../components/UEBATriageModal'
 
 interface UEBAUser {
   id: string
@@ -33,6 +35,14 @@ interface UEBADetection {
   status: string
   rule_name: string
   axis: string
+  analyst?: string | null
+  analyst_notes?: string | null
+  analyzed_at?: string | null
+  assigned_to?: string | null
+  assigned_at?: string | null
+  resolved_at?: string | null
+  deferred_at?: string | null
+  reopened_at?: string | null
 }
 
 interface UEBAUserScore {
@@ -54,6 +64,37 @@ interface UEBAUsersResponse {
   users: UEBAUser[]
   total?: number
 }
+
+const detectionStatusLabels: Record<string, { label: string; color: string }> = {
+  open: { label: 'Open', color: 'text-red-400 bg-red-500/10' },
+  triaged: { label: 'Triaged', color: 'text-yellow-400 bg-yellow-500/10' },
+  assigned: { label: 'Assigned', color: 'text-cyan-400 bg-cyan-500/10' },
+  resolving: { label: 'Resolving', color: 'text-blue-400 bg-blue-500/10' },
+  resolved: { label: 'Resolved', color: 'text-green-400 bg-green-500/10' },
+  reopened: { label: 'Reopened', color: 'text-red-400 bg-red-500/10' },
+  deferred: { label: 'Deferred', color: 'text-amber-400 bg-amber-500/10' },
+}
+
+/** Lifecycle transition map (mirror of backend lifecycle.py). */
+const DETECTION_ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  open: ['triaged', 'resolving', 'resolved', 'reopened', 'deferred'],
+  triaged: ['assigned', 'resolving', 'resolved', 'reopened', 'open', 'deferred'],
+  assigned: ['resolving', 'resolved', 'triaged', 'deferred'],
+  resolving: ['resolved', 'triaged', 'deferred'],
+  resolved: ['reopened'],
+  reopened: ['triaged', 'resolving', 'resolved', 'deferred'],
+  deferred: ['triaged', 'resolving', 'resolved', 'reopened'],
+}
+
+const DETECTION_LIFE_CYCLE: string[] = [
+  'open',
+  'triaged',
+  'assigned',
+  'resolving',
+  'resolved',
+  'reopened',
+  'deferred',
+]
 
 const severityColors: Record<string, string> = {
   low: 'bg-green-500/20 text-green-400 border-green-500/30',
@@ -97,7 +138,10 @@ function ago(ts: string): string {
 }
 
 export default function AnomalyDetection() {
+  const queryClient = useQueryClient()
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [triageTarget, setTriageTarget] = useState<UEBADetection | null>(null)
 
   const { data: detectionsResp, isLoading: detectionsLoading } = useQuery<UEBAAlertsResponse>({
     queryKey: ['ueba-detections'],
@@ -121,8 +165,38 @@ export default function AnomalyDetection() {
     refetchInterval: 30000,
   })
 
-  const detections: UEBADetection[] = detectionsResp?.alerts ?? []
-  const users: UEBAUser[] = usersResp?.users ?? []
+  const detections: UEBADetection[] = useMemo(
+    () => detectionsResp?.alerts ?? [],
+    [detectionsResp],
+  )
+  const users: UEBAUser[] = useMemo(() => usersResp?.users ?? [], [usersResp])
+
+  const transitionDetection = useMutation({
+    mutationFn: async ({
+      id,
+      status,
+      analyst,
+      notes,
+      assignee,
+    }: {
+      id: string
+      status: string
+      analyst: string
+      notes: string
+      assignee?: string
+    }) => {
+      const res = await api.patch(`/api/ueba/alerts/${id}`, {
+        status,
+        analyst,
+        notes,
+        assignee,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ueba-detections'] })
+    },
+  })
 
   const stats = useMemo(() => {
     const open = detections.filter((d) => d.status === 'open').length
@@ -134,10 +208,29 @@ export default function AnomalyDetection() {
     return { open, highRisk, users: users.length, avg }
   }, [detections, users])
 
-  const sortedDetections = useMemo(
-    () => [...detections].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 25),
-    [detections],
+  const filteredDetections = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? detections
+        : detections.filter((d) => d.status === statusFilter),
+    [detections, statusFilter],
   )
+
+  const sortedDetections = useMemo(
+    () =>
+      [...filteredDetections]
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        .slice(0, 25),
+    [filteredDetections],
+  )
+
+  const statusCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const d of detections) {
+      counts.set(d.status, (counts.get(d.status) ?? 0) + 1)
+    }
+    return counts
+  }, [detections])
 
   const userDetections = useMemo(
     () =>
@@ -216,12 +309,39 @@ export default function AnomalyDetection() {
       </div>
 
       <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 overflow-hidden">
-        <div className="px-4 py-3 border-b border-cyber-primary/10 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
-            <FiAlertTriangle className="text-red-400" />
-            Detection Feed — what was flagged and why
-          </h3>
-          <span className="text-xs text-gray-500">{sortedDetections.length} shown</span>
+        <div className="px-4 py-3 border-b border-cyber-primary/10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
+              <FiAlertTriangle className="text-red-400" />
+              Detection Feed — what was flagged and why
+            </h3>
+            <span className="text-xs text-gray-500">{sortedDetections.length} shown</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setStatusFilter('all')}
+              className={`px-2.5 py-1 rounded text-xs border transition-colors ${
+                statusFilter === 'all'
+                  ? 'bg-cyber-primary/15 border-cyber-primary/40 text-cyber-primary'
+                  : 'border-cyber-primary/10 text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              All · {detections.length}
+            </button>
+            {DETECTION_LIFE_CYCLE.map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(statusFilter === s ? 'all' : s)}
+                className={`px-2.5 py-1 rounded text-xs border transition-colors ${
+                  statusFilter === s
+                    ? 'bg-cyber-primary/15 border-cyber-primary/40 text-cyber-primary'
+                    : 'border-cyber-primary/10 text-gray-400 hover:text-gray-200'
+                }`}
+              >
+                {detectionStatusLabels[s].label} · {statusCounts.get(s) ?? 0}
+              </button>
+            ))}
+          </div>
         </div>
         {detectionsLoading ? (
           <div className="px-4 py-10 text-center text-gray-500">Loading detections...</div>
@@ -231,62 +351,92 @@ export default function AnomalyDetection() {
           </div>
         ) : (
           <div className="divide-y divide-cyber-primary/5">
-            {sortedDetections.map((det) => (
-              <details key={det.id} className="px-4 py-3 group">
-                <summary className="flex flex-wrap items-center gap-3 cursor-pointer list-none">
-                  <span
-                    className={`shrink-0 px-2 py-0.5 rounded text-xs border ${severityColors[det.severity] || severityColors.medium}`}
-                  >
-                    {det.severity.toUpperCase()}
-                  </span>
-                  <span className="text-sm font-medium text-gray-200">
-                    {det.title === 'UEBA anomaly detected' ? 'Anomalous activity' : det.title}
-                  </span>
-                  <span className="text-xs text-gray-500">
-                    user <span className="text-gray-300 font-mono">{det.user_id}</span>
-                  </span>
-                  <span
-                    className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-400"
-                    style={{ color: AXIS_COLORS[det.axis] || '#00ff88' }}
-                  >
-                    {det.axis || 'n/a'}
-                  </span>
-                  <span className="text-xs text-gray-500">score {det.score.toFixed(3)}</span>
-                  <span className="ml-auto text-xs text-gray-600 flex items-center gap-1">
-                    <FiClock />
-                    {ago(det.timestamp)}
-                  </span>
-                </summary>
-                <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {(det.detail || det.recommended_action || det.rule_name) && (
-                    <div>
-                      <p className="text-xs text-gray-500">{det.detail || det.recommended_action || ''}</p>
-                      {det.rule_name && (
-                        <span className="inline-block mt-2 text-xs px-2 py-0.5 rounded bg-cyber-primary/10 text-cyber-primary">
-                          Rule: {det.rule_name}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-xs text-gray-500 mb-1">Key evidence</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(det.evidence || {})
-                        .sort((a, b) => Number(b[1]) - Number(a[1]))
-                        .slice(0, 8)
-                        .map(([k, v]) => (
-                          <span
-                            key={k}
-                            className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-300"
-                          >
-                            {evLabel(k)}: <span className="font-mono text-cyber-primary">{formatNum(Number(v))}</span>
+            {sortedDetections.map((det) => {
+              const statusBadge = detectionStatusLabels[det.status] || {
+                label: det.status,
+                color: 'text-gray-400 bg-gray-500/10',
+              }
+              return (
+                <details key={det.id} className="px-4 py-3 group">
+                  <summary className="flex flex-wrap items-center gap-3 cursor-pointer list-none">
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded text-xs border ${severityColors[det.severity] || severityColors.medium}`}
+                    >
+                      {det.severity.toUpperCase()}
+                    </span>
+                    <span className="text-sm font-medium text-gray-200">
+                      {det.title === 'UEBA anomaly detected' ? 'Anomalous activity' : det.title}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      user <span className="text-gray-300 font-mono">{det.user_id}</span>
+                    </span>
+                    <span
+                      className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-400"
+                      style={{ color: AXIS_COLORS[det.axis] || '#00ff88' }}
+                    >
+                      {det.axis || 'n/a'}
+                    </span>
+                    <span className="text-xs text-gray-500">score {det.score.toFixed(3)}</span>
+                    {det.status !== 'open' && (
+                      <span className={`px-2 py-0.5 rounded text-[11px] ${statusBadge.color}`}>
+                        {statusBadge.label}
+                      </span>
+                    )}
+                    <span className="ml-auto flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          setTriageTarget(det)
+                        }}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs bg-cyber-primary/15 border border-cyber-primary/40 text-cyber-primary hover:bg-cyber-primary/25 transition-colors"
+                      >
+                        <FiTrello className="text-sm" />
+                        Triage
+                      </button>
+                      <span className="text-xs text-gray-600 flex items-center gap-1">
+                        <FiClock />
+                        {ago(det.timestamp)}
+                      </span>
+                    </span>
+                  </summary>
+                  <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {(det.detail || det.recommended_action || det.rule_name) && (
+                      <div>
+                        <p className="text-xs text-gray-500">{det.detail || det.recommended_action || ''}</p>
+                        {det.recommended_action && det.detail && (
+                          <p className="text-xs text-cyber-primary mt-1">
+                            Recommended: {det.recommended_action}
+                          </p>
+                        )}
+                        {det.rule_name && (
+                          <span className="inline-block mt-2 text-xs px-2 py-0.5 rounded bg-cyber-primary/10 text-cyber-primary">
+                            Rule: {det.rule_name}
                           </span>
-                        ))}
+                        )}
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs text-gray-500 mb-1">Key evidence</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(det.evidence || {})
+                          .sort((a, b) => Number(b[1]) - Number(a[1]))
+                          .slice(0, 8)
+                          .map(([k, v]) => (
+                            <span
+                              key={k}
+                              className="text-xs px-2 py-0.5 rounded bg-cyber-dark text-gray-300"
+                            >
+                              {evLabel(k)}: <span className="font-mono text-cyber-primary">{formatNum(Number(v))}</span>
+                            </span>
+                          ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </details>
-            ))}
+                </details>
+              )
+            })}
           </div>
         )}
       </div>
@@ -467,6 +617,33 @@ export default function AnomalyDetection() {
           </div>
         )}
       </div>
+
+      <UEBATriageModal
+        isOpen={!!triageTarget}
+        detection={triageTarget as unknown as UEBADetectionWorkflow}
+        statusOptions={(DETECTION_ALLOWED_TRANSITIONS[triageTarget?.status || 'open'] || []).map(
+          (t) => ({
+            value: t,
+            label: (detectionStatusLabels[t] || { label: t }).label,
+          }),
+        )}
+        onAnalyze={(status, analyst, notes, assignee) => {
+          if (!triageTarget) return
+          transitionDetection.mutate(
+            { id: triageTarget.id, status, analyst, notes, assignee },
+            { onSuccess: () => setTriageTarget(null) },
+          )
+        }}
+        onDefer={(status, analyst, notes) => {
+          if (!triageTarget) return
+          transitionDetection.mutate(
+            { id: triageTarget.id, status, analyst, notes },
+            { onSuccess: () => setTriageTarget(null) },
+          )
+        }}
+        onClose={() => setTriageTarget(null)}
+        isBusy={transitionDetection.isPending}
+      />
     </div>
   )
 }

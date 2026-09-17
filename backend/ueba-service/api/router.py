@@ -1,5 +1,23 @@
 from uuid import UUID
 
+from db.database import async_session_factory
+from db.models import UebaAlert, UserScore
+from fastapi import APIRouter, Depends, HTTPException, Query
+from ingestion.auth_consumer import AuthEventConsumer
+from ingestion.data_consumer import DataEventConsumer
+from ingestion.net_consumer import NetEventConsumer
+from ingestion.proc_consumer import ProcEventConsumer
+from lifecycle import (
+    ASSIGNED,
+    DEFERRED,
+    REOPENED,
+    RESOLVED,
+    TransitionError,
+    validate_transition,
+)
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from api.schemas import (
     AlertListResponse,
     AlertStatusUpdate,
@@ -14,17 +32,33 @@ from api.schemas import (
     UserScoreResponse,
     UserSummaryResponse,
 )
-from db.database import async_session_factory
-from db.models import UebaAlert, UserScore
-from fastapi import APIRouter, Depends, HTTPException, Query
-from ingestion.auth_consumer import AuthEventConsumer
-from ingestion.data_consumer import DataEventConsumer
-from ingestion.net_consumer import NetEventConsumer
-from ingestion.proc_consumer import ProcEventConsumer
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+
+
+def _to_alert_response(a: UebaAlert) -> UebaAlertResponse:
+    return UebaAlertResponse(
+        id=str(a.id),
+        user_id=a.user_id,
+        timestamp=a.timestamp,
+        score=a.score,
+        severity=a.severity,
+        title=a.title,
+        detail=a.detail,
+        evidence=a.evidence,
+        recommended_action=a.recommended_action,
+        status=a.status,
+        rule_name=a.rule_name,
+        axis=a.axis,
+        analyst=a.analyst,
+        analyst_notes=a.analyst_notes,
+        analyzed_at=a.analyzed_at,
+        assigned_to=a.assigned_to,
+        assigned_at=a.assigned_at,
+        resolved_at=a.resolved_at,
+        deferred_at=a.deferred_at,
+        reopened_at=a.reopened_at,
+    )
 
 
 async def get_db():
@@ -230,23 +264,7 @@ async def list_alerts(
     alerts = result.scalars().all()
 
     return AlertListResponse(
-        alerts=[
-            UebaAlertResponse(
-                id=str(a.id),
-                user_id=a.user_id,
-                timestamp=a.timestamp,
-                score=a.score,
-                severity=a.severity,
-                title=a.title,
-                detail=a.detail,
-                evidence=a.evidence,
-                recommended_action=a.recommended_action,
-                status=a.status,
-                rule_name=a.rule_name,
-                axis=a.axis,
-            )
-            for a in alerts
-        ],
+        alerts=[_to_alert_response(a) for a in alerts],
         total=total,
     )
 
@@ -260,6 +278,37 @@ async def update_alert_status(
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
 
-    alert.status = update.status
+    try:
+        target = validate_transition(alert.status, update.status)
+    except TransitionError as e:
+        raise HTTPException(status_code=409, detail=e.message)
+
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    alert.status = target
+    if update.analyst:
+        alert.analyst = update.analyst
+    if update.notes:
+        alert.analyst_notes = update.notes
+    alert.analyzed_at = now
+
+    if target == ASSIGNED:
+        if not update.assignee:
+            raise HTTPException(
+                status_code=422,
+                detail="assignee is required when transitioning to 'assigned'",
+            )
+        alert.assigned_to = update.assignee
+        alert.assigned_at = now
+    elif target == RESOLVED:
+        alert.resolved_at = now
+    elif target == DEFERRED:
+        alert.deferred_at = now
+    elif target == REOPENED:
+        alert.reopened_at = now
+        alert.resolved_at = None
+
     await db.flush()
-    return {"status": "updated", "alert_id": str(alert_id)}
+
+    return {"status": "updated", "alert_id": str(alert_id), "alert": _to_alert_response(alert)}
