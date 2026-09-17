@@ -50,11 +50,12 @@ def classify_augur_payload(payload: dict[str, Any]) -> str:
     Classify an inbound body from Augur.
 
     Returns ``"lifecycle"`` for incident callbacks (have ``alert_id`` and
-    ``event``), ``"echo"`` for mirrored event feeds, or ``"unknown"``.
+    ``event``), ``"echo"`` for mirrored event feeds (any ``threatpulse_*``
+    event_type -- re-forwarded alerts, escalation events), or ``"unknown"``.
     """
     if payload.get("event") and "alert_id" in payload:
         return "lifecycle"
-    if payload.get("event_type") == "threatpulse_alert":
+    if str(payload.get("event_type") or "").startswith("threatpulse"):
         return "echo"
     return "unknown"
 
@@ -169,10 +170,11 @@ async def augur_callback(
     kind = classify_augur_payload(body)
     if kind == "echo":
         logger.debug(
-            "Ignoring Augur event echo (event_type=threatpulse_alert, id=%s)",
+            "Ignoring Augur event echo (event_type=%s, id=%s)",
+            body.get("event_type"),
             body.get("id"),
         )
-        return {"ok": True, "handled": False, "event_type": "threatpulse_alert"}
+        return {"ok": True, "handled": False, "event_type": body.get("event_type")}
     if kind == "lifecycle":
         return await _apply_lifecycle_callback(body, db)
     raise HTTPException(status_code=422, detail="Unsupported Augur payload")

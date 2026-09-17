@@ -31,3 +31,19 @@ class TestClassifyAugurPayload:
     def test_missing_alert_id_is_not_lifecycle(self):
         payload = {"event": "accepted", "case_id": "x"}
         assert classify_augur_payload(payload) == "unknown"
+
+    def test_escalation_event_echo(self):
+        assert (
+            classify_augur_payload({"event_type": "threatpulse_escalation", "severity": "high"})
+            == "echo"
+        )
+
+    def test_case_callback_is_lifecycle_even_with_event_type(self):
+        payload = {
+            "alert_id": 159110,
+            "event": "accepted",
+            "case_id": "x",
+            "event_type": "threatpulse_case_callback",
+            "severity": "high",
+        }
+        assert classify_augur_payload(payload) == "lifecycle"

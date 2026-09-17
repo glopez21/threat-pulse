@@ -16,6 +16,10 @@ services:
       ROUTING_LOW_CHANNELS: '["email","augur"]'
       ROUTING_INFO_CHANNELS: '["augur"]'
       AUGUR_CALLBACK_TOKEN: ${AUGUR_CALLBACK_TOKEN:-}
+      # Phase 7: structured escalation packages to Augur's dedicated endpoint.
+      # AUGUR_INTEGRATION_KEY must equal Augur's AUGUR_INTEGRATION_API_KEY.
+      AUGUR_ESCALATION_URL: http://augur-api:8000/api/v1/integrations/threatpulse/escalation
+      AUGUR_INTEGRATION_KEY: ${AUGUR_INTEGRATION_KEY:-}
     networks:
       - threat-pulse-net
       - augur-default

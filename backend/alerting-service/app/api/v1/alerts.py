@@ -375,14 +375,16 @@ async def escalate_alert(
     """
     Escalate an alert to the Augur tier-2 hub.
 
-    Builds the escalation (with evidence/notes), forwards it via the
-    configured 'augur' webhook channel, records the escalation ids, and moves
-    the alert to ``escalated`` (transitioning to ``in_augur`` once Augur
-    accepts via callback or analyst confirmation).
+    Builds a structured EscalationPackage (evidence, UEBA context, related
+    alerts, case timeline), delivers it to Augur's dedicated escalation
+    endpoint, records the escalation ids, and moves the alert to
+    ``escalated`` (transitioning to ``in_augur`` once Augur accepts via
+    callback or analyst confirmation).
 
     Raises:
-        HTTPException 404: Alert not found / no augur channel configured
+        HTTPException 404: Alert not found
         HTTPException 409: Transition not allowed from current state
+        HTTPException 503: Augur escalation endpoint not configured
         HTTPException 502: Augur endpoint rejected the payload
     """
     result = await db.execute(select(AlertRecord).where(AlertRecord.id == alert_id))
@@ -397,8 +399,8 @@ async def escalate_alert(
     if not ok:
         if error_code == "transition":
             raise HTTPException(status_code=409, detail=message)
-        if error_code == "no_channel":
-            raise HTTPException(status_code=404, detail=message)
+        if error_code == "not_configured":
+            raise HTTPException(status_code=503, detail=message)
         raise HTTPException(status_code=502, detail=message)
 
     return _to_response(record)

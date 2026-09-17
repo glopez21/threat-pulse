@@ -74,10 +74,16 @@ projects, shared with devops/monitoring/wazuh/augur/alertflow.
   (case = resolve target; alert → case promotion path).
 - [ ] **1.3** Triage queue: assign/sort/promote bulk ops; "my queue, open queue"
   views; SLA tags on high/critical.
-- [ ] **1.4** Escalation bundle to Augur: attach evidence pack (events, logs slice,
+- [x] **1.4** Escalation bundle to Augur: attach evidence pack (events, logs slice,
   ueba context, case timeline JSON) so Tier-2 has context in one webhook.
+  *Done 2026-09-17 (integration plan Phase 8): structured `EscalationPackage`
+  -> `POST /api/v1/integrations/threatpulse/escalation`, idempotent incident
+  upsert keyed on `external_ref`.*
 - [ ] **1.5** Callback reconciliation: scheduled reconcile (Augur `event_webhooks`
   + TP reverse callback) against stale `in_augur`/`escalated` alerts.
+  *Callback path fixed 2026-09-17 (payload carries `event_type`/`severity`,
+  outbound webhook sends `X-ThreatPulse-Token`, `investigating` ->
+  `in_progress`); the scheduled reconcile sweep itself is still open.*
 
 ### Phase 2 — Wazuh as the real EDR source
 - [ ] **2.1** Wazuh API adapter in TP: pull agents, alerts, syscheck, capabilities

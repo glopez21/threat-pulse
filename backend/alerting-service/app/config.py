@@ -104,6 +104,19 @@ class Settings(BaseSettings):
     # so external callbacks can transition TP alerts. Empty = callbacks disabled.
     augur_callback_token: str = ""
 
+    # Augur tier-2 escalation hand-off (structured EscalationPackage, Phase 7).
+    # Delivered to Augur's dedicated endpoint with X-API-Key auth instead of
+    # the routine 'augur' webhook channel (which already receives every alert).
+    augur_escalation_url: str = ""
+    augur_integration_key: str = ""
+    # Optional X-Tenant-ID header for multi-tenant Augur deployments.
+    augur_tenant_id: str = ""
+    augur_escalation_timeout: float = 10.0
+    augur_escalation_retries: int = 2
+    # Best-effort context (UEBA alerts, related alerts) attached to packages.
+    escalation_context_enabled: bool = True
+    ueba_service_url: str = "http://ueba-service:8000"
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",
