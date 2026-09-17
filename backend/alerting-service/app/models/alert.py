@@ -74,6 +74,7 @@ class AlertStatusEnum(enum.StrEnum):
     IN_AUGUR = "in_augur"
     CLOSED_BY_AUGUR = "closed_by_augur"
     REOPENED = "reopened"
+    DEFERRED = "deferred"
 
 
 class ChannelConfig(Base):
@@ -194,6 +195,7 @@ class AlertRecord(Base):
     augur_case_id = Column(String(200), nullable=True)
     augur_case_url = Column(String(500), nullable=True)
     closed_at = Column(DateTime(timezone=True), nullable=True)
+    deferred_at = Column(DateTime(timezone=True), nullable=True)
 
     # NOTE: NotificationLog.alert_id stores an external alert id (string), not a
     # FK to this table's PK, so no ORM relationship is defined here.

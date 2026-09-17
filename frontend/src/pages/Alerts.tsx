@@ -27,7 +27,7 @@ import {
 import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
 import { handleApiError } from '../types/api'
-import AnalyzeForwardModal from '../components/AnalyzeForwardModal'
+import AlertTriageModal from '../components/AlertTriageModal'
 import type {
   AlertRecord,
   AlertStatus,
@@ -59,20 +59,22 @@ const statusLabels: Record<string, { label: string; color: string }> = {
   in_augur: { label: 'In Augur', color: 'text-cyber-secondary bg-cyber-secondary/10' },
   closed_by_augur: { label: 'Closed by Augur', color: 'text-green-400 bg-green-500/10' },
   reopened: { label: 'Reopened', color: 'text-red-400 bg-red-500/10' },
+  deferred: { label: 'Deferred', color: 'text-amber-400 bg-amber-500/10' },
 }
 
 /** Lifecycle transition map (mirror of backend services/lifecycle.py). */
 const ALLOWED_TRANSITIONS: Record<AlertStatus, AlertStatus[]> = {
-  new: ['triaged', 'resolved', 'escalated'],
-  open: ['triaged', 'resolved', 'escalated'],
-  triaged: ['assigned', 'resolving'],
-  assigned: ['resolving', 'escalated'],
-  resolving: ['resolved', 'escalated'],
+  new: ['triaged', 'resolved', 'escalated', 'deferred'],
+  open: ['triaged', 'resolved', 'escalated', 'deferred'],
+  triaged: ['assigned', 'resolving', 'deferred'],
+  assigned: ['resolving', 'escalated', 'deferred'],
+  resolving: ['resolved', 'escalated', 'deferred'],
   resolved: ['reopened'],
   escalated: ['in_augur'],
   in_augur: ['closed_by_augur', 'reopened'],
   closed_by_augur: ['reopened'],
-  reopened: ['triaged', 'resolved', 'escalated'],
+  reopened: ['triaged', 'resolved', 'escalated', 'deferred'],
+  deferred: ['triaged', 'resolved', 'escalated'],
 }
 
 const LIFE_CYCLE_STATUSES: AlertStatus[] = [
@@ -85,6 +87,7 @@ const LIFE_CYCLE_STATUSES: AlertStatus[] = [
   'in_augur',
   'closed_by_augur',
   'reopened',
+  'deferred',
 ]
 
 /** Channel type icons and colors */
@@ -306,6 +309,24 @@ export default function Alerts() {
     },
     onSuccess: () => {
       toast.success('Alert escalated to Augur')
+      setModalTarget(null)
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Defer alert to L1 SOC analyst queue */
+  const deferAlert = useMutation({
+    mutationFn: async ({ id, analyst, notes }: { id: number; analyst: string; notes: string }) => {
+      const res = await alertingApi.patch(`/api/v1/alerts/${id}/transition`, {
+        target: 'deferred',
+        analyst,
+        notes,
+      })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Alert deferred to L1 SOC queue')
       setModalTarget(null)
       queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
     },
@@ -710,13 +731,12 @@ export default function Alerts() {
         />
       )}
 
-      {/* Analyze / Forward Modal */}
+      {/* Triage / Escalate Modal */}
       {modalTarget && (
-        <AnalyzeForwardModal
+        <AlertTriageModal
           isOpen={!!modalTarget}
           mode={modalTarget.mode}
-          itemLabel={`alert #${modalTarget.alert.id}`}
-          currentStatus={modalTarget.alert.status || 'open'}
+          alert={modalTarget.alert}
           statusOptions={
             modalTarget.mode === 'analyze'
               ? (ALLOWED_TRANSITIONS[modalTarget.alert.status || 'open'] || []).map((t) => ({
@@ -734,11 +754,14 @@ export default function Alerts() {
               assignee,
             })
           }
+          onDefer={(status, analyst, notes) =>
+            deferAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
+          }
           onForward={(analyst, notes) =>
             escalateAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
           }
           onClose={() => setModalTarget(null)}
-          isBusy={transitionAlert.isPending || escalateAlert.isPending}
+          isBusy={transitionAlert.isPending || escalateAlert.isPending || deferAlert.isPending}
         />
       )}
     </div>

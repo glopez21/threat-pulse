@@ -59,6 +59,7 @@ class AlertStatus(StrEnum):
     IN_AUGUR = "in_augur"
     CLOSED_BY_AUGUR = "closed_by_augur"
     REOPENED = "reopened"
+    DEFERRED = "deferred"
 
 
 class AlertBase(BaseModel):
@@ -110,6 +111,7 @@ class AlertResponse(AlertBase):
     augur_case_id: str | None = None
     augur_case_url: str | None = None
     closed_at: datetime | None = None
+    deferred_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

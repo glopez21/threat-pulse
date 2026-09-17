@@ -29,6 +29,7 @@ from app.services.alert_router import dedupe_key as _dedupe_key
 from app.services.escalation import forward_escalation
 from app.services.lifecycle import (
     ASSIGNED,
+    DEFERRED,
     ESCALATED,
     REOPENED,
     RESOLVED,
@@ -90,6 +91,7 @@ def _to_response(record: AlertRecord) -> AlertResponse:
         augur_case_id=record.augur_case_id,
         augur_case_url=record.augur_case_url,
         closed_at=record.closed_at,
+        deferred_at=record.deferred_at,
     )
 
 
@@ -286,6 +288,8 @@ async def analyze_alert(
     if target == RESOLVED:
         record.resolved_at = datetime.now(UTC)
         record.closed_at = datetime.now(UTC)
+    if target == DEFERRED:
+        record.deferred_at = datetime.now(UTC)
 
     await db.commit()
     await db.refresh(record)
@@ -347,6 +351,8 @@ async def transition_alert(
         record.reopened_at = now
         record.resolved_at = None
         record.closed_at = None
+    elif target == DEFERRED:
+        record.deferred_at = now
 
     await db.commit()
     await db.refresh(record)

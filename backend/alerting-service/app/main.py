@@ -73,7 +73,8 @@ async def lifespan(app: FastAPI):
                         ADD COLUMN IF NOT EXISTS escalation_id VARCHAR(200),
                         ADD COLUMN IF NOT EXISTS augur_case_id VARCHAR(200),
                         ADD COLUMN IF NOT EXISTS augur_case_url VARCHAR(500),
-                        ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+                        ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS deferred_at TIMESTAMPTZ;
                     """))
         await conn.execute(
             text(

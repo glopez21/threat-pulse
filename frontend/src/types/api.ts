@@ -611,6 +611,7 @@ export type AlertStatus =
   | 'in_augur'
   | 'closed_by_augur'
   | 'reopened'
+  | 'deferred'
 
 export interface AlertTransitionResponse {
   id: number
@@ -645,6 +646,7 @@ export interface AlertRecord {
   augur_case_id?: string
   augur_case_url?: string
   closed_at?: string
+  deferred_at?: string
   created_at: string
 }
 

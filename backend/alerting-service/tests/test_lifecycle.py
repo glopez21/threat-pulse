@@ -8,6 +8,7 @@ from app.services.alert_router import dedupe_key
 from app.services.lifecycle import (
     ASSIGNED,
     CLOSED_BY_AUGUR,
+    DEFERRED,
     ESCALATED,
     IN_AUGUR,
     NEW,
@@ -52,6 +53,15 @@ class TestTransitions:
             (IN_AUGUR, REOPENED),
             (RESOLVED, REOPENED),
             (CLOSED_BY_AUGUR, REOPENED),
+            # deferred (L1 analyst queue) edges
+            (NEW, DEFERRED),
+            (TRIAGED, DEFERRED),
+            (ASSIGNED, DEFERRED),
+            (RESOLVING, DEFERRED),
+            (REOPENED, DEFERRED),
+            (DEFERRED, TRIAGED),
+            (DEFERRED, RESOLVED),
+            (DEFERRED, ESCALATED),
         ],
     )
     def test_valid(self, src, target):
@@ -67,6 +77,8 @@ class TestTransitions:
             (RESOLVED, ESCALATED),
             (ASSIGNED, NEW),
             (CLOSED_BY_AUGUR, ESCALATED),
+            (DEFERRED, ASSIGNED),  # must re-enter triage before assignment
+            (RESOLVED, DEFERRED),  # resolved alerts must reopen first
         ],
     )
     def test_invalid_raises(self, src, target):
