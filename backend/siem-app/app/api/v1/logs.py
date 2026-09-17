@@ -26,7 +26,7 @@ router = APIRouter()
 _redis_pool: redis.Redis | None = None
 
 
-async def _get_redis() -> redis.Redis:
+async def _get_redis() -> redis.Redis | None:
     global _redis_pool
     if _redis_pool is None:
         try:

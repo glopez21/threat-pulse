@@ -52,6 +52,7 @@ class MLPipeline:
             await self.redis_client.close()
 
     async def _subscribe(self) -> None:
+        assert self.redis_client is not None
         self.pubsub = self.redis_client.pubsub()
         await self.pubsub.subscribe("siem:events")
         logger.info("ML pipeline subscribed to siem:events")

@@ -431,6 +431,7 @@ class AlertSubscriber:
             settings.redis_channel_ueba,
         ]
 
+        assert self.redis_client is not None
         self.pubsub = self.redis_client.pubsub()
 
         # Subscribe to channels

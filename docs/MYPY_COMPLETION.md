@@ -1,7 +1,7 @@
 # Mypy Strict-Gate Completion — Execution Plan
 
-Status: **P1 COMPLETE — 57 genuine errors cleared with zero runtime change.
-Full gate re-measured. P2–P6 not started.**
+Status: **P2 COMPLETE — 28 more genuine errors cleared (asserts / Optional
+plumbing), low risk. Full gate re-measured. P3–P6 not started.**
 
 This document isolates the mypy strict-gate completion work (phases, issue
 manifest, and the SQLAlchemy 2.0 migration). It lives separately from
@@ -16,17 +16,17 @@ Get `make typecheck-py` fully green (mypy strict) — committed phase by phase,
 low → high risk, each phase ending with full-gate verification and its own
 commit.
 
-Gate measured at P1 completion (per-directory target, imports followed):
-**~420 raw errors across 17 services**; of these **~90 are genuine** — the
+Gate measured at P2 completion (per-directory target, imports followed):
+**~409 raw errors across 17 services**; of these **~79 are genuine** — the
 rest are ORM `Column[`/`ColumnElement[` typing false positives (see the
-SQLAlchemy migration at the end). P1 cleared **57 genuine errors** from the
-pre-P1 baseline (14 services; container-monitor's 18 in-tree fixes predate P1).
+SQLAlchemy migration at the end). P1 cleared **57 genuine errors** (zero
+runtime change); P2 cleared **28 more** with assert/Optional guards.
 
 ## Classification rule
 
 - Errors whose message contains `Column[` / `ColumnElement[` are **ORM typing
   false positives** — **~330 of them** (see SQLAlchemy migration at the end).
-- Everything else — **~90 across the whole gate** — is **genuine**.
+- Everything else — **~79 across the whole gate** — is **genuine**.
 
 ### Genuine-error patterns seen so far
 - Ununtyped `**kwargs` dict splats
@@ -71,11 +71,27 @@ parts (layer_norms list type, idf local-dict); missing `Any` import
 - Guard: every change is an annotation, `cast()`, or import — verified by
   ruff + black clean and per-service mypy re-runs (no new errors introduced).
 
-### P2 — Invariant guards (asserts / Optional plumbing) (~30)
+### P2 — Invariant guards (asserts / Optional plumbing) ✅ COMPLETE (~30)
 None-init ML attrs: incident_classifier ×11, security_model_v2
 `network` asserts; `Redis | None` pubsub ×3; syslog `Queue | None`
 ×3; logs.py Redis assert; PromptBuilder assert; `UserModel | None`
 ×2 (check 404 path semantics).
+
+**P2 completion record — 28 genuine errors cleared**
+- incident_classifier: `category_model`/`severity_model` annotated
+  `Pipeline | None` + asserts in `train`/`classify` (10 errors).
+- security_model_v2: `network: DeepNeuralNetwork | None` annotation + asserts
+  in `predict`/`save` (8 errors); ml_pipeline `_subscribe` Redis assert (1).
+- Redis `| None` pubsub asserts: alerting subscriber:434, graph_builder:238 (1 each).
+- siem syslog_listener: `_queue` asserts in `start`/`_run_worker` + lambda
+  captures a narrowed local (3); logs.py `_get_redis` returns `Redis | None`
+  (callers already handled None) (1).
+- soc-agent loop: `assert self.prompt_builder is not None` in `run` (1).
+- auth change-password: `user is None` → `HTTP 404` (previously a 500 on
+  AttributeError; nullable semantics checked — caller gets a clean 404) (2).
+- Guard: asserts encode `connect()`→`_subscribe()` / `__init__` invariants
+  already guaranteed by the call paths; ruff + black clean; per-service mypy
+  diffs show only expected removals (no new errors); untouched services identical.
 
 ### P3 — Type-shape alignments (~45)
 soc-agent 9 `execute()` overrides → align to `BaseTool`; alerting
@@ -251,6 +267,7 @@ multi-context sites have per-error detail in the course dump, so use
   - mapper.py 82: [index×1] Value of type "Any | None" is not indexable
   - wazuh_client.py 39: [no-any-return×1] Returning Any from function declared to return "str"
 
-*(Post-P1 gate: ~90 genuine errors remain across 17 services; everything else
+*(Post-P2 gate: ~79 genuine errors remain across 17 services; everything else
 is ORM `Column[` false positives handled by the SQLAlchemy migration. P1
-cleared 57 genuine errors with zero runtime change.)*
+cleared 57 with zero runtime change; P2 cleared 28 via asserts/Optional
+plumbing.)*

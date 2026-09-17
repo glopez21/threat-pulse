@@ -106,9 +106,11 @@ class SyslogListener:
 
     async def start(self) -> None:
         self._queue = asyncio.Queue(maxsize=self.max_queue)
+        assert self._queue is not None
+        queue = self._queue
         loop = asyncio.get_running_loop()
         self._transport, _ = await loop.create_datagram_endpoint(
-            lambda: _SyslogProtocol(self._queue),
+            lambda: _SyslogProtocol(queue),
             local_addr=(self.host, self.port),
         )
         self._worker = asyncio.ensure_future(self._run_worker())
@@ -125,6 +127,7 @@ class SyslogListener:
                 pass
 
     async def _run_worker(self) -> None:
+        assert self._queue is not None
         while True:
             line = await self._queue.get()
             try:

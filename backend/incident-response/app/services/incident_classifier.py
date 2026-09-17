@@ -193,8 +193,8 @@ class IncidentClassifier:
         Args:
             model_path: Path to saved model (optional)
         """
-        self.category_model = None
-        self.severity_model = None
+        self.category_model: Pipeline | None = None
+        self.severity_model: Pipeline | None = None
 
         if model_path and os.path.exists(model_path):
             self.load(model_path)
@@ -248,6 +248,9 @@ class IncidentClassifier:
         Returns:
             Training statistics
         """
+        assert self.category_model is not None
+        assert self.severity_model is not None
+
         # Prepare data
         texts = []
         categories = []
@@ -315,6 +318,9 @@ class IncidentClassifier:
         Returns:
             Classification result with category, severity, priority, and recommendations
         """
+        assert self.category_model is not None
+        assert self.severity_model is not None
+
         # Combine relevant fields
         text = self._prepare_text(incident_data)
 

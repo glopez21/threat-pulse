@@ -52,6 +52,7 @@ class ReActAgentLoop:
         await self.initialize_session()
         yield {"type": "session_start", "session_id": self.session_id, "alert_id": self.alert_id}
 
+        assert self.prompt_builder is not None
         messages = self.prompt_builder.build_messages(self.alert_data)
         turn = 0
 

@@ -235,6 +235,7 @@ class GraphBuilder:
     async def _subscribe(self) -> None:
         channels = [settings.redis_channel_siem_events, settings.redis_channel_threatintel_hits]
 
+        assert self.redis_client is not None
         self.pubsub = self.redis_client.pubsub()
         await self.pubsub.subscribe(*channels)
         logger.info("Subscribed to channels: %s", channels)

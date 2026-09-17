@@ -138,6 +138,8 @@ async def change_password(
 ):
     result = await db.execute(select(UserModel).where(UserModel.id == current_user.id))
     user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if not verify_password(request.current_password, user.hashed_password):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     user.hashed_password = get_password_hash(request.new_password)

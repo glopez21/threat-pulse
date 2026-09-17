@@ -927,7 +927,7 @@ class SecurityModelV2:
 
         self.hidden_layers = hidden_layers
         self.learning_rate = learning_rate
-        self.network = None
+        self.network: DeepNeuralNetwork | None = None
         self.is_trained = False
 
     def _extract_metadata_features(
@@ -1203,6 +1203,7 @@ class SecurityModelV2:
         """
         if not self.is_trained:
             raise ValueError("Model must be trained before prediction")
+        assert self.network is not None
 
         # Create feature vector
         X = self._create_feature_vector(
@@ -1232,6 +1233,8 @@ class SecurityModelV2:
         Args:
             filepath: Path to save
         """
+
+        assert self.network is not None
 
         # Save network weights as numpy arrays (not pickle)
         network_data = []
