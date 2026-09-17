@@ -26,7 +26,9 @@ class LookupThreatIntel(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, indicator: str, indicator_type: str) -> dict:
+    async def execute(self, **params) -> dict:
+        indicator = params.get("indicator", "")
+        indicator_type = params.get("indicator_type", "")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(

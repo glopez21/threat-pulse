@@ -86,7 +86,7 @@ class C2Detector:
 
         has_strong_indicator = False
         indicators: list[str] = []
-        score = 0
+        score: float = 0
         confidence = 0.0
 
         beacon = self._check_beacon(source_ip)

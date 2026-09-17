@@ -1,7 +1,7 @@
 # Mypy Strict-Gate Completion — Execution Plan
 
-Status: **P2 COMPLETE — 28 more genuine errors cleared (asserts / Optional
-plumbing), low risk. Full gate re-measured. P3–P6 not started.**
+Status: **P3 COMPLETE — 43 more genuine errors cleared (type-shape
+alignments), low risk. Full gate re-measured: 43 genuine remain (P4–P6 not started).**
 
 This document isolates the mypy strict-gate completion work (phases, issue
 manifest, and the SQLAlchemy 2.0 migration). It lives separately from
@@ -16,17 +16,20 @@ Get `make typecheck-py` fully green (mypy strict) — committed phase by phase,
 low → high risk, each phase ending with full-gate verification and its own
 commit.
 
-Gate measured at P2 completion (per-directory target, imports followed):
-**~409 raw errors across 17 services**; of these **~79 are genuine** — the
-rest are ORM `Column[`/`ColumnElement[` typing false positives (see the
-SQLAlchemy migration at the end). P1 cleared **57 genuine errors** (zero
-runtime change); P2 cleared **28 more** with assert/Optional guards.
+Gate measured with per-directory mypy (imports followed, all backend
+services enumerated explicitly): **~409 raw errors across 17 services**; at
+P2 completion **86 were genuine** — the rest are ORM
+`Column[`/`ColumnElement[` typing false positives (see the SQLAlchemy
+migration at the end). P1 cleared **57 genuine errors** (zero runtime change);
+P2 cleared **28 more** with assert/Optional guards; P3 cleared **43 more**
+(type-shape alignments). **43 genuine errors remain, all assigned to P4/P5.**
 
 ## Classification rule
 
 - Errors whose message contains `Column[` / `ColumnElement[` are **ORM typing
   false positives** — **~330 of them** (see SQLAlchemy migration at the end).
-- Everything else — **~79 across the whole gate** — is **genuine**.
+- Everything else — **43 across the whole gate as of P3 completion** — is
+  **genuine** and is covered by P4 (behavior fixes) or P5 (suppressions).
 
 ### Genuine-error patterns seen so far
 - Ununtyped `**kwargs` dict splats
@@ -93,7 +96,7 @@ None-init ML attrs: incident_classifier ×11, security_model_v2
   already guaranteed by the call paths; ruff + black clean; per-service mypy
   diffs show only expected removals (no new errors); untouched services identical.
 
-### P3 — Type-shape alignments (~45)
+### P3 — Type-shape alignments ✅ COMPLETE (43)
 soc-agent 9 `execute()` overrides → align to `BaseTool`; alerting
 severity ×5 → pass declared type; return-shape corrections
 (security_service:145, rag router:61, classifier:680, llm/client:33,
@@ -101,6 +104,37 @@ cypher_generator:16, orchestrator:73); ORM-adjacent arithmetic
 (ueba ×5, network_service ×4, siem `_tokenize` ×2, engine/c2,
 `Reversible` indexed assignments ×3); untyped collections
 (network_service globals, scanner_service ×6).
+
+**P3 completion record — 43 genuine errors cleared, ~zero runtime change**
+- soc-agent: all 9 `execute()` overrides aligned to `BaseTool` via
+  `**params` + `params.get(...)` (caller already calls `execute(**action_input)`).
+- alerting: `severity="info"` → `severity=SeverityLevel.INFO` in the
+  `test_async` fixtures of webhook/telegram/slack/pagerduty/discord (5).
+- Return-shape corrections: siem `check_log -> list[Alert]`; rag
+  `list_sessions -> list[SessionResponse]`; rag `llm/client.chat`
+  `-> dict | str` + invariant `assert isinstance(data, dict)` in
+  `generate` (stream_chat remains the real streaming path); cypher_generator
+  coerces a dict schema to a `str` for the prompt substitution (the dict
+  path previously would have crashed `.replace`); classifier
+  `create_training_data -> list[dict]`; orchestrator `clean_results` /
+  `clean_key` typed `dict[str, Any]` (4).
+- Correlation: `score: float = 0` (c2 DGA float math); `_get_default_rules`
+  rules list annotated; `sequence_state` narrowed with asserts; `_get_field_value`
+  binds `value: Any` (5).
+- Untyped collections: `analysis`/`top_talkers` in network_service;
+  `VULN_SIGNATURES` + `results` in scanner_service; graph_builder `params`;
+  security_model `training_data` (+`Any` import) (13 across sites).
+- Misc shapes: syslog_listener `self.port: int` (coerced); alerting base
+  `_burst_tokens: float`; ueba consumer `xadd` fields cast; ueba
+  `get_db_session -> AsyncGenerator[AsyncSession, None]` (4).
+- Omitted (deferred): runner:87 (`SeverityPredictor` has no `load` — real
+  dead-path bug, needs P4 judgment); wazuh mapper:82 coalescing; siem
+  `_tokenize` + correlation `Reversible` assignments + ueba
+  `data_features`/`net_features` are `ColumnElement`/`Reversible`-flagged and
+  land in P5 suppressions instead.
+- Guard: annotation/cast/assert-only changes; ruff + black clean; per-service
+  mypy diffs show only expected removals. **Post-P3 full gate: 43 genuine
+  errors across 12 services** (pre-P3 86 → 43).
 
 ### P4 — Likely runtime bugs, behavior-changing fixes (~30 / 15 sites)
 Missing `await` before `json.loads`/`len` (correlation/enrichment
@@ -267,7 +301,9 @@ multi-context sites have per-error detail in the course dump, so use
   - mapper.py 82: [index×1] Value of type "Any | None" is not indexable
   - wazuh_client.py 39: [no-any-return×1] Returning Any from function declared to return "str"
 
-*(Post-P2 gate: ~79 genuine errors remain across 17 services; everything else
-is ORM `Column[` false positives handled by the SQLAlchemy migration. P1
-cleared 57 with zero runtime change; P2 cleared 28 via asserts/Optional
-plumbing.)*
+*(Post-P3 gate: **43 genuine errors remain across 12 services** (alerting 5,
+auth 1, correlation 7, enrichment 5, incident 1, network 9, rag 4,
+security-orchestrator 1, siem 5, ueba 1, vuln-scanner 3, wazuh 1); everything
+else is ORM `Column[` false positives handled by the SQLAlchemy migration.
+P1 cleared 57, P2 cleared 28, P3 cleared 43 — all with ruff+black clean and
+per-service mypy removal-only diffs.)*

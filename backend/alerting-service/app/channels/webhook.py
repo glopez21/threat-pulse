@@ -32,7 +32,7 @@ from typing import Any
 import httpx
 
 from app.channels.base import BaseChannel
-from app.schemas.alerts import AlertEvent
+from app.schemas.alerts import AlertEvent, SeverityLevel
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +221,7 @@ class WebhookChannel(BaseChannel):
                 "This is a test notification to verify the "
                 "ThreatPulse -> Augur integration is working correctly."
             ),
-            severity="info",
+            severity=SeverityLevel.INFO,
             source="ThreatPulse Alerting Service",
         )
         return await self.send_async(test_alert)

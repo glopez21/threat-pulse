@@ -13,7 +13,9 @@ class CypherQueryGenerator:
 
     async def generate(self, question: str, schema: dict | None = None) -> str:
         if schema is None:
-            schema = await self._schema_provider.format_schema_for_prompt()
+            schema_text = await self._schema_provider.format_schema_for_prompt()
+        else:
+            schema_text = str(schema)
 
         prompt_path = "prompts/cypher_generation.txt"
         try:
@@ -22,7 +24,7 @@ class CypherQueryGenerator:
         except FileNotFoundError:
             system_prompt = self._default_system_prompt()
 
-        system_prompt = system_prompt.replace("{schema}", schema)
+        system_prompt = system_prompt.replace("{schema}", schema_text)
 
         user_prompt = f"Natural language question: {question}\n\nGenerate only the Cypher query with no explanation."  # noqa: E501
 

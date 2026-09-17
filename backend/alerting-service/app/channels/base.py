@@ -77,7 +77,7 @@ class BaseChannel(ABC):
         self._min_interval: float = 60.0 / rate_limit if rate_limit > 0 else 0
         # Token-bucket burst: allow up to `burst` rapid sends before throttling
         self._burst_max = max(10, rate_limit // 6)
-        self._burst_tokens = self._burst_max
+        self._burst_tokens: float = self._burst_max
         self._burst_refill_rate = rate_limit / 60.0  # tokens per second
 
     def _check_rate_limit(self) -> bool:

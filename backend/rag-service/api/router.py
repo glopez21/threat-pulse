@@ -46,7 +46,7 @@ async def ask(req: Request, body: AskRequest) -> AskResponse:
 
 
 @router.get("/sessions", response_model=list[SessionResponse])
-async def list_sessions(request: Request) -> list[dict]:
+async def list_sessions(request: Request) -> list[SessionResponse]:
     state = request.app.state
     sessions = await state.session_manager.list_sessions()
     result = []

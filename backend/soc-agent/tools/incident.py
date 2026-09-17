@@ -20,7 +20,8 @@ class GetIncident(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, incident_id: str) -> dict:
+    async def execute(self, **params) -> dict:
+        incident_id = params.get("incident_id", "")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.get(
@@ -71,13 +72,11 @@ class UpdateIncident(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(
-        self,
-        incident_id: str,
-        status: str | None = None,
-        severity: str | None = None,
-        notes: str | None = None,
-    ) -> dict:
+    async def execute(self, **params) -> dict:
+        incident_id = params.get("incident_id", "")
+        status = params.get("status")
+        severity = params.get("severity")
+        notes = params.get("notes")
         try:
             body = {}
             if status:

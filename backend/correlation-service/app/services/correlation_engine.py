@@ -65,7 +65,7 @@ def _compile_rule_patterns(rule: dict[str, Any]) -> dict[str, Any]:
 
 
 def _get_default_rules() -> list[dict[str, Any]]:
-    rules = [
+    rules: list[dict[str, Any]] = [
         {
             "name": "brute_force_ssh",
             "description": "Multiple SSH authentication failures from same source IP indicates brute force attempt",  # noqa: E501
@@ -514,12 +514,15 @@ class CorrelationEngine:
             if sequence_state is None:
                 self.state_tracker.start_session(rule_key, {"rule": rule["name"]})
                 sequence_state = self.state_tracker.get_session(rule_key)
+            assert sequence_state is not None
             current_step = len(sequence_state["events"])
             if current_step < len(ordered):
                 next_condition = ordered[current_step]
                 if self._match_condition(next_condition, event):
                     self.state_tracker.add_event(rule_key, event)
-                    if len(self.state_tracker.get_session(rule_key)["events"]) >= len(ordered):
+                    session = self.state_tracker.get_session(rule_key)
+                    assert session is not None
+                    if len(session["events"]) >= len(ordered):
                         self.state_tracker.close_session(rule_key)
                         return True
             else:
@@ -555,7 +558,7 @@ class CorrelationEngine:
     def _get_field_value(self, field: str, event: dict) -> Any:
         if "." in field:
             parts = field.split(".")
-            value = event
+            value: Any = event
             for part in parts:
                 if isinstance(value, dict):
                     value = value.get(part)

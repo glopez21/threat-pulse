@@ -515,7 +515,7 @@ class IncidentClassifier:
         self.severity_model = data["severity_model"]
 
 
-def create_training_data() -> tuple[list[dict], list[dict]]:
+def create_training_data() -> list[dict]:
     """Create sample training data."""
     incidents = [
         # Malware

@@ -98,7 +98,7 @@ class SyslogListener:
 
     def __init__(self, host: str = "0.0.0.0", port: int | None = None, max_queue: int = 5000):
         self.host = host
-        self.port = port or getattr(settings, "SYSLOG_PORT", 5514)
+        self.port: int = port or int(getattr(settings, "SYSLOG_PORT", 5514))
         self.max_queue = max_queue
         self._transport: asyncio.DatagramTransport | None = None
         self._queue: asyncio.Queue | None = None

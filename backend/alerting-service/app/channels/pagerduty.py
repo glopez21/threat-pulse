@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 
 from app.channels.base import BaseChannel
-from app.schemas.alerts import AlertEvent
+from app.schemas.alerts import AlertEvent, SeverityLevel
 
 logger = logging.getLogger(__name__)
 
@@ -272,7 +272,7 @@ class PagerDutyChannel(BaseChannel):
         test_alert = AlertEvent(
             title="Test Alert from ThreatPulse",
             message="This is a test notification to verify the PagerDuty integration is working correctly.",  # noqa: E501
-            severity="info",
+            severity=SeverityLevel.INFO,
             source="ThreatPulse Alerting Service",
         )
         return await self.send_async(test_alert)

@@ -23,7 +23,11 @@ class BaseEventConsumer(ABC):
     async def publish_to_stream(self, event_data: dict[str, Any]) -> None:
         if redis_client is None:
             return
-        await redis_client.xadd(self.STREAM_KEY, event_data, maxlen=10000)
+        await redis_client.xadd(
+            self.STREAM_KEY,
+            cast("dict[bytes | str | int | float, bytes | str | int | float]", event_data),
+            maxlen=10000,
+        )
 
     async def handle(self, payload: Any, db: AsyncSession) -> UUID:
         await self.validate(payload)

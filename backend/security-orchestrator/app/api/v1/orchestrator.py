@@ -1,5 +1,6 @@
 import os
 import sys
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
@@ -59,12 +60,12 @@ async def run_assessment(request: AssessmentRequest):
     try:
         results = runner.run_full_assessment(request.target)
 
-        clean_results = {}
+        clean_results: dict[str, Any] = {}
         for key, value in results.items():
             if hasattr(value, "__dict__"):
                 clean_results[key] = str(value)
             elif isinstance(value, dict):
-                clean_key = {}
+                clean_key: dict[str, Any] = {}
                 for k, v in value.items():
                     if hasattr(v, "__dict__"):
                         clean_key[k] = str(v)

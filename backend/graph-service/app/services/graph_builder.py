@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from datetime import UTC, datetime
+from typing import Any
 
 import redis.asyncio as redis
 from neo4j import AsyncDriver, AsyncGraphDatabase
@@ -278,7 +279,7 @@ class GraphBuilder:
         try:
             async with self.driver.session() as session:
                 condition = ""
-                params = {"limit": limit}
+                params: dict[str, Any] = {"limit": limit}
                 if node_type:
                     condition = (
                         f"WHERE n.{node_type.lower()} = true "

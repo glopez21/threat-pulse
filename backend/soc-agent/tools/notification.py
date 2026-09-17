@@ -33,7 +33,10 @@ class NotifyAnalyst(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, message: str, severity: str = "medium", channel: str = "slack") -> dict:
+    async def execute(self, **params) -> dict:
+        message = params.get("message", "")
+        severity = params.get("severity", "medium")
+        channel = params.get("channel", "slack")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(

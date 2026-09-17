@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 class TrafficAnalyzer:
     @staticmethod
     def analyze_flow(flow_data: dict[str, Any]) -> dict[str, Any]:
-        analysis = {"suspicious": False, "reasons": []}
+        analysis: dict[str, Any] = {"suspicious": False, "reasons": []}
 
         if flow_data.get("bytes_out", 0) > flow_data.get("bytes_in", 0) * 10:
             analysis["suspicious"] = True
@@ -40,7 +40,9 @@ class TrafficAnalyzer:
         total_bytes = sum(f.bytes_in + f.bytes_out for f in flows)
         total_packets = sum(f.packets_in + f.packets_out for f in flows)
 
-        ip_stats: defaultdict[str, dict[str, int]] = defaultdict(lambda: {"in": 0, "out": 0, "flows": 0})
+        ip_stats: defaultdict[str, dict[str, int]] = defaultdict(
+            lambda: {"in": 0, "out": 0, "flows": 0}
+        )
         protocol_stats: defaultdict[str, int] = defaultdict(int)
 
         for flow in flows:
@@ -54,8 +56,9 @@ class TrafficAnalyzer:
 
             protocol_stats[flow.protocol] += 1
 
-        top_talkers = sorted(
-            [{"ip": ip, **stats} for ip, stats in ip_stats.items()],
+        items: list[dict[str, Any]] = [{"ip": ip, **stats} for ip, stats in ip_stats.items()]
+        top_talkers: list[dict[str, Any]] = sorted(
+            items,
             key=lambda x: x["in"] + x["out"],
             reverse=True,
         )[:10]

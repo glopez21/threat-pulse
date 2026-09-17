@@ -34,9 +34,11 @@ class BlockIOC(BaseTool):
     }
     requires_confirmation = True
 
-    async def execute(
-        self, indicator: str, indicator_type: str, reason: str, duration: str = "24h"
-    ) -> dict:
+    async def execute(self, **params) -> dict:
+        indicator = params.get("indicator", "")
+        indicator_type = params.get("indicator_type", "")
+        reason = params.get("reason", "")
+        duration = params.get("duration", "24h")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(
@@ -78,7 +80,9 @@ class IsolateHost(BaseTool):
     }
     requires_confirmation = True
 
-    async def execute(self, hostname: str, reason: str) -> dict:
+    async def execute(self, **params) -> dict:
+        hostname = params.get("hostname", "")
+        reason = params.get("reason", "")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(
@@ -115,7 +119,9 @@ class DisableUser(BaseTool):
     }
     requires_confirmation = True
 
-    async def execute(self, username: str, reason: str) -> dict:
+    async def execute(self, **params) -> dict:
+        username = params.get("username", "")
+        reason = params.get("reason", "")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(

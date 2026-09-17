@@ -20,6 +20,7 @@ This is a learning exercise to understand how AI models work under the hood.
 
 import json
 import os
+from typing import Any
 
 import numpy as np
 
@@ -353,7 +354,7 @@ class SecurityRiskClassifier:
 
 def generate_training_data() -> list[dict]:
     """Generate synthetic training data for the classifier."""
-    training_data = [
+    training_data: list[dict[str, Any]] = [
         # Critical
         {
             "text": "Remote code execution vulnerability allows attackers to execute arbitrary commands on the server",  # noqa: E501

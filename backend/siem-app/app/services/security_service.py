@@ -93,7 +93,7 @@ class LogProcessor:
 
 class ThreatDetector:
     @staticmethod
-    async def check_log(db: AsyncSession, log: LogEntry) -> list[dict[str, Any]]:
+    async def check_log(db: AsyncSession, log: LogEntry) -> list[Alert]:
         alerts = []
 
         result = await db.execute(select(DetectionRule).where(DetectionRule.is_enabled))

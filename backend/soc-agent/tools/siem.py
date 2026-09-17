@@ -25,7 +25,9 @@ class QuerySIEM(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, query: str, time_range: str = "last_24h") -> dict:
+    async def execute(self, **params) -> dict:
+        query = params.get("query", "")
+        time_range = params.get("time_range", "last_24h")
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.get(
@@ -64,15 +66,18 @@ class SearchLogs(BaseTool):
     }
     requires_confirmation = False
 
-    async def execute(self, pattern: str, source: str = "", limit: int = 50) -> dict:
+    async def execute(self, **params) -> dict:
+        pattern = params.get("pattern", "")
+        source = params.get("source", "")
+        limit = params.get("limit", 50)
         try:
-            params: dict[str, Any] = {"q": pattern, "limit": limit}
+            query_params: dict[str, Any] = {"q": pattern, "limit": limit}
             if source:
-                params["source"] = source
+                query_params["source"] = source
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.get(
                     "http://siem-app:8000/api/v1/logs/search",
-                    params=params,
+                    params=query_params,
                 )
                 resp.raise_for_status()
                 return cast(dict, resp.json())

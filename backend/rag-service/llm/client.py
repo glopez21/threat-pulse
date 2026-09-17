@@ -17,7 +17,7 @@ class OllamaClient:
         self.model = model
         self._client = httpx.AsyncClient(base_url=self.base_url, timeout=60.0)
 
-    async def chat(self, messages: list[dict], stream: bool = False) -> dict:
+    async def chat(self, messages: list[dict], stream: bool = False) -> dict[Any, Any] | str:
         payload = {
             "model": self.model,
             "messages": messages,
@@ -43,6 +43,7 @@ class OllamaClient:
         messages.append({"role": "user", "content": prompt})
 
         data = await self.chat(messages, stream=False)
+        assert isinstance(data, dict)
         return cast(str, data["message"]["content"])
 
     async def stream_chat(self, messages: list[dict]) -> AsyncGenerator[str]:

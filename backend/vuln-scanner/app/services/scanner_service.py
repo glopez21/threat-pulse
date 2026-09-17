@@ -97,7 +97,7 @@ class PortScanner:
 
 
 class VulnerabilityDetector:
-    VULN_SIGNATURES = {
+    VULN_SIGNATURES: dict[str, list[dict[str, Any]]] = {
         "ftp": [{"name": "Anonymous FTP Access", "severity": "medium", "cve": None}],
         "ssh": [
             {
@@ -163,7 +163,7 @@ class VulnerabilityDetector:
 class ScanOrchestrator:
     @staticmethod
     def run_scan(target_ips: list[str], scan_type: str = "basic") -> dict[str, Any]:
-        results = {
+        results: dict[str, Any] = {
             "start_time": datetime.now(UTC).isoformat(),
             "hosts": [],
             "total_vulnerabilities": 0,
