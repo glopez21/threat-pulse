@@ -120,3 +120,5 @@ class UebaAlert(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     deferred_at = Column(DateTime(timezone=True), nullable=True)
     reopened_at = Column(DateTime(timezone=True), nullable=True)
+    # Escalation tier an L1 analyst defers to (l2 | supervision | engineer).
+    deferred_to = Column(String(50), nullable=True)

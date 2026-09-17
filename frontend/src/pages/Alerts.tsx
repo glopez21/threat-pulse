@@ -315,18 +315,29 @@ export default function Alerts() {
     onError: (error) => handleApiError(error),
   })
 
-  /** Defer alert to L1 SOC analyst queue */
+  /** Defer alert up to an escalated tier (L2 SOC / Supervision / Engineer) */
   const deferAlert = useMutation({
-    mutationFn: async ({ id, analyst, notes }: { id: number; analyst: string; notes: string }) => {
+    mutationFn: async ({
+      id,
+      analyst,
+      notes,
+      deferTo,
+    }: {
+      id: number
+      analyst: string
+      notes: string
+      deferTo: string
+    }) => {
       const res = await alertingApi.patch(`/api/v1/alerts/${id}/transition`, {
         target: 'deferred',
         analyst,
         notes,
+        deferred_to: deferTo,
       })
       return res.data
     },
     onSuccess: () => {
-      toast.success('Alert deferred to L1 SOC queue')
+      toast.success('Alert deferred')
       setModalTarget(null)
       queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
     },
@@ -754,8 +765,8 @@ export default function Alerts() {
               assignee,
             })
           }
-          onDefer={(status, analyst, notes) =>
-            deferAlert.mutate({ id: modalTarget.alert.id, analyst, notes })
+          onDefer={(status, analyst, notes, deferTo) =>
+            deferAlert.mutate({ id: modalTarget.alert.id, analyst, notes, deferTo })
           }
           onForward={(analyst, notes) =>
             escalateAlert.mutate({ id: modalTarget.alert.id, analyst, notes })

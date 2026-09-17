@@ -40,6 +40,7 @@ export interface UEBADetectionWorkflow {
   assigned_at?: string | null
   resolved_at?: string | null
   deferred_at?: string | null
+  deferred_to?: string | null
   reopened_at?: string | null
 }
 
@@ -48,9 +49,23 @@ interface Props {
   detection: UEBADetectionWorkflow | null
   statusOptions?: { value: string; label: string }[]
   onAnalyze: (status: string, analyst: string, notes: string, assignee?: string) => void
-  onDefer: (status: string, analyst: string, notes: string) => void
+  onDefer: (status: string, analyst: string, notes: string, deferTo: string) => void
   onClose: () => void
   isBusy: boolean
+}
+
+/**
+ * Escalation tiers an L1 analyst can defer up to (not another L1 — the
+ * deferrer IS L1). Recorded as ``deferred_to`` metadata on the detection.
+ */
+const DEFER_TARGETS = [
+  { value: 'l2', label: 'L2 SOC' },
+  { value: 'supervision', label: 'Supervision' },
+  { value: 'engineer', label: 'Engineer' },
+]
+
+function deferLabel(value?: string): string {
+  return DEFER_TARGETS.find((t) => t.value === value)?.label ?? value ?? ''
 }
 
 const severityColors: Record<string, string> = {
@@ -137,7 +152,12 @@ function DetectionDetails({ detection }: { detection: UEBADetectionWorkflow }) {
         {detection.rule_name && <Detail label="Rule">{detection.rule_name}</Detail>}
         {detection.analyst && <Detail label="Analyst">{detection.analyst}</Detail>}
         {detection.assigned_to && <Detail label="Assigned To">{detection.assigned_to}</Detail>}
-        {detection.deferred_at && <Detail label="Deferred">{fmt(detection.deferred_at)}</Detail>}
+        {detection.deferred_at && (
+          <Detail label={detection.deferred_to ? 'Deferred to' : 'Deferred'}>
+            {fmt(detection.deferred_at)}
+            {detection.deferred_to ? ` → ${deferLabel(detection.deferred_to)}` : ''}
+          </Detail>
+        )}
         {detection.resolved_at && <Detail label="Resolved">{fmt(detection.resolved_at)}</Detail>}
       </div>
 
@@ -193,6 +213,7 @@ export default function UEBATriageModal({
   const [analyst, setAnalyst] = useState(defaultAnalyst)
   const [notes, setNotes] = useState('')
   const [assignee, setAssignee] = useState('')
+  const [deferTarget, setDeferTarget] = useState(DEFER_TARGETS[0].value)
 
   const canAssign = status === 'assigned'
 
@@ -206,8 +227,8 @@ export default function UEBATriageModal({
     >
       <div className="space-y-4">
         <p className="text-sm text-gray-500">
-          Review the anomaly, record your findings, and either save the analysis or defer it to the
-          L1 SOC analyst queue.
+          Review the anomaly, record your findings, and either save the analysis or defer it up to
+          an escalated tier.
         </p>
 
         {detection && <DetectionDetails detection={detection} />}
@@ -292,23 +313,45 @@ export default function UEBATriageModal({
           </div>
         )}
 
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isBusy}
-            className="flex-1 px-4 py-2 bg-cyber-dark rounded-lg text-gray-300 hover:bg-cyber-primary/10 disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => onDefer('deferred', analyst, notes)}
-            disabled={isBusy}
-            className="flex-1 px-4 py-2 bg-amber-500/15 border border-amber-500/40 text-amber-400 rounded-lg hover:bg-amber-500/25 disabled:opacity-50"
-          >
-            Defer to L1 SOC
-          </button>
+<div>
+              <label className="block text-sm text-gray-400 mb-2">
+                Defer to escalated tier
+              </label>
+              <div className="flex gap-2">
+                {DEFER_TARGETS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    onClick={() => setDeferTarget(t.value)}
+                    className={`flex-1 px-3 py-1.5 rounded text-xs border transition-colors ${
+                      deferTarget === t.value
+                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                        : 'bg-cyber-dark border-cyber-primary/10 text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isBusy}
+                className="flex-1 px-4 py-2 bg-cyber-dark rounded-lg text-gray-300 hover:bg-cyber-primary/10 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => onDefer('deferred', analyst, notes, deferTarget)}
+                disabled={isBusy}
+                className="flex-1 px-4 py-2 bg-amber-500/15 border border-amber-500/40 text-amber-400 rounded-lg hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                Defer to {deferLabel(deferTarget)}
+              </button>
           <button
             type="button"
             onClick={() => onAnalyze(status, analyst, notes, canAssign ? assignee : undefined)}

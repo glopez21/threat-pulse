@@ -30,7 +30,8 @@ async def lifespan(app: FastAPI):
                         ADD COLUMN IF NOT EXISTS assigned_at TIMESTAMPTZ,
                         ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ,
                         ADD COLUMN IF NOT EXISTS deferred_at TIMESTAMPTZ,
-                        ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ;
+                        ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ,
+                        ADD COLUMN IF NOT EXISTS deferred_to VARCHAR(50);
                     """
                 )
             )

@@ -30,10 +30,24 @@ interface Props {
   alert: AlertRecord | null
   statusOptions?: { value: string; label: string }[]
   onAnalyze: (status: string, analyst: string, notes: string, assignee?: string) => void
-  onDefer: (status: string, analyst: string, notes: string) => void
+  onDefer: (status: string, analyst: string, notes: string, deferTo: string) => void
   onForward: (analyst: string, notes: string) => void
   onClose: () => void
   isBusy: boolean
+}
+
+/**
+ * Escalation tiers an L1 analyst can defer up to (not another L1 — the
+ * deferrer IS L1). Recorded as ``deferred_to`` metadata on the alert.
+ */
+const DEFER_TARGETS = [
+  { value: 'l2', label: 'L2 SOC' },
+  { value: 'supervision', label: 'Supervision' },
+  { value: 'engineer', label: 'Engineer' },
+]
+
+function deferLabel(value?: string): string {
+  return DEFER_TARGETS.find((t) => t.value === value)?.label ?? value ?? ''
 }
 
 const severityColors: Record<AlertSeverity, string> = {
@@ -114,7 +128,12 @@ function AlertDetails({ alert }: { alert: AlertRecord }) {
         )}
         {alert.assigned_to && <Detail label="Assigned To">{alert.assigned_to}</Detail>}
         {alert.analyst && <Detail label="Analyst">{alert.analyst}</Detail>}
-        {alert.deferred_at && <Detail label="Deferred">{fmt(alert.deferred_at)}</Detail>}
+        {alert.deferred_at && (
+          <Detail label={alert.deferred_to ? 'Deferred to' : 'Deferred'}>
+            {fmt(alert.deferred_at)}
+            {alert.deferred_to ? ` → ${deferLabel(alert.deferred_to)}` : ''}
+          </Detail>
+        )}
         {alert.augur_case_id && (
           <Detail label="Augur Case">
             {alert.augur_case_url ? (
@@ -196,6 +215,7 @@ export default function AlertTriageModal({
   const [analyst, setAnalyst] = useState(defaultAnalyst)
   const [notes, setNotes] = useState('')
   const [assignee, setAssignee] = useState('')
+  const [deferTarget, setDeferTarget] = useState(DEFER_TARGETS[0].value)
 
   const title = mode === 'analyze' ? `Triage Alert #${alert?.id ?? ''}` : `Escalate Alert #${alert?.id ?? ''}`
   const Icon = mode === 'analyze' ? FiCheckCircle : FiSend
@@ -213,7 +233,7 @@ export default function AlertTriageModal({
       <div className="space-y-4">
         <p className="text-sm text-gray-500">
           {mode === 'analyze'
-            ? 'Review the alert, record your findings, and either save the analysis or defer it to the L1 SOC analyst queue.'
+            ? 'Review the alert, record your findings, and either save the analysis or defer it up to an escalated tier.'
             : 'Forward this alert to the Augur tier-2 hub for deeper analysis.'}
         </p>
 
@@ -302,6 +322,28 @@ export default function AlertTriageModal({
               </div>
             )}
 
+            <div>
+              <label className="block text-sm text-gray-400 mb-2">
+                Defer to escalated tier
+              </label>
+              <div className="flex gap-2">
+                {DEFER_TARGETS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    onClick={() => setDeferTarget(t.value)}
+                    className={`flex-1 px-3 py-1.5 rounded text-xs border transition-colors ${
+                      deferTarget === t.value
+                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                        : 'bg-cyber-dark border-cyber-primary/10 text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="flex gap-2">
               <button
                 type="button"
@@ -313,11 +355,11 @@ export default function AlertTriageModal({
               </button>
               <button
                 type="button"
-                onClick={() => onDefer('deferred', analyst, notes)}
+                onClick={() => onDefer('deferred', analyst, notes, deferTarget)}
                 disabled={isBusy}
                 className="flex-1 px-4 py-2 bg-amber-500/15 border border-amber-500/40 text-amber-400 rounded-lg hover:bg-amber-500/25 disabled:opacity-50"
               >
-                Defer to L1 SOC
+                Defer to {deferLabel(deferTarget)}
               </button>
               <button
                 type="button"

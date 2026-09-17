@@ -58,6 +58,7 @@ def _to_alert_response(a: UebaAlert) -> UebaAlertResponse:
         resolved_at=a.resolved_at,
         deferred_at=a.deferred_at,
         reopened_at=a.reopened_at,
+        deferred_to=a.deferred_to,
     )
 
 
@@ -305,6 +306,7 @@ async def update_alert_status(
         alert.resolved_at = now
     elif target == DEFERRED:
         alert.deferred_at = now
+        alert.deferred_to = update.deferred_to
     elif target == REOPENED:
         alert.reopened_at = now
         alert.resolved_at = None

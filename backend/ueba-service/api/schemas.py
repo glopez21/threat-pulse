@@ -106,6 +106,7 @@ class UebaAlertResponse(BaseModel):
     resolved_at: datetime | None = None
     deferred_at: datetime | None = None
     reopened_at: datetime | None = None
+    deferred_to: str | None = None
 
 
 class AlertStatusUpdate(BaseModel):
@@ -115,6 +116,7 @@ class AlertStatusUpdate(BaseModel):
     analyst: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default="", max_length=5000)
     assignee: str | None = Field(default=None, max_length=100)
+    deferred_to: str | None = Field(default=None, max_length=50)
 
 
 class AlertListResponse(BaseModel):

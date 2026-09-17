@@ -92,6 +92,7 @@ def _to_response(record: AlertRecord) -> AlertResponse:
         augur_case_url=record.augur_case_url,
         closed_at=record.closed_at,
         deferred_at=record.deferred_at,
+        deferred_to=record.deferred_to,
     )
 
 
@@ -290,6 +291,7 @@ async def analyze_alert(
         record.closed_at = datetime.now(UTC)
     if target == DEFERRED:
         record.deferred_at = datetime.now(UTC)
+        record.deferred_to = body.deferred_to
 
     await db.commit()
     await db.refresh(record)
@@ -353,6 +355,7 @@ async def transition_alert(
         record.closed_at = None
     elif target == DEFERRED:
         record.deferred_at = now
+        record.deferred_to = body.deferred_to
 
     await db.commit()
     await db.refresh(record)

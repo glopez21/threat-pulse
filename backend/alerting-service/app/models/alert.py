@@ -196,6 +196,9 @@ class AlertRecord(Base):
     augur_case_url = Column(String(500), nullable=True)
     closed_at = Column(DateTime(timezone=True), nullable=True)
     deferred_at = Column(DateTime(timezone=True), nullable=True)
+    # Escalation tier an L1 analyst defers to (l2 | supervision | engineer).
+    # Lifecycle status stays ``deferred``; this records where it was sent up.
+    deferred_to = Column(String(50), nullable=True)
 
     # NOTE: NotificationLog.alert_id stores an external alert id (string), not a
     # FK to this table's PK, so no ORM relationship is defined here.

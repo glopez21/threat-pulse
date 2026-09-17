@@ -647,6 +647,7 @@ export interface AlertRecord {
   augur_case_url?: string
   closed_at?: string
   deferred_at?: string
+  deferred_to?: string
   created_at: string
 }
 
@@ -667,6 +668,7 @@ export interface AlertTransitionRequest {
   analyst?: string
   notes?: string
   escalate?: boolean
+  deferred_to?: string
 }
 
 export interface AugurWebhookPayload {

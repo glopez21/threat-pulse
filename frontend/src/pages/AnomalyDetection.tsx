@@ -42,6 +42,7 @@ interface UEBADetection {
   assigned_at?: string | null
   resolved_at?: string | null
   deferred_at?: string | null
+  deferred_to?: string | null
   reopened_at?: string | null
 }
 
@@ -178,18 +179,21 @@ export default function AnomalyDetection() {
       analyst,
       notes,
       assignee,
+      deferTo,
     }: {
       id: string
       status: string
       analyst: string
       notes: string
       assignee?: string
+      deferTo?: string
     }) => {
       const res = await api.patch(`/api/ueba/alerts/${id}`, {
         status,
         analyst,
         notes,
         assignee,
+        deferred_to: deferTo,
       })
       return res.data
     },
@@ -634,10 +638,10 @@ export default function AnomalyDetection() {
             { onSuccess: () => setTriageTarget(null) },
           )
         }}
-        onDefer={(status, analyst, notes) => {
+        onDefer={(status, analyst, notes, deferTo) => {
           if (!triageTarget) return
           transitionDetection.mutate(
-            { id: triageTarget.id, status, analyst, notes },
+            { id: triageTarget.id, status, analyst, notes, deferTo },
             { onSuccess: () => setTriageTarget(null) },
           )
         }}

@@ -112,6 +112,7 @@ class AlertResponse(AlertBase):
     augur_case_url: str | None = None
     closed_at: datetime | None = None
     deferred_at: datetime | None = None
+    deferred_to: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,6 +125,8 @@ class AlertAnalyzeRequest(BaseModel):
     status: str = Field(default="analyzed", pattern="^(in_review|analyzed|resolved)$")
     analyst: str = Field(..., min_length=1, max_length=100)
     notes: str = Field(default="", max_length=5000)
+    # Escalation tier the L1 analyst defers to (used when status is deferred).
+    deferred_to: str | None = Field(default=None, max_length=50)
 
 
 class AlertForwardRequest(BaseModel):
@@ -148,6 +151,8 @@ class AlertTransitionRequest(BaseModel):
     assignee: str | None = Field(default=None, max_length=100)
     analyst: str | None = Field(default=None, max_length=100)
     notes: str | None = Field(default="", max_length=5000)
+    # Escalation tier the L1 analyst defers to when target == deferred.
+    deferred_to: str | None = Field(default=None, max_length=50)
 
 
 class AugurWebhookPayload(BaseModel):
