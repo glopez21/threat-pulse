@@ -115,6 +115,9 @@ async def download_report(report_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Report not found")
     return Response(
         content=report.markdown,
-        media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="report-{report.id}.md"'},
+        media_type="text/markdown",
+        headers={
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Content-Disposition": f'attachment; filename="report-{report.id}.md"',
+        },
     )
