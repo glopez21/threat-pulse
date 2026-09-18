@@ -115,6 +115,10 @@ class Settings(BaseSettings):
     augur_escalation_retries: int = 2
     # Best-effort context (UEBA alerts, related alerts) attached to packages.
     escalation_context_enabled: bool = True
+    # Reconcile sweep (ops checklist 1.5): cross-check escalated/in_augur
+    # alerts against Augur's escalation lookup and repair missed callbacks.
+    escalation_reconcile_interval_seconds: int = 300
+    augur_escalation_lookup_timeout: float = 10.0
     ueba_service_url: str = "http://ueba-service:8000"
 
     @field_validator(

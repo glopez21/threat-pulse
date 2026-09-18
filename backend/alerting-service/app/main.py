@@ -100,6 +100,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Could not start Redis subscriber: {e}")
 
+    # Start escalation reconcile sweep (ops checklist 1.5)
+    try:
+        from app.services.escalation_reconcile import start_escalation_reconcile
+
+        start_escalation_reconcile()
+    except Exception as e:
+        logger.warning(f"Could not start escalation reconcile sweep: {e}")
+
     logger.info(f"{settings.app_name} started successfully")
 
     yield
@@ -112,6 +120,14 @@ async def lifespan(app: FastAPI):
         await alert_subscriber.stop()
     except Exception as e:
         logger.error(f"Error stopping Redis subscriber: {e}")
+
+    # Stop escalation reconcile sweep
+    try:
+        from app.services.escalation_reconcile import stop_escalation_reconcile
+
+        stop_escalation_reconcile()
+    except Exception as e:
+        logger.error(f"Error stopping escalation reconcile sweep: {e}")
 
     # Close database connections
     try:

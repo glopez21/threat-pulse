@@ -79,11 +79,19 @@ projects, shared with devops/monitoring/wazuh/augur/alertflow.
   *Done 2026-09-17 (integration plan Phase 8): structured `EscalationPackage`
   -> `POST /api/v1/integrations/threatpulse/escalation`, idempotent incident
   upsert keyed on `external_ref`.*
-- [ ] **1.5** Callback reconciliation: scheduled reconcile (Augur `event_webhooks`
+- [x] **1.5** Callback reconciliation: scheduled reconcile (Augur `event_webhooks`
   + TP reverse callback) against stale `in_augur`/`escalated` alerts.
   *Callback path fixed 2026-09-17 (payload carries `event_type`/`severity`,
   outbound webhook sends `X-ThreatPulse-Token`, `investigating` ->
-  `in_progress`); the scheduled reconcile sweep itself is still open.*
+  `in_progress`). Reconcile sweep landed 2026-09-18: `EscalationReconcile`
+  background loop (default 300s) cross-checks every forwarded
+  `escalated`/`in_augur` alert against Augur's
+  `GET /api/v1/integrations/threatpulse/escalations/{id}` (added same day);
+  missed accepted callbacks are healed back to `in_augur` (case refs
+  backfilled), absent cases are logged/counted as orphans, transient lookup
+  errors are counted. Exposed as `escalation_reconcile_*` Prometheus counters.
+  Interval: `ESCALATION_RECONCILE_INTERVAL_SECONDS` (300), disabled until
+  `AUGUR_ESCALATION_URL`/`AUGUR_INTEGRATION_KEY` are set.*
 
 ### Phase 2 — Wazuh as the real EDR source
 - [ ] **2.1** Wazuh API adapter in TP: pull agents, alerts, syscheck, capabilities
