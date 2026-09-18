@@ -51,6 +51,8 @@ dev = [
     "ruff>=0.1.0",
     "mypy>=1.0.0",
     "types-pyyaml>=6.0.12.20260906",
+    "sqlalchemy[asyncio]==2.0.25",
+    "asyncpg==0.29.0",
 ]
 
 [tool.uv]

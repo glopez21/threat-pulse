@@ -187,14 +187,32 @@ async def _fetch_ueba_context(record: AlertRecord) -> list[dict]:
     ]
 
 
-async def _send_escalation_package(package: EscalationPackage) -> tuple[bool, str]:
-    """POST the package to Augur's dedicated escalation endpoint."""
+def _case_refs(resp) -> tuple[str, str]:
+    """Pull case_id/case_url from an accepted Augur escalation response."""
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = {}
+    if not isinstance(payload, dict):
+        return "", ""
+    return str(payload.get("case_id") or ""), str(payload.get("case_url") or "")
+
+
+async def _send_escalation_package(
+    package: EscalationPackage,
+) -> tuple[bool, str, str, str]:
+    """POST the package to Augur's dedicated escalation endpoint.
+
+    Returns ``(ok, message, case_id, case_url)``; the case refs are parsed
+    from an accepted response (create or duplicate), empty on failure.
+    """
     headers = {"X-API-Key": settings.augur_integration_key, "Content-Type": "application/json"}
     if settings.augur_tenant_id:
         headers["X-Tenant-ID"] = settings.augur_tenant_id
     body = package.model_dump_json()
     attempts = max(1, settings.augur_escalation_retries + 1)
     last_error = ""
+    case_id = case_url = ""
     for attempt in range(1, attempts + 1):
         try:
             async with httpx.AsyncClient(timeout=settings.augur_escalation_timeout) as client:
@@ -202,18 +220,22 @@ async def _send_escalation_package(package: EscalationPackage) -> tuple[bool, st
                     settings.augur_escalation_url, content=body, headers=headers
                 )
             if 200 <= resp.status_code < 300:
-                return True, ""
+                case_id, case_url = _case_refs(resp)
+                return True, "", case_id, case_url
             if 400 <= resp.status_code < 500:
                 # Rejected by Augur (bad payload/auth) -- retrying cannot help.
-                return False, (
-                    f"Augur rejected escalation (HTTP {resp.status_code}): {resp.text[:200]}"
+                return (
+                    False,
+                    (f"Augur rejected escalation (HTTP {resp.status_code}): {resp.text[:200]}"),
+                    "",
+                    "",
                 )
             last_error = f"HTTP {resp.status_code}"
         except Exception as e:  # noqa: BLE001 - transport errors are retried
             last_error = str(e)
         if attempt < attempts:
             await asyncio.sleep(min(2.0 * attempt, 5.0))
-    return False, f"Failed to deliver escalation package to Augur ({last_error})"
+    return False, f"Failed to deliver escalation package to Augur ({last_error})", "", ""
 
 
 async def forward_escalation(
@@ -258,7 +280,7 @@ async def forward_escalation(
         record, notes=notes, analyst=analyst, related_alerts=related, ueba_context=ueba
     )
 
-    ok, message = await _send_escalation_package(package)
+    ok, message, case_id, case_url = await _send_escalation_package(package)
     if not ok:
         return False, "forward_failed", message
 
@@ -267,6 +289,8 @@ async def forward_escalation(
     record.forwarded_to_augur = True
     record.augur_forwarded_at = now
     record.escalation_id = package.escalation_id
+    record.augur_case_id = case_id or None
+    record.augur_case_url = case_url or None
     if analyst:
         record.analyst = analyst
     if notes:

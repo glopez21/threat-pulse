@@ -29,9 +29,13 @@ def _record(**kw) -> AlertRecord:
 
 
 class _FakeResponse:
-    def __init__(self, status_code: int, text: str = ""):
+    def __init__(self, status_code: int, text: str = "", payload: dict | None = None):
         self.status_code = status_code
         self.text = text
+        self.payload = payload or {}
+
+    def json(self) -> dict:
+        return self.payload
 
 
 class _FakeClient:
@@ -103,15 +107,46 @@ def test_related_cutoff_is_naive_to_match_created_at():
 
 class TestSendEscalationPackage:
     async def test_success_sends_api_key_header(self, configured, monkeypatch):
-        fake = _FakeClient([_FakeResponse(201)])
+        fake = _FakeClient(
+            [
+                _FakeResponse(
+                    201, payload={"case_id": "case-abc", "case_url": "http://augur/cases/case-abc"}
+                )
+            ]
+        )
         monkeypatch.setattr(esc.httpx, "AsyncClient", lambda *a, **kw: fake)
         pkg = esc.build_escalation_package(_record())
 
-        ok, message = await esc._send_escalation_package(pkg)
+        ok, message, case_id, case_url = await esc._send_escalation_package(pkg)
 
         assert ok is True
+        assert message == ""
+        assert case_id == "case-abc"
+        assert case_url == "http://augur/cases/case-abc"
         assert fake.headers["X-API-Key"] == "test-key"
         assert fake.url == settings.augur_escalation_url
+
+    async def test_success_still_returns_refs_for_duplicate(self, configured, monkeypatch):
+        fake = _FakeClient(
+            [
+                _FakeResponse(
+                    200,
+                    payload={
+                        "duplicate": True,
+                        "case_id": "case-abc",
+                        "case_url": "http://augur/cases/case-abc",
+                    },
+                )
+            ]
+        )
+        monkeypatch.setattr(esc.httpx, "AsyncClient", lambda *a, **kw: fake)
+        pkg = esc.build_escalation_package(_record())
+
+        ok, _, case_id, case_url = await esc._send_escalation_package(pkg)
+
+        assert ok is True
+        assert case_id == "case-abc"
+        assert case_url == "http://augur/cases/case-abc"
 
     async def test_retries_on_5xx_then_succeeds(self, configured, monkeypatch):
         fake = _FakeClient([_FakeResponse(503), _FakeResponse(500), _FakeResponse(201)])
@@ -123,9 +158,10 @@ class TestSendEscalationPackage:
 
         monkeypatch.setattr(esc, "asyncio", types.SimpleNamespace(sleep=fake_sleep))
 
-        ok, _ = await esc._send_escalation_package(esc.build_escalation_package(_record()))
+        ok, *rest = await esc._send_escalation_package(esc.build_escalation_package(_record()))
 
         assert ok is True
+        assert rest[1:3] == ["", ""]
         assert len(sleeps) == 2  # backed off between the two failures
 
     async def test_4xx_is_not_retried(self, configured, monkeypatch):
@@ -138,10 +174,14 @@ class TestSendEscalationPackage:
 
         monkeypatch.setattr(esc, "asyncio", types.SimpleNamespace(sleep=fake_sleep))
 
-        ok, message = await esc._send_escalation_package(esc.build_escalation_package(_record()))
+        ok, message, case_id, case_url = await esc._send_escalation_package(
+            esc.build_escalation_package(_record())
+        )
 
         assert ok is False
         assert "rejected" in message
+        assert case_id == ""
+        assert case_url == ""
         assert sleeps == []
 
 
@@ -158,7 +198,13 @@ class TestForwardEscalation:
         assert error_code == "transition"
 
     async def test_success_moves_record_to_escalated(self, configured, monkeypatch):
-        fake = _FakeClient([_FakeResponse(201)])
+        fake = _FakeClient(
+            [
+                _FakeResponse(
+                    201, payload={"case_id": "case-abc", "case_url": "http://augur/cases/case-abc"}
+                )
+            ]
+        )
         monkeypatch.setattr(esc.httpx, "AsyncClient", lambda *a, **kw: fake)
         monkeypatch.setattr(settings, "escalation_context_enabled", False)
 
@@ -192,5 +238,7 @@ class TestForwardEscalation:
         assert record.status == "escalated"
         assert record.forwarded_to_augur is True
         assert record.escalation_id == "tp-alert-4242"
+        assert record.augur_case_id == "case-abc"
+        assert record.augur_case_url == "http://augur/cases/case-abc"
         assert record.analyst == "w01f"
         assert session.committed is True

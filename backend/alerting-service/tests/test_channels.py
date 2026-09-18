@@ -12,6 +12,16 @@ from app.channels.telegram import TelegramChannel
 from app.schemas.alerts import AlertEvent, SeverityLevel
 
 
+class _ConcreteChannel(BaseChannel):
+    """Test harness: BaseChannel is abstract, so these tests use a stub."""
+
+    def _format_message_impl(self, alert):
+        return {}
+
+    async def _send_impl(self, payload):
+        return True
+
+
 class TestAlertEvent:
     """Tests for AlertEvent schema."""
 
@@ -228,18 +238,19 @@ class TestBaseChannel:
     """Tests for BaseChannel."""
 
     def test_rate_limiting(self):
-        """Test rate limiting behavior."""
-        channel = BaseChannel(rate_limit=60)
+        """Token-bucket: a burst of `burst_max` passes, then it throttles."""
+        channel = _ConcreteChannel(rate_limit=60)
 
-        # First call should succeed
-        assert channel._check_rate_limit()
+        # burst_max (10) rapid sends pass...
+        for _ in range(10):
+            assert channel._check_rate_limit()
 
-        # Immediate second call should fail (rate limited)
+        # ...and the 11th is rate limited
         assert not channel._check_rate_limit()
 
     def test_rate_limiting_disabled(self):
         """Test rate limiting when disabled."""
-        channel = BaseChannel(rate_limit=0)
+        channel = _ConcreteChannel(rate_limit=0)
 
         # Should always succeed when rate_limit is 0
         assert channel._check_rate_limit()
@@ -247,7 +258,7 @@ class TestBaseChannel:
 
     def test_severity_emoji(self):
         """Test severity emoji mapping."""
-        channel = BaseChannel()
+        channel = _ConcreteChannel()
 
         assert channel._format_severity_emoji("critical") == "🔴"
         assert channel._format_severity_emoji("high") == "🟠"
