@@ -410,7 +410,11 @@ async def session_factory(engine):
 @GATED
 async def test_report_persistence_real_bind(session_factory, _clean_db, monkeypatch):
     """Real commit/read-back of a per-alert report + daily digest row."""
-    monkeypatch.setattr(rep, "_augur_case_summary", lambda _id: None)  # no network in tests
+
+    async def _no_case(_escalation_id):
+        return None
+
+    monkeypatch.setattr(rep, "_augur_case_summary", _no_case)  # no network in tests
     now_aware = datetime.now(UTC)
 
     async with session_factory() as db:
