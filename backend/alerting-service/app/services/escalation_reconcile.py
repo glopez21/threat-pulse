@@ -92,9 +92,10 @@ def _classify(status: str, found: dict | None, has_case_refs: bool) -> str:
     return "ok"
 
 
-async def _repair_record(db: AsyncSession, record, found: dict) -> bool:
-    """Apply the heal for an alert whose case exists but callback was missed."""
-    if record.status != ESCALATED:
+async def _heal(db: AsyncSession, record_id: int, found: dict) -> bool:
+    """Reload and repair an alert whose case exists but callback was missed."""
+    record = await db.get(AlertRecord, record_id)
+    if record is None or record.status != ESCALATED:
         return False
     try:
         target = validate_transition(record.status, IN_AUGUR)
@@ -109,46 +110,61 @@ async def _repair_record(db: AsyncSession, record, found: dict) -> bool:
     return True
 
 
+_SWEEP_COLUMNS = (
+    AlertRecord.id,
+    AlertRecord.status,
+    AlertRecord.escalation_id,
+    AlertRecord.augur_case_id,
+    AlertRecord.augur_case_url,
+)
+
+
 async def _sweep_once(db: AsyncSession) -> dict:
-    """Evaluate every forwarded escalated/in_augur alert once."""
+    """Evaluate every forwarded escalated/in_augur alert once.
+
+    The candidate set is read as plain column rows rather than ORM instances:
+    a commit/rollback expires every loaded instance, and touching an expired
+    attribute outside the SQLAlchemy greenlet raises MissingGreenlet. Records
+    are re-hydrated individually, immediately before a heal.
+    """
     stats = {"scanned": 0, "healed": 0, "orphaned": 0, "errors": 0}
-    query = select(AlertRecord).where(
+    query = select(*_SWEEP_COLUMNS).where(
         AlertRecord.forwarded_to_augur.is_(True),
         AlertRecord.status.in_((ESCALATED, IN_AUGUR)),
         AlertRecord.escalation_id.is_not(None),
         AlertRecord.escalation_id != "",
     )
-    records = list((await db.execute(query)).scalars().all())
-    stats["scanned"] = len(records)
-    SCANNED.inc(len(records))
-    for record in records:
+    rows = list((await db.execute(query)).all())
+    stats["scanned"] = len(rows)
+    SCANNED.inc(len(rows))
+    for record_id, status, escalation_id, case_id, case_url in rows:
         try:
-            found = await _lookup_case(record.escalation_id)
+            found = await _lookup_case(escalation_id)
         except ReconcileError:
             stats["errors"] += 1
             ERRORS.inc()
             continue
-        action = _classify(record.status, found, bool(record.augur_case_id))
+        action = _classify(status, found, bool(case_id))
         if action == "orphan":
             stats["orphaned"] += 1
             ORPHANED.inc()
             logger.warning(
                 "Reconcile: alert #%s is %s but Augur has no case for %s",
-                record.id,
-                record.status,
-                record.escalation_id,
+                record_id,
+                status,
+                escalation_id,
             )
-            await db.rollback()
         elif action == "heal":
-            await _repair_record(db, record, found)
-            stats["healed"] += 1
-            HEALED.inc()
-            logger.info(
-                "Reconcile healed alert #%s: accepted callback missed, " "moved to %s (case %s)",
-                record.id,
-                IN_AUGUR,
-                found.get("case_id"),
-            )
+            if await _heal(db, record_id, found):
+                stats["healed"] += 1
+                HEALED.inc()
+                logger.info(
+                    "Reconcile healed alert #%s: accepted callback missed, "
+                    "moved to %s (case %s)",
+                    record_id,
+                    IN_AUGUR,
+                    found.get("case_id"),
+                )
     SWEPT.inc()
     return stats
 

@@ -47,7 +47,24 @@ class _FakeSession:
         self.rolled_back = 0
 
     async def execute(self, query):
-        return _FakeResult(self.records)
+        return _FakeResult(
+            [
+                (
+                    r.id,
+                    r.status,
+                    r.escalation_id,
+                    r.augur_case_id,
+                    r.augur_case_url,
+                )
+                for r in self.records
+            ]
+        )
+
+    async def get(self, model, ident):
+        for r in self.records:
+            if r.id == ident:
+                return r
+        return None
 
     async def commit(self):
         self.committed += 1
@@ -123,7 +140,7 @@ class TestSweepOnce:
         assert stats["orphaned"] == 1
         assert record.status == ESCALATED
         assert session.committed == 0
-        assert session.rolled_back == 1
+        assert session.rolled_back == 0
 
     async def test_in_augur_unaffected_when_case_present(self, monkeypatch):
         record = _record(status=IN_AUGUR, augur_case_id="case-abc", augur_case_url=CASE["case_url"])

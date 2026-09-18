@@ -128,3 +128,54 @@ async def test_forward_escalation_persists_case_refs(session_factory, monkeypatc
         assert reloaded.augur_case_url == "http://augur/cases/case-xyz"
         assert reloaded.analyst == "tester"
         assert reloaded.analyst_notes == "integration"
+
+
+async def test_sweep_heals_and_isolates_orphans(session_factory, monkeypatch):
+    """Real-DB regression: the reconcile sweep must survive commit/rollback
+    expiry (no MissingGreenlet) and persist its repairs."""
+    from app.services import escalation_reconcile as rec
+
+    async with session_factory() as db:
+        orphan = _record(
+            status="escalated",
+            escalation_id="tp-escal-orphan",
+            forwarded_to_augur=True,
+        )
+        heal = _record(
+            status="escalated",
+            escalation_id="tp-escal-heal",
+            forwarded_to_augur=True,
+        )
+        settled = _record(
+            status="in_augur",
+            escalation_id="tp-escal-settled",
+            forwarded_to_augur=True,
+            augur_case_id="case-settled",
+            augur_case_url="http://augur/cases/case-settled",
+        )
+        db.add_all([orphan, heal, settled])
+        await db.commit()
+
+    async def fake_lookup(escalation_id: str):
+        if escalation_id.endswith("-orphan"):
+            return None
+        return {
+            "case_id": f"case-{escalation_id}",
+            "case_url": f"http://augur/cases/{escalation_id}",
+        }
+
+    monkeypatch.setattr(rec, "_lookup_case", fake_lookup)
+
+    async with session_factory() as db:
+        stats = await rec._sweep_once(db)
+
+    assert stats == {"scanned": 3, "healed": 1, "orphaned": 1, "errors": 0}
+
+    async with session_factory() as db:
+        rows = {r.escalation_id: r for r in (await db.execute(select(AlertRecord))).scalars().all()}
+        assert rows["tp-escal-orphan"].status == "escalated"
+        assert rows["tp-escal-orphan"].augur_case_id is None
+        assert rows["tp-escal-heal"].status == "in_augur"
+        assert rows["tp-escal-heal"].augur_case_id == "case-tp-escal-heal"
+        assert rows["tp-escal-heal"].augur_case_url == "http://augur/cases/tp-escal-heal"
+        assert rows["tp-escal-settled"].status == "in_augur"
