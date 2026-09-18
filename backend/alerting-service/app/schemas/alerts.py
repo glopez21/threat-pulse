@@ -169,6 +169,8 @@ class AugurWebhookPayload(BaseModel):
       - resolved      -> Augur considers it handled       (closed_by_augur)
       - closed        -> identical to resolved            (closed_by_augur)
       - rejected      -> back to the analyst queue        (reopened)
+      - note          -> metadata-only: append ``note`` to analyst_notes,
+                         the lifecycle state is left untouched
     """
 
     alert_id: int

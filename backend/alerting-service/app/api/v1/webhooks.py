@@ -73,6 +73,36 @@ async def _apply_lifecycle_callback(payload: dict, db: AsyncSession) -> dict:
     if not record:
         raise HTTPException(status_code=404, detail="Alert not found")
 
+    # Metadata-only callback: Augur analysts commented on the case. Append the
+    # note and refresh case refs, but never touch the lifecycle state.
+    if (body.event or "").lower() == "note":
+        if not body.note:
+            raise HTTPException(status_code=422, detail="note event requires a note")
+        now = datetime.now(UTC)
+        if not record.forwarded_to_augur:
+            record.forwarded_to_augur = True
+            record.augur_forwarded_at = now
+        if body.case_id:
+            record.augur_case_id = body.case_id
+        if body.case_url:
+            record.augur_case_url = body.case_url
+        record.analyst_notes = "\n".join(
+            [record.analyst_notes or "", f"[augur] {body.note}"]
+        ).strip()
+        await db.commit()
+        await db.refresh(record)
+        logger.info(
+            "Augur note appended to alert #%s (case=%s)",
+            record.id,
+            record.augur_case_id,
+        )
+        return {
+            "ok": True,
+            "alert_id": record.id,
+            "status": record.status,
+            "case_id": record.augur_case_id,
+        }
+
     target = EVENT_TARGETS.get((body.event or "").lower())
     if not target:
         raise HTTPException(
