@@ -180,6 +180,7 @@ tests/api/test_webhooks.py           → fix import paths
 | 7.3 | Suricata IDS integration in network-monitor | Detection | 3d | Add IDS rules to network monitoring pipeline |
 | 7.4 | GeoIP heatmap on SIEM dashboard: world map of source IPs | UI | 2d | Visual context for SOC analysts |
 | 7.5 | Agent auto-update: threatpulse-agent pulls latest version from control plane | Agents | 2d | Remote agent fleet management |
+| 7.6 | **SOC Reporting** (per-alert reports + daily digest, TP+Augur, ready-for-review) | Reporting | 4d | Supervisor review of all triage work → see `docs/REPORTING.md` |
 
 ---
 

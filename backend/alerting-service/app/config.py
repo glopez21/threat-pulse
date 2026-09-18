@@ -121,6 +121,11 @@ class Settings(BaseSettings):
     augur_escalation_lookup_timeout: float = 10.0
     ueba_service_url: str = "http://ueba-service:8000"
 
+    # SOC Reporting (docs/REPORTING.md): per-alert reports + daily digest.
+    # The batch loop polls on this interval and generates the previous UTC
+    # day's digest once the day flips (and once at startup).
+    report_batch_interval_seconds: int = 900
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",

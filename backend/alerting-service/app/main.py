@@ -12,11 +12,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
 
-from app.api.v1 import alerts, channels, notifications, webhooks
+from app.api.v1 import alerts, channels, notifications, reports, webhooks
 from app.channels import channel_registry, create_channel_from_config
 from app.config import settings
 from app.database import async_session_factory, close_db, init_db
 from app.models.alert import ChannelConfig
+from app.models.report import ReportRecord  # noqa: F401  (registers table in init_db)
 from app.subscriber import alert_subscriber
 
 # Configure logging
@@ -108,6 +109,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Could not start escalation reconcile sweep: {e}")
 
+    # Start nightly reporting batch (docs/REPORTING.md)
+    try:
+        from app.services.reporting import start_reporting_batch
+
+        start_reporting_batch()
+    except Exception as e:
+        logger.warning(f"Could not start reporting batch: {e}")
+
     logger.info(f"{settings.app_name} started successfully")
 
     yield
@@ -128,6 +137,14 @@ async def lifespan(app: FastAPI):
         stop_escalation_reconcile()
     except Exception as e:
         logger.error(f"Error stopping escalation reconcile sweep: {e}")
+
+    # Stop reporting batch
+    try:
+        from app.services.reporting import stop_reporting_batch
+
+        stop_reporting_batch()
+    except Exception as e:
+        logger.error(f"Error stopping reporting batch: {e}")
 
     # Close database connections
     try:
@@ -213,6 +230,10 @@ app.include_router(
 )
 app.include_router(
     webhooks.router,
+    prefix=settings.api_prefix,
+)
+app.include_router(
+    reports.router,
     prefix=settings.api_prefix,
 )
 
