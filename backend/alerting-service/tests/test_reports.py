@@ -285,6 +285,22 @@ class TestGenerateDaily:
 
 
 class TestWorkflow:
+    async def test_response_serializes_report_date_as_string(self):
+        """The API response_model must not 500 on the date column (regression)."""
+        from app.schemas.report import ReportResponse
+
+        report = ReportRecord(
+            id=23,
+            report_type="daily",
+            report_date=date(2026, 9, 17),
+            status="draft",
+            markdown="# digest",
+        )
+        payload = ReportResponse.model_validate(report).model_dump(mode="json")
+
+        assert payload["report_date"] == "2026-09-17"
+        assert payload["status"] == "draft"
+
     async def test_mark_daily_ready(self):
         report = ReportRecord(
             id=20, report_type="daily", report_date=date(2026, 9, 16), status="draft", markdown="md"

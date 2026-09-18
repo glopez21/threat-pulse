@@ -1,6 +1,6 @@
 """Pydantic schemas for the SOC reporting API."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,7 +13,7 @@ class ReportResponse(BaseModel):
     id: int
     report_type: str
     entity_id: int | None = None
-    report_date: str | None = None
+    report_date: date | None = None
     status: str
     markdown: str
     generated_at: datetime | None = None
