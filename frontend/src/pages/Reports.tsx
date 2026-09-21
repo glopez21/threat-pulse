@@ -24,6 +24,7 @@ import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
 import { useAuthStore } from '../stores/auth'
 import { handleApiError } from '../types/api'
+import MarkdownView from '../components/MarkdownView'
 import type { AlertReport, ReportStatus } from '../types/api'
 
 type CategoryTab = 'all' | 'daily' | 'per_alert'
@@ -432,9 +433,9 @@ export default function Reports() {
                 <FiX />
               </button>
             </div>
-            <pre className="flex-1 overflow-auto p-4 text-sm text-gray-300 whitespace-pre-wrap font-mono">
-              {viewing.markdown}
-            </pre>
+            <div className="flex-1 overflow-auto p-4 text-gray-300">
+              <MarkdownView markdown={viewing.markdown} />
+            </div>
             <div className="p-4 border-t border-cyber-primary/10 flex items-center justify-between">
               <div className="flex gap-2">
                 {viewing.report_type === 'daily' && viewing.status === 'draft' && (
