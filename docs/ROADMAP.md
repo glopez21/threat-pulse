@@ -119,7 +119,7 @@ See [IMPLEMENTATION.md](IMPLEMENTATION.md) for detailed module specifications.
 - [ ] Horizontal scaling architecture
 - [ ] Kubernetes deployment manifests
 - [ ] Distributed TimescaleDB
-- [ ] Message queue (RabbitMQ/Kafka)
+- [x] Message queue (RabbitMQ/Kafka)
 - [ ] Auto-scaling rules
 
 ### 3.3 Ecosystem

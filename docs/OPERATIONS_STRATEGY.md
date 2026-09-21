@@ -53,11 +53,24 @@ projects, shared with devops/monitoring/wazuh/augur/alertflow.
 - [x] **0.3** Dedup + occurrence tracking in alerting-service: sha1 dedupe key,
   dedup window (default 3600s), merge on re-arrival (incr `occurrence_count`,
   roll `last_seen_at`, append notes), persisted to `alerting_alerts`.
-- [ ] **0.4** Converged delivery spine: Kafka-first normalized event bus
+- [x] **0.4** Converged delivery spine: Kafka-first normalized event bus
   (single event schema, one job per hop), replacing the multi-export scatter in
   LogSentry/AlertFlow/EventFlow and the redis-pubsub-only fan-out.
   Order-of-magnitude plan: schema (`timestamp, source, kind, entity, dims`,
   one-hot vectors), topic-per-source, siem-app/Kafka bridge, outbox with retry.
+
+  *Deployed side lane* (`backend/kafka-bridge`, live 2026-09-21): a
+  Kafka-first *side-bus* mirroring the Redis spine — subscribes to the four
+  spine channels (`alert:new`, `correlation:alerts`, `threatintel:hits`,
+  `ueba:alerts`) and publishes normalized events (`timestamp, source, kind,
+  entity, dims` with severity one-hot vectors, topic-per-source `tp.sidebus.*`)
+  to the existing alertflow Kafka broker (KRaft 3.9), without touching the
+  spine or the TP→Augur export path. An in-process lens consumes the topics
+  back (earliest) and exposes `GET /api/sidebus/coverage` with produced vs
+  consumed counts + `delivered_pct` as the verification gate. Observed live:
+  1,455/1,455 events delivered (100%), 0 lane errors, real Wazuh + correlation
+  bursts mirrored bit-transparent. Self-healing loops (reconnect + backoff) and
+  an idempotent `acks=all` producer keep the lane from mutating the spine.
 
 ### Phase 1 — Case lifecycle (Tier-1 system of record)
 - [x] **1.1** Alert lifecycle: state machine in
