@@ -15,6 +15,8 @@ networks:
     name: ${TRAEFIK_NETWORK:-devnet}
   wazuh_default:
     external: true
+  alertflow_alertflow-net:
+    external: true
 
 volumes:
   postgres-data:
@@ -472,6 +474,32 @@ services:
     networks:
       - threat-pulse-net
       - wazuh_default
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
+
+  # ============================================
+  # KAFKA BRIDGE (side-bus verification lane)
+  # Mirrors the Redis spine into a Kafka-first normalized event bus
+  # (OPERATIONS_STRATEGY.md Phase 0.4) without touching the spine itself.
+  # ============================================
+
+  kafka-bridge:
+    build:
+      context: ./backend/kafka-bridge
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - threat-pulse-net
+      - alertflow_alertflow-net
     deploy:
       resources:
         limits:

@@ -184,6 +184,13 @@ services:
       - threat-pulse-net
       - wazuh_default
 
+  kafka-bridge:
+    image: localhost:5122/threatpulse-kafka-bridge:latest
+    build: !reset null
+    networks:
+      - threat-pulse-net
+      - alertflow_alertflow-net
+
   postgres:
     ports: !reset []
 
@@ -284,6 +291,9 @@ networks:
     external: true
   wazuh_default:
     name: wazuh_default
+    external: true
+  alertflow_alertflow-net:
+    name: alertflow_alertflow-net
     external: true
 
 volumes:
