@@ -16,7 +16,7 @@ channels so the row explains itself without opening anything.
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -75,7 +75,17 @@ async def fetch_needs_attention(
     """
     now = now or _naive_utc_now()
     untriaged_cutoff = now - timedelta(hours=settings.attention_untriaged_hours)
+    failed_cutoff = now - timedelta(hours=settings.attention_failed_notification_hours)
 
+    # A failed/rate-limited notification is itself a selection criterion: the
+    # alert must appear even when its status/signature is otherwise quiet.
+    recent_failed_notification = exists(
+        select(NotificationLog.id).where(
+            NotificationLog.alert_id == func.concat("alert-", AlertRecord.id),
+            NotificationLog.status.in_(("failed", "rate_limited")),
+            NotificationLog.sent_at >= failed_cutoff,
+        )
+    )
     rows = await db.execute(
         select(AlertRecord)
         .where(
@@ -91,6 +101,8 @@ async def fetch_needs_attention(
                 ),
                 # reopened
                 AlertRecord.status == REOPENED,
+                # recent failed / rate-limited notification
+                recent_failed_notification,
             )
         )
         .order_by(AlertRecord.created_at.desc())
@@ -102,7 +114,6 @@ async def fetch_needs_attention(
 
     # Failed / rate-limited notifications in the recent window, keyed by the
     # external alert id string ("alert-<pk>") the notification log stores.
-    failed_cutoff = now - timedelta(hours=settings.attention_failed_notification_hours)
     alert_ids = {f"alert-{r.id}" for r in records}
     notif_rows = await db.execute(
         select(NotificationLog)
