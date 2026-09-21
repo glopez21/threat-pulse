@@ -713,6 +713,16 @@ export interface RelatedCountsResponse {
   counts: Record<string, number>
 }
 
+/** Needs-attention result item: a full alert plus the reasons it was flagged. */
+export interface NeedsAttentionItem extends AlertRecord {
+  reasons: string[]
+  failed_channels?: string[]
+}
+
+export interface NeedsAttentionResponse {
+  alerts: NeedsAttentionItem[]
+}
+
 export interface AugurWebhookPayload {
   alert_id: number
   event: 'accepted' | 'in_progress' | 'resolved' | 'closed' | 'rejected'

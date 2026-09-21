@@ -41,6 +41,7 @@ import type {
   ChannelType,
   ChannelCreateRequest,
   RelatedAlertItem,
+  NeedsAttentionItem,
 } from '../types/api'
 
 /** Severity badge colors */
@@ -142,6 +143,7 @@ export default function Alerts() {
     mode: 'analyze' | 'forward'
   } | null>(null)
   const [relatedTarget, setRelatedTarget] = useState<AlertRecord | null>(null)
+  const [attentionOnly, setAttentionOnly] = useState(false)
 
   /** Fetch channels */
   const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
@@ -176,6 +178,16 @@ export default function Alerts() {
     refetchInterval: 30000,
   })
 
+  /** Needs-attention alert set (UI filter): untriaged SLA, no-case-orphan, etc. */
+  const { data: attentionAlerts, isLoading: attentionLoading } = useQuery<NeedsAttentionItem[]>({
+    queryKey: ['alerting-needs-attention'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/alerts/needs_attention')
+      return (res.data?.alerts as NeedsAttentionItem[]) ?? []
+    },
+    refetchInterval: 30000,
+  })
+
   const statusCounts = useMemo(() => {
     const counts = new Map<AlertStatus, number>()
     for (const a of alerts ?? []) {
@@ -191,6 +203,14 @@ export default function Alerts() {
         (a) => statusFilter === 'all' || a.status === statusFilter || (!a.status && statusFilter === 'open'),
       ),
     [alerts, statusFilter],
+  )
+
+  const rows = useMemo<NeedsAttentionItem[]>(
+    () =>
+      attentionOnly
+        ? (attentionAlerts ?? [])
+        : (visibleAlerts as NeedsAttentionItem[]),
+    [attentionOnly, attentionAlerts, visibleAlerts],
   )
 
   /** Fetch notification stats */
@@ -453,19 +473,35 @@ export default function Alerts() {
           {/* Status filter */}
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setStatusFilter('all')}
+              onClick={() => {
+                setAttentionOnly(false)
+                setStatusFilter('all')
+              }}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
-                statusFilter === 'all'
+                statusFilter === 'all' && !attentionOnly
                   ? 'border-cyber-primary text-cyber-primary bg-cyber-primary/10'
                   : 'border-cyber-primary/20 text-gray-400 hover:border-cyber-primary/40'
               }`}
             >
               All · {(alerts ?? []).length}
             </button>
+            <button
+              onClick={() => setAttentionOnly((v) => !v)}
+              className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                attentionOnly
+                  ? 'border-amber-400 text-amber-300 bg-amber-400/10'
+                  : 'border-amber-400/30 text-amber-400/80 hover:border-amber-400/60'
+              }`}
+            >
+              Needs attention · {attentionAlerts?.length ?? 0}
+            </button>
             {LIFE_CYCLE_STATUSES.map((s) => (
               <button
                 key={s}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => {
+                  setAttentionOnly(false)
+                  setStatusFilter(s)
+                }}
                 className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   statusFilter === s
                     ? 'border-cyber-primary text-cyber-primary bg-cyber-primary/10'
@@ -477,7 +513,115 @@ export default function Alerts() {
             ))}
           </div>
 
-          {alertsLoading ? (
+          {attentionOnly ? (
+            attentionLoading ? (
+              <div className="text-center py-8 text-gray-500">Scanning for alerts needing attention...</div>
+            ) : rows.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">
+                Nothing needs attention right now.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {rows
+                  .slice()
+                  .sort((a, b) => (b.reasons?.length ?? 0) - (a.reasons?.length ?? 0))
+                  .map((alert) => {
+                    const badge = statusLabels[alert.status || 'open'] || statusLabels.open
+                    const allowed = ALLOWED_TRANSITIONS[alert.status || 'open'] || []
+                    const current = alert.status || 'open'
+                    const attention = alert as NeedsAttentionItem
+                    return (
+                      <div
+                        key={alert.id}
+                        className="bg-cyber-darker rounded-lg p-4 border border-amber-400/20 flex flex-wrap items-start gap-x-6 gap-y-1"
+                      >
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
+                        >
+                          {alert.severity.toUpperCase()}
+                        </span>
+                        <div className="flex-1 min-w-[240px]">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                            {alert.user && (
+                              <span className="text-xs text-gray-500">
+                                user <span className="text-gray-300 font-mono">{alert.user}</span>
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-gray-400 mt-1">{alert.message}</p>
+                          {attention.reasons?.length ? (
+                            <div className="flex gap-1 flex-wrap mt-2">
+                              {attention.reasons.map((r) => (
+                                <span
+                                  key={r}
+                                  className="px-1.5 py-0.5 rounded text-[10px] bg-amber-400/10 text-amber-300 border border-amber-400/30"
+                                >
+                                  {r}
+                                </span>
+                              ))}
+                              {(attention.failed_channels ?? []).map((c) => (
+                                <span
+                                  key={c}
+                                  className="px-1.5 py-0.5 rounded text-[10px] bg-red-500/10 text-red-400 border border-red-500/30"
+                                >
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="flex gap-4 mt-2 text-xs text-gray-500 flex-wrap">
+                            <span>
+                              Source: <span className="text-gray-300">{alert.source}</span>
+                            </span>
+                            {alert.source_ip && (
+                              <span>
+                                IP: <span className="font-mono text-orange-300">{alert.source_ip}</span>
+                              </span>
+                            )}
+                            <span className="flex items-center gap-1">
+                              <FiClock />
+                              {ago(alert.last_seen_at || alert.created_at)}
+                            </span>
+                            {alert.status === 'escalated' && (
+                              <span className="font-mono text-cyber-secondary/80">
+                                {alert.escalation_id}
+                              </span>
+                            )}
+                            {alert.created_at && (
+                              <span>
+                                First:{' '}
+                                <span className="text-gray-400">
+                                  {ago(alert.first_seen_at || alert.created_at)}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-2">
+                          <span className={`px-2 py-0.5 rounded text-xs ${badge.color}`}>
+                            {badge.label}
+                          </span>
+                          {allowed.length > 0 && (
+                            <button
+                              onClick={() =>
+                                setModalTarget({ alert, mode: 'analyze' })
+                              }
+                              disabled={transitionAlert.isPending}
+                              className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                            >
+                              {current === 'reopened' || current === 'new' || current === 'open'
+                                ? 'Triage'
+                                : 'Update'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+              </div>
+            )
+          ) : alertsLoading ? (
             <div className="text-center py-8 text-gray-500">Loading alerts...</div>
           ) : (alerts ?? []).length === 0 ? (
             <div className="text-center py-8 text-gray-500 bg-cyber-darker rounded-lg">

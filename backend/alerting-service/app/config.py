@@ -126,6 +126,13 @@ class Settings(BaseSettings):
     # day's digest once the day flips (and once at startup).
     report_batch_interval_seconds: int = 900
 
+    # Needs-attention filter (UI item 3): which Tier-1 alerts the console flags
+    # without a click-through. Aging thresholds are in TP's own terms --
+    # "past SLA" here means untriaged past the triage window, escalated without
+    # an Augur case ever backfilled, reopened, or a recent failed notification.
+    attention_untriaged_hours: float = 1.0
+    attention_failed_notification_hours: int = 24
+
     @field_validator(
         "routing_critical_channels",
         "routing_high_channels",

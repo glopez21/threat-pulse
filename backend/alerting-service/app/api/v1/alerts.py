@@ -26,6 +26,7 @@ from app.schemas.alerts import (
 )
 from app.services.alert_router import alert_router
 from app.services.alert_router import dedupe_key as _dedupe_key
+from app.services.attention import fetch_needs_attention
 from app.services.escalation import (
     _fetch_related_alerts,
     fetch_related_counts,
@@ -220,6 +221,29 @@ async def related_alerts_counts(
     result = await db.execute(select(AlertRecord).where(AlertRecord.id.in_(parsed)))
     counts = await fetch_related_counts(db, list(result.scalars().all()))
     return {"counts": {str(k): v for k, v in counts.items()}}
+
+
+@router.get("/needs_attention")
+async def needs_attention(
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """Alerts needing an analyst's eyes, with the reasons surfaced per row.
+
+    Covers untriaged-past-SLA, escalated with no Augur case backfilled,
+    reopened, and recent failed notifications (UI "needs attention" filter).
+    """
+    items = await fetch_needs_attention(db, limit=limit)
+    return {
+        "alerts": [
+            {
+                **_to_response(item["alert"]).model_dump(),
+                "reasons": item["reasons"],
+                "failed_channels": item["failed_channels"],
+            }
+            for item in items
+        ]
+    }
 
 
 @router.get("/{alert_id}", response_model=AlertResponse)

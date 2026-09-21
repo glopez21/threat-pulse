@@ -201,3 +201,62 @@ async def test_sweep_heals_and_isolates_orphans(session_factory, monkeypatch):
         assert rows["tp-escal-heal"].augur_case_id == "case-tp-escal-heal"
         assert rows["tp-escal-heal"].augur_case_url == "http://augur/cases/tp-escal-heal"
         assert rows["tp-escal-settled"].status == "in_augur"
+
+
+async def test_needs_attention_real_db(session_factory):
+    """The attention filter queries real asyncpg binds and joins notifications."""
+    from app.services import attention
+
+    now = _naive_utc()
+    async with session_factory() as db:
+        stale = _record(
+            status="new", created_at=now - timedelta(hours=3), source_ip=None, user=None
+        )
+        orphan = _record(
+            status="escalated",
+            escalation_id="tp-alert-orphan",
+            forwarded_to_augur=True,
+            created_at=now - timedelta(minutes=8),
+            source_ip=None,
+            user=None,
+        )
+        reopened = _record(status="reopened", created_at=now, source_ip=None, user=None)
+        quiet = _record(
+            status="resolved", created_at=now - timedelta(days=2), source_ip=None, user=None
+        )
+        failed = _record(status="open", created_at=now, source_ip=None, user=None)
+        db.add_all([stale, orphan, reopened, quiet, failed])
+        await db.commit()
+
+        from app.models.alert import NotificationLog
+
+        db.add_all(
+            [
+                NotificationLog(
+                    alert_id=f"alert-{failed.id}",
+                    channel_type="slack",
+                    status="failed",
+                    error_message="webhook 404",
+                    sent_at=now - timedelta(minutes=30),
+                ),
+                NotificationLog(
+                    alert_id=f"alert-{quiet.id}",
+                    channel_type="email",
+                    status="sent",
+                    sent_at=now - timedelta(hours=1),
+                ),
+            ]
+        )
+        await db.commit()
+
+        items = await attention.fetch_needs_attention(db, now=now)
+
+    by_id = {i["alert"].id: i for i in items}
+    assert stale.id in by_id and any(r.startswith("untriaged") for r in by_id[stale.id]["reasons"])
+    assert by_id[orphan.id]["reasons"] == ["orphan"]
+    assert "reopened" in by_id[reopened.id]["reasons"]
+    assert failed.id in by_id
+    reason = by_id[failed.id]["reasons"]
+    assert any(r.startswith("failed_channel") for r in reason)
+    assert any("slack" in c for c in by_id[failed.id]["failed_channels"])
+    assert quiet.id not in by_id
