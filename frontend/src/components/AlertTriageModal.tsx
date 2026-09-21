@@ -21,6 +21,7 @@ import {
 } from 'react-icons/fi'
 import Modal from './Modal'
 import api from '../lib/api'
+import { DEFER_TARGETS, deferLabel } from '../lib/triage'
 import { useAuthStore } from '../stores/auth'
 import type { AlertRecord, AlertSeverity } from '../types/api'
 
@@ -34,20 +35,6 @@ interface Props {
   onForward: (analyst: string, notes: string) => void
   onClose: () => void
   isBusy: boolean
-}
-
-/**
- * Escalation tiers an L1 analyst can defer up to (not another L1 — the
- * deferrer IS L1). Recorded as ``deferred_to`` metadata on the alert.
- */
-const DEFER_TARGETS = [
-  { value: 'l2', label: 'L2 SOC' },
-  { value: 'supervision', label: 'Supervision' },
-  { value: 'engineer', label: 'Engineer' },
-]
-
-function deferLabel(value?: string): string {
-  return DEFER_TARGETS.find((t) => t.value === value)?.label ?? value ?? ''
 }
 
 const severityColors: Record<AlertSeverity, string> = {

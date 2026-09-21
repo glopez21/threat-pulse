@@ -26,11 +26,16 @@ import {
   FiFileText,
   FiLink,
   FiExternalLink,
+  FiCheckSquare,
+  FiEye,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
-import { alertingApi } from '../lib/api'
+import api, { alertingApi } from '../lib/api'
 import { handleApiError } from '../types/api'
+import { useAuthStore } from '../stores/auth'
 import AlertTriageModal from '../components/AlertTriageModal'
+import InlineTriagePanel from '../components/InlineTriagePanel'
+import { DEFER_TARGETS } from '../lib/triage'
 import type {
   AlertRecord,
   AlertStatus,
@@ -144,6 +149,24 @@ export default function Alerts() {
   } | null>(null)
   const [relatedTarget, setRelatedTarget] = useState<AlertRecord | null>(null)
   const [attentionOnly, setAttentionOnly] = useState(false)
+  const [inlineFor, setInlineFor] = useState<{ id: number; mode: 'analyze' | 'forward' } | null>(null)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [bulkNotes, setBulkNotes] = useState('')
+  const [bulkAnalyst, setBulkAnalyst] = useState('')
+  const [bulkDeferTo, setBulkDeferTo] = useState(DEFER_TARGETS[0].value)
+
+  const authUser = useAuthStore((s) => s.user)
+
+  /** Analyst identity options for in-row triage + bulk actions (same source the modal uses). */
+  const { data: analysts } = useQuery<string[]>({
+    queryKey: ['alerting-analyst-users'],
+    queryFn: async () => {
+      const res = await api.get('/api/auth/users')
+      return (res.data as Array<{ username: string }>).map((u) => u.username)
+    },
+    staleTime: 60_000,
+  })
+  const defaultAnalyst = authUser?.username ?? (analysts?.[0] ?? 'unknown')
 
   /** Fetch channels */
   const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
@@ -211,6 +234,37 @@ export default function Alerts() {
         ? (attentionAlerts ?? [])
         : (visibleAlerts as NeedsAttentionItem[]),
     [attentionOnly, attentionAlerts, visibleAlerts],
+  )
+
+  /** Bulk-selection helpers + which actions are valid for the highlighted set. */
+  const toggleSelected = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const clearSelection = () => setSelected(new Set())
+
+  /** Toggle the in-row triage editor for an alert (or collapse if already open). */
+  const toggleInline = (id: number, mode: 'analyze' | 'forward') =>
+    setInlineFor((cur) => (cur && cur.id === id && cur.mode === mode ? null : { id, mode }))
+
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selected.has(r.id)),
+    [rows, selected],
+  )
+  const triageEligible = useMemo(
+    () => selectedRows.filter((r) => (ALLOWED_TRANSITIONS[r.status || 'open'] || []).includes('triaged')),
+    [selectedRows],
+  )
+  const escalateEligible = useMemo(
+    () => selectedRows.filter((r) => (ALLOWED_TRANSITIONS[r.status || 'open'] || []).includes('escalated')),
+    [selectedRows],
+  )
+  const deferEligible = useMemo(
+    () => selectedRows.filter((r) => (ALLOWED_TRANSITIONS[r.status || 'open'] || []).includes('deferred')),
+    [selectedRows],
   )
 
   /** Fetch notification stats */
@@ -396,6 +450,52 @@ export default function Alerts() {
     onError: (error) => handleApiError(error),
   })
 
+  /** Bulk lifecycle transition across the selected queue rows (one toast, one refetch). */
+  const bulkTransition = useMutation({
+    mutationFn: async (
+      items: { id: number; target: string; analyst: string; notes: string; deferred_to?: string }[],
+    ) => {
+      await Promise.all(
+        items.map((it) =>
+          alertingApi.patch(`/api/v1/alerts/${it.id}/transition`, {
+            target: it.target,
+            analyst: it.analyst,
+            notes: it.notes,
+            ...(it.deferred_to ? { deferred_to: it.deferred_to } : {}),
+          }),
+        ),
+      )
+    },
+    onSuccess: () => {
+      toast.success('Bulk update applied')
+      setSelected(new Set())
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Bulk escalation of the selected rows to Augur (one toast, one refetch). */
+  const bulkEscalate = useMutation({
+    mutationFn: async (items: { id: number; analyst: string; notes: string }[]) => {
+      await Promise.all(
+        items.map((it) =>
+          alertingApi.post(`/api/v1/alerts/${it.id}/escalate`, {
+            analyst: it.analyst,
+            notes: it.notes,
+          }),
+        ),
+      )
+    },
+    onSuccess: () => {
+      toast.success('Bulk escalation sent to Augur')
+      setSelected(new Set())
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  const bulkPending = bulkTransition.isPending || bulkEscalate.isPending
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -476,6 +576,8 @@ export default function Alerts() {
               onClick={() => {
                 setAttentionOnly(false)
                 setStatusFilter('all')
+                setSelected(new Set())
+                setInlineFor(null)
               }}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                 statusFilter === 'all' && !attentionOnly
@@ -486,7 +588,11 @@ export default function Alerts() {
               All · {(alerts ?? []).length}
             </button>
             <button
-              onClick={() => setAttentionOnly((v) => !v)}
+              onClick={() => {
+                setAttentionOnly((v) => !v)
+                setSelected(new Set())
+                setInlineFor(null)
+              }}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                 attentionOnly
                   ? 'border-amber-400 text-amber-300 bg-amber-400/10'
@@ -501,6 +607,8 @@ export default function Alerts() {
                 onClick={() => {
                   setAttentionOnly(false)
                   setStatusFilter(s)
+                  setSelected(new Set())
+                  setInlineFor(null)
                 }}
                 className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   statusFilter === s
@@ -512,6 +620,101 @@ export default function Alerts() {
               </button>
             ))}
           </div>
+
+          {/* Bulk queue actions for the selected rows */}
+          {selected.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 bg-cyber-darker rounded-lg p-3 border border-cyber-primary/20">
+              <button
+                onClick={clearSelection}
+                disabled={bulkPending}
+                className="flex items-center gap-1 px-2 py-1.5 rounded text-xs font-mono text-gray-300 hover:text-gray-100 disabled:opacity-50"
+              >
+                <FiX />
+                {selected.size} selected
+              </button>
+              <input
+                type="text"
+                value={bulkNotes}
+                onChange={(e) => setBulkNotes(e.target.value)}
+                placeholder="Shared note appended to each selected alert..."
+                className="flex-1 min-w-[180px] px-3 py-1.5 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-xs text-gray-200"
+              />
+              <select
+                value={bulkAnalyst || defaultAnalyst}
+                onChange={(e) => setBulkAnalyst(e.target.value)}
+                className="px-2 py-1.5 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-xs text-gray-200"
+              >
+                {[...new Set([...(analysts ?? []), bulkAnalyst || defaultAnalyst])].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() =>
+                  bulkTransition.mutate(
+                    triageEligible.map((a) => ({
+                      id: a.id,
+                      target: 'triaged',
+                      analyst: bulkAnalyst || defaultAnalyst,
+                      notes: bulkNotes,
+                    })),
+                  )
+                }
+                disabled={bulkPending || triageEligible.length === 0}
+                className="flex items-center gap-1 px-3 py-1.5 bg-cyber-primary text-cyber-dark rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+              >
+                <FiCheckSquare />
+                Mark triaged ({triageEligible.length})
+              </button>
+              <button
+                onClick={() =>
+                  bulkEscalate.mutate(
+                    escalateEligible.map((a) => ({
+                      id: a.id,
+                      analyst: bulkAnalyst || defaultAnalyst,
+                      notes: bulkNotes,
+                    })),
+                  )
+                }
+                disabled={bulkPending || escalateEligible.length === 0}
+                className="flex items-center gap-1 px-3 py-1.5 bg-cyber-secondary text-cyber-dark rounded-lg text-xs hover:opacity-90 disabled:opacity-50"
+              >
+                <FiSend />
+                Escalate ({escalateEligible.length})
+              </button>
+              <div className="flex items-center gap-1">
+                <select
+                  value={bulkDeferTo}
+                  onChange={(e) => setBulkDeferTo(e.target.value)}
+                  className="px-2 py-1.5 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-xs text-gray-200"
+                >
+                  {DEFER_TARGETS.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() =>
+                    bulkTransition.mutate(
+                      deferEligible.map((a) => ({
+                        id: a.id,
+                        target: 'deferred',
+                        analyst: bulkAnalyst || defaultAnalyst,
+                        notes: bulkNotes,
+                        deferred_to: bulkDeferTo,
+                      })),
+                    )
+                  }
+                  disabled={bulkPending || deferEligible.length === 0}
+                  className="px-3 py-1.5 bg-amber-500/15 border border-amber-500/40 text-amber-400 rounded-lg text-xs hover:bg-amber-500/25 disabled:opacity-50"
+                >
+                  Defer ({deferEligible.length})
+                </button>
+              </div>
+            </div>
+          )}
 
           {attentionOnly ? (
             attentionLoading ? (
@@ -531,10 +734,14 @@ export default function Alerts() {
                     const current = alert.status || 'open'
                     const attention = alert as NeedsAttentionItem
                     return (
-                      <div
-                        key={alert.id}
-                        className="bg-cyber-darker rounded-lg p-4 border border-amber-400/20 flex flex-wrap items-start gap-x-6 gap-y-1"
-                      >
+                      <div key={alert.id} className="space-y-2">
+                        <div className="bg-cyber-darker rounded-lg p-4 border border-amber-400/20 flex flex-wrap items-start gap-x-6 gap-y-1">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(alert.id)}
+                          onChange={() => toggleSelected(alert.id)}
+                          className="h-4 w-4 mt-0.5 shrink-0 rounded border-cyber-primary/40 bg-cyber-dark accent-cyan-500"
+                        />
                         <span
                           className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
                         >
@@ -603,20 +810,79 @@ export default function Alerts() {
                             {badge.label}
                           </span>
                           {allowed.length > 0 && (
-                            <button
-                              onClick={() =>
-                                setModalTarget({ alert, mode: 'analyze' })
-                              }
-                              disabled={transitionAlert.isPending}
-                              className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
-                            >
-                              {current === 'reopened' || current === 'new' || current === 'open'
-                                ? 'Triage'
-                                : 'Update'}
-                            </button>
+                            <>
+                              <button
+                                onClick={() => toggleInline(alert.id, 'analyze')}
+                                disabled={transitionAlert.isPending}
+                                className={`px-2 py-1 bg-cyber-dark rounded text-xs hover:bg-cyber-primary/10 disabled:opacity-50 ${
+                                  inlineFor?.id === alert.id && inlineFor.mode === 'analyze'
+                                    ? 'text-gray-200 ring-1 ring-cyber-primary'
+                                    : 'text-cyber-primary'
+                                }`}
+                              >
+                                {current === 'reopened' || current === 'new' || current === 'open'
+                                  ? 'Triage'
+                                  : 'Update'}
+                              </button>
+                              {allowed.includes('escalated' as AlertStatus) && (
+                                <button
+                                  onClick={() => toggleInline(alert.id, 'forward')}
+                                  disabled={escalateAlert.isPending}
+                                  className={`px-2 py-1 bg-cyber-dark rounded text-xs hover:bg-cyber-secondary/10 disabled:opacity-50 ${
+                                    inlineFor?.id === alert.id && inlineFor.mode === 'forward'
+                                      ? 'text-cyber-secondary ring-1 ring-cyber-secondary'
+                                      : 'text-cyber-secondary'
+                                  }`}
+                                >
+                                  Escalate
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setModalTarget({ alert, mode: 'analyze' })}
+                                disabled={transitionAlert.isPending || escalateAlert.isPending}
+                                className="px-2 py-1 bg-cyber-dark rounded text-xs text-gray-400 hover:text-gray-200 disabled:opacity-50"
+                                title="Full workbench review"
+                              >
+                                <FiEye />
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
+                      {inlineFor?.id === alert.id && (
+                        <InlineTriagePanel
+                          mode={inlineFor.mode}
+                          alert={alert}
+                          statusOptions={
+                            inlineFor.mode === 'analyze'
+                              ? allowed.map((t) => ({ value: t, label: statusLabels[t].label }))
+                              : []
+                          }
+                          analystOptions={analysts ?? []}
+                          defaultAnalyst={defaultAnalyst}
+                          busy={transitionAlert.isPending || escalateAlert.isPending || deferAlert.isPending}
+                          onCancel={() => setInlineFor(null)}
+                          onAnalyze={(status, analyst, notes, assignee) =>
+                            transitionAlert.mutate(
+                              { id: alert.id, status, analyst, notes, assignee },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                          onDefer={(analyst, notes, deferTo) =>
+                            deferAlert.mutate(
+                              { id: alert.id, analyst, notes, deferTo },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                          onForward={(analyst, notes) =>
+                            escalateAlert.mutate(
+                              { id: alert.id, analyst, notes },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                     )
                   })}
               </div>
@@ -634,10 +900,14 @@ export default function Alerts() {
                 const allowed = ALLOWED_TRANSITIONS[alert.status || 'open'] || []
                 const current = alert.status || 'open'
                 return (
-                  <div
-                    key={alert.id}
-                    className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex flex-wrap items-start gap-x-6 gap-y-1"
-                  >
+                  <div key={alert.id} className="space-y-2">
+                    <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex flex-wrap items-start gap-x-6 gap-y-1">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(alert.id)}
+                      onChange={() => toggleSelected(alert.id)}
+                      className="h-4 w-4 mt-0.5 shrink-0 rounded border-cyber-primary/40 bg-cyber-dark accent-cyan-500"
+                    />
                     <span
                       className={`shrink-0 px-2 py-0.5 rounded text-xs border mt-0.5 ${severityColors[alert.severity]}`}
                     >
@@ -748,14 +1018,13 @@ export default function Alerts() {
                         </button>
                         {allowed.length > 0 && (
                           <button
-                            onClick={() =>
-                              setModalTarget({
-                                alert,
-                                mode: 'analyze',
-                              })
-                            }
+                            onClick={() => toggleInline(alert.id, 'analyze')}
                             disabled={transitionAlert.isPending}
-                            className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-primary hover:bg-cyber-primary/10 disabled:opacity-50"
+                            className={`px-2 py-1 bg-cyber-dark rounded text-xs hover:bg-cyber-primary/10 disabled:opacity-50 ${
+                              inlineFor?.id === alert.id && inlineFor.mode === 'analyze'
+                                ? 'text-gray-200 ring-1 ring-cyber-primary'
+                                : 'text-cyber-primary'
+                            }`}
                           >
                             {current === 'reopened' || current === 'new' || current === 'open'
                               ? 'Triage'
@@ -764,21 +1033,62 @@ export default function Alerts() {
                         )}
                         {allowed.includes('escalated' as AlertStatus) && (
                           <button
-                            onClick={() =>
-                              setModalTarget({
-                                alert,
-                                mode: 'forward',
-                              })
-                            }
+                            onClick={() => toggleInline(alert.id, 'forward')}
                             disabled={escalateAlert.isPending}
-                            className="px-2 py-1 bg-cyber-dark rounded text-xs text-cyber-secondary hover:bg-cyber-secondary/10 disabled:opacity-50"
+                            className={`px-2 py-1 bg-cyber-dark rounded text-xs hover:bg-cyber-secondary/10 disabled:opacity-50 ${
+                              inlineFor?.id === alert.id && inlineFor.mode === 'forward'
+                                ? 'text-cyber-secondary ring-1 ring-cyber-secondary'
+                                : 'text-cyber-secondary'
+                            }`}
                           >
                             Escalate
                           </button>
                         )}
+                        <button
+                          onClick={() => setModalTarget({ alert, mode: 'analyze' })}
+                          disabled={transitionAlert.isPending || escalateAlert.isPending}
+                          className="px-2 py-1 bg-cyber-dark rounded text-xs text-gray-400 hover:text-gray-200 disabled:opacity-50"
+                          title="Full workbench review"
+                        >
+                          <FiEye />
+                        </button>
                       </div>
                     </div>
-                  </div>
+                    </div>
+                      {inlineFor?.id === alert.id && (
+                        <InlineTriagePanel
+                          mode={inlineFor.mode}
+                          alert={alert}
+                          statusOptions={
+                            inlineFor.mode === 'analyze'
+                              ? allowed.map((t) => ({ value: t, label: statusLabels[t].label }))
+                              : []
+                          }
+                          analystOptions={analysts ?? []}
+                          defaultAnalyst={defaultAnalyst}
+                          busy={transitionAlert.isPending || escalateAlert.isPending || deferAlert.isPending}
+                          onCancel={() => setInlineFor(null)}
+                          onAnalyze={(status, analyst, notes, assignee) =>
+                            transitionAlert.mutate(
+                              { id: alert.id, status, analyst, notes, assignee },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                          onDefer={(analyst, notes, deferTo) =>
+                            deferAlert.mutate(
+                              { id: alert.id, analyst, notes, deferTo },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                          onForward={(analyst, notes) =>
+                            escalateAlert.mutate(
+                              { id: alert.id, analyst, notes },
+                              { onSuccess: () => setInlineFor(null) },
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                 )
               })}
             </div>
