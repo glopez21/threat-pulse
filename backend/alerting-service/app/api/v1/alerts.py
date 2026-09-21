@@ -26,7 +26,11 @@ from app.schemas.alerts import (
 )
 from app.services.alert_router import alert_router
 from app.services.alert_router import dedupe_key as _dedupe_key
-from app.services.escalation import forward_escalation
+from app.services.escalation import (
+    _fetch_related_alerts,
+    fetch_related_counts,
+    forward_escalation,
+)
 from app.services.lifecycle import (
     ASSIGNED,
     DEFERRED,
@@ -201,6 +205,23 @@ async def list_alerts(
     return [_to_response(r) for r in records]
 
 
+@router.get("/related/counts")
+async def related_alerts_counts(
+    ids: str = Query(..., description="Comma-separated alert ids"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Batch related-alert counts (same IP/user in the last day) for a set of alerts."""
+    try:
+        parsed = [int(tok.strip()) for tok in ids.split(",") if tok.strip()]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="ids must be comma-separated integers")
+    if not parsed:
+        return {"counts": {}}
+    result = await db.execute(select(AlertRecord).where(AlertRecord.id.in_(parsed)))
+    counts = await fetch_related_counts(db, list(result.scalars().all()))
+    return {"counts": {str(k): v for k, v in counts.items()}}
+
+
 @router.get("/{alert_id}", response_model=AlertResponse)
 async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
     """
@@ -223,6 +244,23 @@ async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Alert not found")
 
     return _to_response(record)
+
+
+@router.get("/{alert_id}/related")
+async def get_related_alerts(alert_id: int, db: AsyncSession = Depends(get_db)):
+    """Related alert groups (same IP/user in the last day) for escalation context.
+
+    Mirrors the related_alerts block that escalation packages carry, so the UI
+    can surface the same chain without escalating.
+    """
+    result = await db.execute(select(AlertRecord).where(AlertRecord.id == alert_id))
+    record = result.scalar_one_or_none()
+
+    if not record:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    related = await _fetch_related_alerts(db, record)
+    return {"alert_id": alert_id, "related": related}
 
 
 @router.get("/{alert_id}/notifications")

@@ -87,6 +87,28 @@ async def test_fetch_related_alerts_real_bind(session_factory):
     assert [r["alert_id"] for r in related] == [within.id]
 
 
+async def test_fetch_related_counts_batch(session_factory):
+    """Counts follow the same IP-or-user OR rule as the per-alert related list."""
+    now = _naive_utc()
+    async with session_factory() as db:
+        t_ip = _record(source_ip="10.40.1.2", user="root", created_at=now)
+        t_user = _record(source_ip="10.40.1.9", user="svc", created_at=now)
+        t_nothing = _record(source_ip=None, user=None, created_at=now)
+        same_ip = _record(source_ip="10.40.1.2", user="nobody", created_at=now - timedelta(hours=1))
+        same_user = _record(
+            source_ip="10.40.1.77", user="root", created_at=now - timedelta(hours=2)
+        )
+        stale = _record(source_ip="10.40.1.2", user="root", created_at=now - timedelta(days=30))
+        db.add_all([t_ip, t_user, t_nothing, same_ip, same_user, stale])
+        await db.commit()
+
+        counts = await esc.fetch_related_counts(db, [t_ip, t_user, t_nothing])
+
+    assert counts[t_ip.id] == 2  # same_ip + same_user (OR rule, self excluded)
+    assert counts[t_user.id] == 0  # no alert shares its ip or user
+    assert counts[t_nothing.id] == 0
+
+
 async def test_forward_escalation_persists_case_refs(session_factory, monkeypatch):
     """Full flow with a real commit/read-back: status + case refs survive reload."""
 

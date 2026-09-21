@@ -693,6 +693,26 @@ export interface AlertTransitionRequest {
   deferred_to?: string
 }
 
+/** Related-alert item surfaced by GET /api/v1/alerts/{id}/related (chain view). */
+export interface RelatedAlertItem {
+  alert_id: number
+  title: string
+  severity: AlertSeverity
+  source: string
+  status?: string
+  occurrences: number
+  created_at: string
+}
+
+export interface RelatedAlertsResponse {
+  alert_id: number
+  related: RelatedAlertItem[]
+}
+
+export interface RelatedCountsResponse {
+  counts: Record<string, number>
+}
+
 export interface AugurWebhookPayload {
   alert_id: number
   event: 'accepted' | 'in_progress' | 'resolved' | 'closed' | 'rejected'

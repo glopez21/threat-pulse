@@ -156,6 +156,42 @@ async def _fetch_related_alerts(db: AsyncSession, record: AlertRecord) -> list[d
     ]
 
 
+async def fetch_related_counts(db: AsyncSession, targets: list[AlertRecord]) -> dict[int, int]:
+    """Count, per target alert, the other Tier-1 alerts sharing its IP/user in the last day.
+
+    Shares the relation rules of ``_fetch_related_alerts`` (same source_ip OR
+    same user, ``_RELATED_WINDOW_HOURS`` window, self excluded) but returns an
+    exact count per target instead of a capped list -- for the alert-list UI.
+    """
+    if not targets:
+        return {}
+    ips = {t.source_ip for t in targets if t.source_ip}
+    users = {t.user for t in targets if t.user}
+    if not ips and not users:
+        return {t.id: 0 for t in targets}
+    conditions = []
+    if ips:
+        conditions.append(AlertRecord.source_ip.in_(ips))
+    if users:
+        conditions.append(AlertRecord.user.in_(users))
+    cutoff = _related_cutoff()
+    target_ids = {t.id for t in targets}
+    result = await db.execute(
+        select(AlertRecord)
+        .where(or_(*conditions), AlertRecord.created_at >= cutoff)
+        .order_by(desc(AlertRecord.created_at))
+    )
+    rows = [r for r in result.scalars().all() if r.id not in target_ids]
+    counts: dict[int, int] = {}
+    for t in targets:
+        counts[t.id] = sum(
+            1
+            for r in rows
+            if (t.source_ip and r.source_ip == t.source_ip) or (t.user and r.user == t.user)
+        )
+    return counts
+
+
 async def _fetch_ueba_context(record: AlertRecord) -> list[dict]:
     """Best-effort UEBA alerts for the same user, for Tier-2 context."""
     if not settings.escalation_context_enabled or not record.user:

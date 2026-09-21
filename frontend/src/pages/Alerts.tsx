@@ -24,6 +24,8 @@ import {
   FiXCircle,
   FiActivity,
   FiFileText,
+  FiLink,
+  FiExternalLink,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
@@ -38,6 +40,7 @@ import type {
   AlertSeverity,
   ChannelType,
   ChannelCreateRequest,
+  RelatedAlertItem,
 } from '../types/api'
 
 /** Severity badge colors */
@@ -138,6 +141,7 @@ export default function Alerts() {
     alert: AlertRecord
     mode: 'analyze' | 'forward'
   } | null>(null)
+  const [relatedTarget, setRelatedTarget] = useState<AlertRecord | null>(null)
 
   /** Fetch channels */
   const { data: channels, isLoading: channelsLoading } = useQuery<ChannelConfig[]>({
@@ -155,6 +159,20 @@ export default function Alerts() {
       const res = await alertingApi.get('/api/v1/alerts/?skip=0&limit=200')
       return toArray<AlertRecord>(res.data, 'alerts')
     },
+    refetchInterval: 30000,
+  })
+
+  /** Related-alert counts for the fetched alert set (chain visibility). */
+  const alertIds = useMemo(() => (alerts ?? []).map((a) => a.id).join(','), [alerts])
+  const { data: relatedCounts } = useQuery<Record<string, number>>({
+    queryKey: ['alerting-related-counts', alertIds],
+    queryFn: async () => {
+      const res = await alertingApi.get(
+        `/api/v1/alerts/related/counts?ids=${encodeURIComponent(alertIds)}`,
+      )
+      return (res.data?.counts as Record<string, number>) ?? {}
+    },
+    enabled: (alerts ?? []).length > 0,
     refetchInterval: 30000,
   })
 
@@ -489,6 +507,11 @@ export default function Alerts() {
                     <div className="flex-1 min-w-[240px]">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                        {alert.analyst_notes?.includes('[augur]') && (
+                          <span className="px-2 py-0.5 rounded text-xs bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                            augur sync
+                          </span>
+                        )}
                         {alert.user && (
                           <span className="text-xs text-gray-500">
                             user <span className="text-gray-300 font-mono">{alert.user}</span>
@@ -514,12 +537,42 @@ export default function Alerts() {
                             Assigned: <span className="text-cyber-primary">{alert.assigned_to}</span>
                           </span>
                         )}
-                        {alert.augur_case_id && (
+                        {alert.escalation_id && (
                           <span>
-                            Augur case:{' '}
-                            <span className="text-cyber-secondary">{alert.augur_case_id}</span>
+                            Escalation:{' '}
+                            <span className="font-mono text-cyber-secondary/80">
+                              {alert.escalation_id}
+                            </span>
                           </span>
                         )}
+                        {alert.augur_case_id &&
+                          (alert.augur_case_url ? (
+                            <a
+                              href={alert.augur_case_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-cyber-secondary underline decoration-cyber-secondary/40 hover:decoration-cyber-secondary"
+                            >
+                              Augur case: <span className="font-mono">{alert.augur_case_id}</span>
+                              <FiExternalLink className="text-xs" />
+                            </a>
+                          ) : (
+                            <span>
+                              Augur case:{' '}
+                              <span className="font-mono text-cyber-secondary">
+                                {alert.augur_case_id}
+                              </span>
+                            </span>
+                          ))}
+                        {relatedCounts?.[String(alert.id)] ? (
+                          <button
+                            onClick={() => setRelatedTarget(alert)}
+                            className="inline-flex items-center gap-1 text-amber-400 border border-amber-400/20 bg-amber-400/5 px-1.5 py-0.5 rounded hover:bg-amber-400/10"
+                          >
+                            <FiLink className="text-xs" />
+                            Related: {relatedCounts[String(alert.id)]}
+                          </button>
+                        ) : null}
                         {alert.occurrence_count && alert.occurrence_count > 1 && (
                           <span>
                             First:{' '}
@@ -797,6 +850,9 @@ export default function Alerts() {
           isBusy={transitionAlert.isPending || escalateAlert.isPending || deferAlert.isPending}
         />
       )}
+
+      {/* Related Alerts Modal (chain visibility) */}
+      {relatedTarget && <RelatedAlertsModal alert={relatedTarget} onClose={() => setRelatedTarget(null)} />}
     </div>
   )
 }
@@ -854,6 +910,95 @@ function TabButton({
       <Icon />
       <span>{label}</span>
     </button>
+  )
+}
+
+/** Related Alerts Modal — surfaces the same-IP/user chain the escalation package carries. */
+function RelatedAlertsModal({
+  alert,
+  onClose,
+}: {
+  alert: AlertRecord
+  onClose: () => void
+}) {
+  const { data, isLoading } = useQuery<RelatedAlertItem[]>({
+    queryKey: ['alerting-related', alert.id],
+    queryFn: async () => {
+      const res = await alertingApi.get(`/api/v1/alerts/${alert.id}/related`)
+      return (res.data?.related as RelatedAlertItem[]) ?? []
+    },
+  })
+
+  const related = data ?? []
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      onClick={onClose}
+    >
+      <div
+        className="bg-cyber-darker rounded-lg p-6 w-full max-w-2xl border border-cyber-primary/20 max-h-[85vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex justify-between items-center mb-4">
+          <div>
+            <h2 className="text-xl font-bold text-gray-200">Related alerts</h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Same source IP / user within the last 24h — the chain for #
+              <span className="font-mono">{alert.id}</span> · {alert.title}
+            </p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-200">
+            <FiX />
+          </button>
+        </div>
+
+        {isLoading ? (
+          <div className="text-center py-10 text-gray-500">Loading related alerts...</div>
+        ) : related.length === 0 ? (
+          <div className="text-center py-10 text-gray-500 bg-cyber-dark rounded-lg">
+            No related alerts in the last 24h for this chain.
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto space-y-2">
+            {related.map((r) => {
+              const badge = statusLabels[r.status || 'open'] || statusLabels.open
+              return (
+                <div
+                  key={r.alert_id}
+                  className="bg-cyber-dark rounded-lg p-3 border border-cyber-primary/10 flex items-start gap-3"
+                >
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded text-xs border ${severityColors[r.severity]}`}
+                  >
+                    {r.severity.toUpperCase()}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs text-cyber-secondary">#{r.alert_id}</span>
+                      <span className="font-medium text-gray-200 truncate">{r.title}</span>
+                    </div>
+                    <div className="text-xs text-gray-500 mt-1 flex gap-3 flex-wrap">
+                      <span>
+                        Source: <span className="text-gray-300">{r.source}</span>
+                      </span>
+                      {r.occurrences > 1 && <span>x{r.occurrences}</span>}
+                      <span className="flex items-center gap-1">
+                        <FiClock />
+                        {ago(r.created_at)}
+                      </span>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 px-2 py-0.5 rounded text-xs ${badge.color}`}>
+                    {badge.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
