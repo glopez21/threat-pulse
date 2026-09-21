@@ -20,6 +20,7 @@ const UserManagement = lazy(() => import('./pages/UserManagement'))
 const Automation = lazy(() => import('./pages/Automation'))
 const NewsIntel = lazy(() => import('./pages/NewsIntel'))
 const AnomalyDetection = lazy(() => import('./pages/AnomalyDetection'))
+const Reports = lazy(() => import('./pages/Reports'))
 
 function PageLoader() {
   return (
@@ -59,6 +60,7 @@ function App() {
           <Route path="/dashboard" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Dashboard /></Suspense></ErrorBoundary>} />
           <Route path="/news" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><NewsIntel /></Suspense></ErrorBoundary>} />
           <Route path="/anomaly" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><AnomalyDetection /></Suspense></ErrorBoundary>} />
+          <Route path="/reports" element={<ErrorBoundary><Suspense fallback={<PageLoader />}><Reports /></Suspense></ErrorBoundary>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

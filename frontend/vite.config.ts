@@ -58,6 +58,10 @@ export default defineConfig({
         target: 'http://correlation-service:8000',
         changeOrigin: true,
       },
+      '/api/alerting': {
+        target: 'http://alerting-service:8000',
+        changeOrigin: true,
+      },
     },
   },
 })

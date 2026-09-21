@@ -23,6 +23,7 @@ import {
   FiCheckCircle,
   FiXCircle,
   FiActivity,
+  FiFileText,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import { alertingApi } from '../lib/api'
@@ -315,6 +316,19 @@ export default function Alerts() {
     onError: (error) => handleApiError(error),
   })
 
+  /** Generate a comprehensive SOC report for this alert (stores a record) */
+  const generateAlertReport = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await alertingApi.get(`/api/v1/reports/alert/${id}`)
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('Report generated and stored')
+      queryClient.invalidateQueries({ queryKey: ['reports'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
   /** Defer alert up to an escalated tier (L2 SOC / Supervision / Engineer) */
   const deferAlert = useMutation({
     mutationFn: async ({
@@ -527,6 +541,14 @@ export default function Alerts() {
                         <span className="text-[10px] text-cyber-secondary">To Augur</span>
                       )}
                       <div className="flex gap-1">
+                        <button
+                          onClick={() => generateAlertReport.mutate(alert.id)}
+                          disabled={generateAlertReport.isPending}
+                          className="px-2 py-1 bg-cyber-dark rounded text-xs text-amber-400 hover:bg-amber-400/10 disabled:opacity-50"
+                        >
+                          <FiFileText className="inline mr-1" />
+                          {generateAlertReport.isPending ? 'Writing...' : 'Report'}
+                        </button>
                         {allowed.length > 0 && (
                           <button
                             onClick={() =>

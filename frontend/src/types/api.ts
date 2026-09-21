@@ -662,6 +662,28 @@ export interface AlertForwardRequest {
   notes?: string
 }
 
+/** SOC report artifact (docs/REPORTING.md): per-alert or daily digest. */
+export type ReportStatus = 'draft' | 'ready_for_review' | 'reviewed'
+
+export interface AlertReport {
+  id: number
+  report_type: 'per_alert' | 'daily'
+  entity_id?: number | null
+  report_date?: string | null
+  status: ReportStatus
+  markdown: string
+  generated_at?: string | null
+  marked_ready_at?: string | null
+  reviewed_at?: string | null
+  reviewer?: string | null
+  review_notes?: string | null
+}
+
+export interface ReportReviewRequest {
+  reviewer: string
+  review_notes?: string | null
+}
+
 export interface AlertTransitionRequest {
   target: AlertStatus
   assignee?: string

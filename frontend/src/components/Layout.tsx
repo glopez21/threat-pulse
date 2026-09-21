@@ -4,7 +4,7 @@ import {
   FiShield, FiActivity, FiGlobe, 
   FiSearch, FiDatabase, FiBook, FiSettings,
   FiLogOut, FiUser, FiBell, FiGrid, FiZap, FiClipboard, FiUsers,
-  FiTrendingUp,
+  FiTrendingUp, FiFileText,
 } from 'react-icons/fi'
 import { useAuthStore } from '../stores/auth'
 
@@ -25,6 +25,7 @@ export default function Layout() {
     { to: '/vulnerabilities', label: 'Vulnerabilities', icon: FiSearch },
     { to: '/threat-intel', label: 'Threat Intel', icon: FiShield },
     { to: '/alerts', label: 'Alerts', icon: FiBell },
+    { to: '/reports', label: 'Reports', icon: FiFileText },
     { to: '/anomaly', label: 'Anomaly Detection', icon: FiTrendingUp },
     { to: '/automation', label: 'Automation', icon: FiZap },
     { to: '/playbooks', label: 'Playbooks', icon: FiBook },

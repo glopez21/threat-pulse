@@ -1,273 +1,521 @@
-import React, { useState } from 'react'
-import { FiDownload, FiFileText, FiCalendar, FiActivity, FiShield, FiAlertTriangle, FiCheckCircle, FiClock } from 'react-icons/fi'
+/**
+ * SOC Reports page
+ *
+ * Lists stored reporting-layer artifacts (per-alert reports + daily digests)
+ * from the alerting service (docs/REPORTING.md) and drives the review
+ * workflow: draft -> ready_for_review -> reviewed, plus download.
+ */
 
-interface ReportTemplate {
-  id: string
-  name: string
-  description: string
-  icon: React.ComponentType<{ className?: string }>
-  category: string
-  format: 'PDF' | 'CSV' | 'JSON'
+import { useMemo, useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  FiFileText,
+  FiCalendar,
+  FiDownload,
+  FiEye,
+  FiCheck,
+  FiX,
+  FiRefreshCw,
+  FiCheckCircle,
+  FiClock,
+  FiAlertTriangle,
+} from 'react-icons/fi'
+import toast from 'react-hot-toast'
+import { alertingApi } from '../lib/api'
+import { useAuthStore } from '../stores/auth'
+import { handleApiError } from '../types/api'
+import type { AlertReport, ReportStatus } from '../types/api'
+
+type CategoryTab = 'all' | 'daily' | 'per_alert'
+type StatusFilter = 'all' | ReportStatus
+
+const statusMeta: Record<ReportStatus, { label: string; color: string }> = {
+  draft: { label: 'Draft', color: 'bg-amber-500/10 text-amber-400 border-amber-500/30' },
+  ready_for_review: { label: 'Ready for review', color: 'bg-cyan-500/10 text-cyber-secondary border-cyber-secondary/30' },
+  reviewed: { label: 'Reviewed', color: 'bg-cyber-primary/10 text-cyber-primary border-cyber-primary/30' },
 }
 
-interface GeneratedReport {
-  id: string
-  name: string
-  type: 'PDF' | 'CSV'
-  date: string
-  size: string
-  status: 'ready' | 'generating'
+function reportTitle(r: AlertReport): string {
+  return r.report_type === 'daily'
+    ? `SOC Daily — ${r.report_date ?? '-'}`
+    : `Alert #${r.entity_id ?? '?'}`
 }
 
-const reportTemplates: ReportTemplate[] = [
-  { id: '1', name: 'Executive Summary', description: 'High-level security overview for leadership', icon: FiShield, category: 'Security', format: 'PDF' },
-  { id: '2', name: 'Incident Report', description: 'Detailed analysis of security incidents', icon: FiAlertTriangle, category: 'Incidents', format: 'PDF' },
-  { id: '3', name: 'Vulnerability Assessment', description: 'Vulnerability scan results and remediation', icon: FiShield, category: 'Vulnerabilities', format: 'PDF' },
-  { id: '4', name: 'Network Traffic Analysis', description: 'Network activity and anomaly summary', icon: FiActivity, category: 'Network', format: 'CSV' },
-  { id: '5', name: 'Threat Intelligence Summary', description: 'IOCs, threat feeds, and intel updates', icon: FiShield, category: 'Threat Intel', format: 'PDF' },
-  { id: '6', name: 'Compliance Report', description: 'Regulatory compliance status (SOC2, ISO)', icon: FiCheckCircle, category: 'Compliance', format: 'PDF' },
-  { id: '7', name: 'Daily Operations Summary', description: 'Daily SOC activity and metrics', icon: FiCalendar, category: 'Operations', format: 'PDF' },
-  { id: '8', name: 'User Activity Audit', description: 'User actions and access logs', icon: FiClock, category: 'Audit', format: 'CSV' },
-]
+function fmt(ts?: string | null): string {
+  if (!ts) return '-'
+  const d = new Date(ts)
+  return Number.isNaN(d.getTime())
+    ? ts
+    : d.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+}
 
-const recentReports: GeneratedReport[] = [
-  { id: '1', name: 'Weekly Security Summary - W2 2024', type: 'PDF', date: '2024-01-15', size: '2.4 MB', status: 'ready' },
-  { id: '2', name: 'Incident Analysis - INC-1234', type: 'PDF', date: '2024-01-14', size: '1.8 MB', status: 'ready' },
-  { id: '3', name: 'Vulnerability Assessment - Jan 2024', type: 'PDF', date: '2024-01-13', size: '3.2 MB', status: 'ready' },
-  { id: '4', name: 'Network Traffic - 2024-01-12', type: 'CSV', date: '2024-01-12', size: '15.6 MB', status: 'ready' },
-  { id: '5', name: 'Threat Intel IOC Export', type: 'CSV', date: '2024-01-11', size: '856 KB', status: 'ready' },
-]
+function todayISO(): string {
+  const d = new Date()
+  const off = d.getTimezoneOffset()
+  const local = new Date(d.getTime() - off * 60000)
+  return local.toISOString().slice(0, 10)
+}
 
 export default function Reports() {
-  const [showGenerateModal, setShowGenerateModal] = useState(false)
-  const [selectedTemplate, setSelectedTemplate] = useState<ReportTemplate | null>(null)
-  const [dateRange, setDateRange] = useState({ from: '2024-01-01', to: '2024-01-15' })
-  const [generating, setGenerating] = useState(false)
+  const { user } = useAuthStore()
+  const queryClient = useQueryClient()
+  const [categoryTab, setCategoryTab] = useState<CategoryTab>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [viewing, setViewing] = useState<AlertReport | null>(null)
+  const [reviewing, setReviewing] = useState<AlertReport | null>(null)
+  const [reviewer, setReviewer] = useState(user?.username || 'soc-chief')
+  const [reviewNotes, setReviewNotes] = useState('')
 
-  const handleGenerate = () => {
-    setGenerating(true)
-    setTimeout(() => {
-      setGenerating(false)
-      setShowGenerateModal(false)
-      alert('Report generated successfully!')
-    }, 2000)
+  /** Load all stored reports (small cardinality; filtered client-side). */
+  const { data: reports, isLoading, isError, refetch, isRefetching } = useQuery<AlertReport[]>({
+    queryKey: ['reports'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/reports', { params: { limit: 200 } })
+      return res.data ?? []
+    },
+  })
+
+  const sorted = useMemo(() => {
+    const list = [...(reports ?? [])]
+    list.sort((a, b) => (b.generated_at ?? '').localeCompare(a.generated_at ?? ''))
+    return list
+  }, [reports])
+
+  const filtered = useMemo(
+    () =>
+      sorted.filter(
+        (r) =>
+          (categoryTab === 'all' || r.report_type === categoryTab) &&
+          (statusFilter === 'all' || r.status === statusFilter),
+      ),
+    [sorted, categoryTab, statusFilter],
+  )
+
+  const stats = useMemo(() => {
+    const all = sorted
+    return {
+      total: all.length,
+      drafts: all.filter((r) => r.status === 'draft').length,
+      ready: all.filter((r) => r.status === 'ready_for_review').length,
+      reviewed: all.filter((r) => r.status === 'reviewed').length,
+    }
+  }, [sorted])
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ['reports'] })
+
+  /** Generate today's daily digest (GET generates + persists, returns row). */
+  const generateDaily = useMutation({
+    mutationFn: async () => {
+      const res = await alertingApi.get('/api/v1/reports/daily', {
+        params: { date: todayISO() },
+      })
+      return res.data as AlertReport
+    },
+    onSuccess: (report) => {
+      toast.success('Daily digest generated')
+      invalidate()
+      setViewing(report)
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Hand a digest off to the supervisor queue. */
+  const markReady = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await alertingApi.post(`/api/v1/reports/daily/${id}/ready`)
+      return res.data as AlertReport
+    },
+    onSuccess: () => {
+      toast.success('Report is ready for review')
+      invalidate()
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Mark reviewed by the SOC chief / senior engineer. */
+  const reviewReport = useMutation({
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
+      id: number
+      payload: { reviewer: string; review_notes?: string | null }
+    }) => {
+      const res = await alertingApi.post(`/api/v1/reports/${id}/review`, payload)
+      return res.data as AlertReport
+    },
+    onSuccess: () => {
+      toast.success('Report reviewed')
+      setReviewing(null)
+      invalidate()
+    },
+    onError: (error) => handleApiError(error),
+  })
+
+  /** Download raw markdown as an attachment (auth header via alertingApi). */
+  const download = async (r: AlertReport) => {
+    try {
+      const res = await alertingApi.get(`/api/v1/reports/${r.id}/download`, {
+        responseType: 'blob',
+      })
+      const url = URL.createObjectURL(res.data as Blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `report-${r.id}.md`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      handleApiError(error)
+    }
   }
+
+  const submitReview = () => {
+    if (!reviewing) return
+    if (!reviewer.trim()) {
+      toast.error('Enter a reviewer')
+      return
+    }
+    reviewReport.mutate({
+      id: reviewing.id,
+      payload: {
+        reviewer: reviewer.trim(),
+        ...(reviewNotes.trim() ? { review_notes: reviewNotes.trim() } : {}),
+      },
+    })
+  }
+
+  const tabButton = (tab: CategoryTab, label: string, Icon: typeof FiFileText) => (
+    <button
+      onClick={() => setCategoryTab(tab)}
+      className={`flex items-center gap-2 px-4 py-2.5 border-b-2 text-sm transition-colors ${
+        categoryTab === tab
+          ? 'border-cyber-primary text-cyber-primary'
+          : 'border-transparent text-gray-400 hover:text-gray-200'
+      }`}
+    >
+      <Icon />
+      {label}
+    </button>
+  )
+
+  const chip = (s: StatusFilter, label: string) => (
+    <button
+      onClick={() => setStatusFilter(s)}
+      className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+        statusFilter === s
+          ? 'bg-cyber-primary/10 text-cyber-primary border-cyber-primary/40'
+          : 'border-cyber-primary/20 text-gray-400 hover:border-cyber-primary/40'
+      }`}
+    >
+      {label}
+    </button>
+  )
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-100">Reports</h1>
-          <p className="text-gray-400 text-sm mt-1">Generate and download security reports</p>
+          <p className="text-gray-400 text-sm mt-1">
+            Per-alert write-ups and daily digests, with a supervisor review queue
+          </p>
         </div>
-        <button 
-          onClick={() => setShowGenerateModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:bg-cyber-primary/80"
-        >
-          <FiFileText />
-          <span>Generate Report</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => refetch()}
+            disabled={isRefetching}
+            className="flex items-center gap-2 px-3 py-2 bg-cyber-dark border border-cyber-primary/20 rounded-lg text-gray-300 hover:border-cyber-primary/40 transition-colors disabled:opacity-50"
+          >
+            <FiRefreshCw className={isRefetching ? 'animate-spin' : ''} />
+            <span>Refresh</span>
+          </button>
+          <button
+            onClick={() => generateDaily.mutate()}
+            disabled={generateDaily.isPending}
+            className="flex items-center gap-2 px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:bg-cyber-primary/80 transition-colors disabled:opacity-50"
+          >
+            <FiCalendar />
+            <span>{generateDaily.isPending ? 'Generating...' : 'Generate Daily Digest'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Quick Stats */}
+      {/* Quick stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center">
-              <FiFileText className="text-cyber-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-100">{recentReports.length}</p>
-              <p className="text-gray-400 text-sm">Reports Generated</p>
-            </div>
+        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center">
+            <FiFileText className="text-cyber-primary" />
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-100">{stats.total}</p>
+            <p className="text-gray-400 text-sm">Reports Stored</p>
           </div>
         </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-warning/20 flex items-center justify-center">
-              <FiAlertTriangle className="text-cyber-warning" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-100">12</p>
-              <p className="text-gray-400 text-sm">Open Incidents</p>
-            </div>
+        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center">
+            <FiClock className="text-amber-400" />
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-100">{stats.drafts}</p>
+            <p className="text-gray-400 text-sm">Drafts</p>
           </div>
         </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-danger/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-danger/20 flex items-center justify-center">
-              <FiShield className="text-cyber-danger" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-100">47</p>
-              <p className="text-gray-400 text-sm">Vulnerabilities</p>
-            </div>
+        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-secondary/20 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-cyber-secondary/20 flex items-center justify-center">
+            <FiCheckCircle className="text-cyber-secondary" />
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-100">{stats.ready}</p>
+            <p className="text-gray-400 text-sm">Ready for Review</p>
           </div>
         </div>
-        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-secondary/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-cyber-secondary/20 flex items-center justify-center">
-              <FiCheckCircle className="text-cyber-secondary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-gray-100">98%</p>
-              <p className="text-gray-400 text-sm">Compliance Score</p>
-            </div>
+        <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-cyber-primary/20 flex items-center justify-center">
+            <FiCheck className="text-cyber-primary" />
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-100">{stats.reviewed}</p>
+            <p className="text-gray-400 text-sm">Reviewed</p>
           </div>
         </div>
       </div>
 
-      {/* Report Templates */}
-      <div>
-        <h2 className="text-lg font-semibold text-gray-200 mb-4">Report Templates</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {reportTemplates.map((template) => (
-            <div 
-              key={template.id} 
-              className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10 hover:border-cyber-primary/30 cursor-pointer transition-colors"
-              onClick={() => {
-                setSelectedTemplate(template)
-                setShowGenerateModal(true)
-              }}
-            >
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-lg bg-cyber-primary/10 flex items-center justify-center">
-                  <template.icon className="text-cyber-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-200">{template.name}</h3>
-                  <span className="text-xs text-gray-500">{template.format}</span>
-                </div>
-              </div>
-              <p className="text-sm text-gray-400">{template.description}</p>
-              <span className="inline-block mt-3 px-2 py-0.5 rounded text-xs bg-cyber-primary/10 text-cyber-primary">
-                {template.category}
-              </span>
-            </div>
-          ))}
+      {/* Tabs + status filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cyber-primary/20">
+        <div className="flex">
+          {tabButton('all', 'All', FiFileText)}
+          {tabButton('daily', 'Daily Digests', FiCalendar)}
+          {tabButton('per_alert', 'Per-Alert', FiAlertTriangle)}
+        </div>
+        <div className="flex gap-2 pb-2">
+          {chip('all', 'All')}
+          {chip('draft', 'Drafts')}
+          {chip('ready_for_review', 'Queue')}
+          {chip('reviewed', 'Reviewed')}
         </div>
       </div>
 
-      {/* Recent Reports */}
-      <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10">
-        <div className="p-4 border-b border-cyber-primary/10">
-          <h2 className="text-lg font-semibold text-gray-200">Recent Reports</h2>
-        </div>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-cyber-primary/10">
-              <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Name</th>
-              <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Type</th>
-              <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Date</th>
-              <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Size</th>
-              <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recentReports.map((report) => (
-              <tr key={report.id} className="border-b border-cyber-primary/5 hover:bg-cyber-primary/5">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <FiFileText className="text-gray-400" />
-                    <span className="text-gray-200">{report.name}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`px-2 py-0.5 rounded text-xs ${
-                    report.type === 'PDF' ? 'bg-cyber-secondary/10 text-cyber-secondary' : 'bg-cyber-primary/10 text-cyber-primary'
-                  }`}>
-                    {report.type}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-gray-400">{report.date}</td>
-                <td className="px-4 py-3 text-gray-400">{report.size}</td>
-                <td className="px-4 py-3">
-                  <button className="flex items-center gap-1 text-cyber-primary hover:underline text-sm">
-                    <FiDownload className="text-sm" />
-                    Download
-                  </button>
-                </td>
+      {/* Reports table */}
+      <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 overflow-hidden">
+        {isLoading ? (
+          <div className="text-center py-10 text-gray-500">Loading reports...</div>
+        ) : isError ? (
+          <div className="text-center py-10 text-cyber-danger">
+            Failed to load reports. Is the alerting service unreachable?
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-10 text-gray-500">
+            No reports yet. Generate a daily digest or create one from an alert.
+          </div>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-cyber-primary/10">
+                <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Report</th>
+                <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Type</th>
+                <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Status</th>
+                <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Generated</th>
+                <th className="px-4 py-3 text-left text-gray-400 font-medium text-sm">Reviewer</th>
+                <th className="px-4 py-3 text-right text-gray-400 font-medium text-sm">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filtered.map((r) => {
+                const meta = statusMeta[r.status]
+                return (
+                  <tr key={r.id} className="border-b border-cyber-primary/5 hover:bg-cyber-primary/5">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2 text-gray-200">
+                        {r.report_type === 'daily' ? (
+                          <FiCalendar className="text-cyber-secondary shrink-0" />
+                        ) : (
+                          <FiFileText className="text-cyber-primary shrink-0" />
+                        )}
+                        <span className="truncate max-w-[260px]">{reportTitle(r)}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-xs ${
+                          r.report_type === 'daily'
+                            ? 'bg-cyber-secondary/10 text-cyber-secondary'
+                            : 'bg-cyber-primary/10 text-cyber-primary'
+                        }`}
+                      >
+                        {r.report_type === 'daily' ? 'daily' : 'per-alert'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded text-xs border ${meta.color}`}>
+                        {meta.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-gray-400 text-sm">{fmt(r.generated_at)}</td>
+                    <td className="px-4 py-3 text-gray-400 text-sm">{r.reviewer || '-'}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          onClick={() => setViewing(r)}
+                          className="p-1.5 text-gray-400 hover:text-cyber-primary transition-colors"
+                          title="View markdown"
+                        >
+                          <FiEye />
+                        </button>
+                        {r.report_type === 'daily' && r.status === 'draft' && (
+                          <button
+                            onClick={() => markReady.mutate(r.id)}
+                            disabled={markReady.isPending}
+                            className="p-1.5 text-gray-400 hover:text-cyber-secondary transition-colors disabled:opacity-50"
+                            title="Ready for review"
+                          >
+                            <FiCheckCircle />
+                          </button>
+                        )}
+                        {r.status === 'ready_for_review' && (
+                          <button
+                            onClick={() => {
+                              setReviewing(r)
+                              setReviewer(r.reviewer || user?.username || 'soc-chief')
+                              setReviewNotes(r.review_notes || '')
+                            }}
+                            className="p-1.5 text-gray-400 hover:text-cyber-primary transition-colors"
+                            title="Mark reviewed"
+                          >
+                            <FiCheck />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => download(r)}
+                          className="p-1.5 text-gray-400 hover:text-cyber-secondary transition-colors"
+                          title="Download markdown"
+                        >
+                          <FiDownload />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      {/* Generate Modal */}
-      {showGenerateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowGenerateModal(false)}>
-          <div className="bg-cyber-darker rounded-lg border border-cyber-primary/10 w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="p-6 border-b border-cyber-primary/10">
-              <h2 className="text-xl font-bold text-gray-100">Generate Report</h2>
-              <p className="text-gray-400 text-sm mt-1">Configure and generate a new report</p>
-            </div>
-            
-            <div className="p-6 space-y-4">
-              {selectedTemplate ? (
-                <div className="bg-cyber-dark p-4 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <selectedTemplate.icon className="text-2xl text-cyber-primary" />
-                    <div>
-                      <h3 className="font-semibold text-gray-200">{selectedTemplate.name}</h3>
-                      <p className="text-gray-400 text-sm">{selectedTemplate.description}</p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-gray-400 text-sm">Select a template from above</div>
-              )}
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-gray-400 text-sm mb-2">From Date</label>
-                  <input
-                    type="date"
-                    value={dateRange.from}
-                    onChange={(e) => setDateRange({...dateRange, from: e.target.value})}
-                    className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-cyber-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-gray-400 text-sm mb-2">To Date</label>
-                  <input
-                    type="date"
-                    value={dateRange.to}
-                    onChange={(e) => setDateRange({...dateRange, to: e.target.value})}
-                    className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-cyber-primary"
-                  />
-                </div>
-              </div>
-
+      {/* View report modal */}
+      {viewing && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => setViewing(null)}
+        >
+          <div
+            className="bg-cyber-darker rounded-lg border border-cyber-primary/10 w-full max-w-3xl max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-cyber-primary/10 flex items-center justify-between">
               <div>
-                <label className="block text-gray-400 text-sm mb-2">Options</label>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-gray-300">
-                    <input type="checkbox" defaultChecked className="w-4 h-4" />
-                    Include charts and visualizations
-                  </label>
-                  <label className="flex items-center gap-2 text-gray-300">
-                    <input type="checkbox" defaultChecked className="w-4 h-4" />
-                    Include executive summary
-                  </label>
-                  <label className="flex items-center gap-2 text-gray-300">
-                    <input type="checkbox" className="w-4 h-4" />
-                    Email when complete
-                  </label>
-                </div>
+                <h2 className="text-lg font-bold text-gray-100">{reportTitle(viewing)}</h2>
+                <p className="text-xs text-gray-500">
+                  {statusMeta[viewing.status].label} · generated {fmt(viewing.generated_at)}
+                </p>
+              </div>
+              <button onClick={() => setViewing(null)} className="text-gray-400 hover:text-gray-200 p-1">
+                <FiX />
+              </button>
+            </div>
+            <pre className="flex-1 overflow-auto p-4 text-sm text-gray-300 whitespace-pre-wrap font-mono">
+              {viewing.markdown}
+            </pre>
+            <div className="p-4 border-t border-cyber-primary/10 flex items-center justify-between">
+              <div className="flex gap-2">
+                {viewing.report_type === 'daily' && viewing.status === 'draft' && (
+                  <button
+                    onClick={() => {
+                      markReady.mutate(viewing.id)
+                      setViewing(null)
+                    }}
+                    className="px-3 py-1.5 bg-cyber-dark border border-cyber-secondary/30 text-cyber-secondary rounded-lg hover:bg-cyber-secondary/10 text-sm"
+                  >
+                    Ready for review
+                  </button>
+                )}
+                {viewing.status === 'ready_for_review' && (
+                  <button
+                    onClick={() => {
+                      setReviewing(viewing)
+                      setReviewer(user?.username || 'soc-chief')
+                      setReviewNotes('')
+                    }}
+                    className="px-3 py-1.5 bg-cyber-primary text-cyber-dark rounded-lg hover:opacity-90 text-sm"
+                  >
+                    Mark reviewed
+                  </button>
+                )}
+              </div>
+              <button
+                onClick={() => download(viewing)}
+                className="flex items-center gap-2 px-3 py-1.5 bg-cyber-dark border border-cyber-primary/20 text-cyber-primary rounded-lg hover:border-cyber-primary/40 text-sm"
+              >
+                <FiDownload />
+                Download .md
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Review modal */}
+      {reviewing && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onClick={() => setReviewing(null)}
+        >
+          <div
+            className="bg-cyber-darker rounded-lg border border-cyber-primary/10 w-full max-w-md p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-bold text-gray-100 mb-1">Mark reviewed</h2>
+            <p className="text-gray-400 text-sm mb-4">{reportTitle(reviewing)}</p>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-gray-400 text-sm mb-2">Reviewer</label>
+                <input
+                  value={reviewer}
+                  onChange={(e) => setReviewer(e.target.value)}
+                  className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-cyber-primary"
+                  placeholder="soc-chief"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 text-sm mb-2">Review notes</label>
+                <textarea
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  rows={3}
+                  className="w-full bg-cyber-dark border border-cyber-primary/20 rounded-lg px-4 py-2 text-gray-300 focus:outline-none focus:border-cyber-primary"
+                  placeholder="Findings from the review (optional)"
+                />
               </div>
             </div>
-
-            <div className="p-4 border-t border-cyber-primary/10 flex justify-end gap-3">
-              <button onClick={() => setShowGenerateModal(false)} className="px-4 py-2 text-gray-400 hover:text-gray-200">
+            <div className="mt-6 flex justify-end gap-3">
+              <button onClick={() => setReviewing(null)} className="px-4 py-2 text-gray-400 hover:text-gray-200">
                 Cancel
               </button>
-              <button 
-                onClick={handleGenerate}
-                disabled={!selectedTemplate || generating}
+              <button
+                onClick={submitReview}
+                disabled={reviewReport.isPending}
                 className="px-4 py-2 bg-cyber-primary text-cyber-dark rounded-lg hover:bg-cyber-primary/80 disabled:opacity-50"
               >
-                {generating ? 'Generating...' : 'Generate Report'}
+                {reviewReport.isPending ? 'Saving...' : 'Confirm review'}
               </button>
             </div>
           </div>
