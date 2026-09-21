@@ -179,7 +179,7 @@ services:
     environment:
       WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
       WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
-      WAZUH_DASHBOARD_URL: ${WAZUH_DASHBOARD_URL:-}
+      WAZUH_DASHBOARD_URL: ${WAZUH_DASHBOARD_URL:-https://wazuh.4rch3.io}
     networks:
       - threat-pulse-net
       - wazuh_default
