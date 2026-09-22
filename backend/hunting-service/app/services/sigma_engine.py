@@ -79,6 +79,8 @@ class SigmaEngine:
             elif isinstance(value, str) and ":" in value:
                 field, val = value.split(":", 1)
                 parts.append(f'{field.strip()}="{val.strip()}"')
+            elif isinstance(value, str):
+                parts.append(f'{key.strip()}="{value.strip()}"')
         return " ".join(parts) if parts else ""
 
     @staticmethod
@@ -92,6 +94,13 @@ class SigmaEngine:
                     if ":" in str(v):
                         field, val = str(v).split(":", 1)
                         must.append(f'{{"match": {{"{field.strip()}": "{val.strip()}"}}}}')
+                    else:
+                        must.append(f'{{"match": {{"{key.strip()}": "{str(v).strip()}"}}}}')
+            elif isinstance(value, str) and ":" in value:
+                field, val = value.split(":", 1)
+                must.append(f'{{"match": {{"{field.strip()}": "{val.strip()}"}}}}')
+            elif isinstance(value, str):
+                must.append(f'{{"match": {{"{key.strip()}": "{value.strip()}"}}}}')
         return f'{{"query": {{"bool": {{"must": [{",".join(must)}]}}}}}}'
 
     @staticmethod
@@ -105,6 +114,13 @@ class SigmaEngine:
                     if ":" in str(v):
                         field, val = str(v).split(":", 1)
                         parts.append(f'{field.strip()} == "{val.strip()}"')
+                    else:
+                        parts.append(f'{key.strip()} == "{str(v).strip()}"')
+            elif isinstance(value, str) and ":" in value:
+                field, val = value.split(":", 1)
+                parts.append(f'{field.strip()} == "{val.strip()}"')
+            elif isinstance(value, str):
+                parts.append(f'{key.strip()} == "{value.strip()}"')
         return " | where " + " and ".join(parts) if parts else ""
 
     @staticmethod
@@ -118,4 +134,11 @@ class SigmaEngine:
                     if ":" in str(v):
                         field, val = str(v).split(":", 1)
                         parts.append(f"{field.strip()} = '{val.strip()}'")
+                    else:
+                        parts.append(f"{key.strip()} = '{str(v).strip()}'")
+            elif isinstance(value, str) and ":" in value:
+                field, val = value.split(":", 1)
+                parts.append(f"{field.strip()} = '{val.strip()}'")
+            elif isinstance(value, str):
+                parts.append(f"{key.strip()} = '{value.strip()}'")
         return "SELECT * FROM events WHERE " + " AND ".join(parts) if parts else ""
