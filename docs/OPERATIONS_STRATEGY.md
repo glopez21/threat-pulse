@@ -113,8 +113,23 @@ projects, shared with devops/monitoring/wazuh/augur/alertflow.
   routing surface (per the "TP pulls API, dashboard is a link" decision).
 
 ### Phase 3 — Engines (rented)
-- [ ] **3.1** TheHive: keep as optionally-linked deep-IR (link in/out from TP
+- [x] **3.1** TheHive: keep as optionally-linked deep-IR (link in/out from TP
   incident detail); delete the internals only if unused for ~1 quarter.
+
+  *Splunk bring-live lane (2026-09-22): the provisioned `splunk` container was
+  down since 2026-08-27 (disk-recovery era) with config/data volumes intact. To
+  free headroom for its 4GiB boot on a swap-exhausted host, the idle
+  deep-IR engines `threatpulse-thehive-es` + `threatpulse-cortex-es` were
+  stopped (reversible `docker start`; resume when Splunk lane is idle). Host
+  udp:5514 (Splunk syslog input) collided with the siem-app spine receiver and
+  was dropped from the Splunk compose (`5514:5514/udp` removed; syslog to HEC
+  instead). Splunk back at `https://splunk.4rch3.io` (200, free license),
+  +HEC on 8088 with a token in the `splunk_etc` volume. Verification: 200 live
+  spine events pushed over the bridge via HEC, all indexed; `SigmaEngine`
+  conversion bug found (mapping selections were dropped → empty SPL) and fixed
+  with a new test suite; a real fixture rule converted to SPL
+  (`Category="network" Level="ERROR"`) executed against Splunk → 150/150
+  expected hits, 0 false positives on the non-matching set.*
 - [ ] **3.2** Observability: verify alertmanager receivers actually deliver;
   instrument remaining services with `prometheus_client`; Grafana = read-only
   drill-down.
