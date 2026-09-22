@@ -199,6 +199,11 @@ class AlertRecord(Base):
     # Escalation tier an L1 analyst defers to (l2 | supervision | engineer).
     # Lifecycle status stays ``deferred``; this records where it was sent up.
     deferred_to = Column(String(50), nullable=True)
+    # First analyst acknowledgment: time of the first transition out of
+    # new/open. Drives the ops "time to triage" metric (created_at -> triaged_at).
+    triaged_at = Column(DateTime(timezone=True), nullable=True)
+    # Analyst verdict that this alert was a false positive (no threat actioned).
+    false_positive = Column(Boolean, default=False, nullable=False)
 
     # NOTE: NotificationLog.alert_id stores an external alert id (string), not a
     # FK to this table's PK, so no ORM relationship is defined here.

@@ -20,9 +20,7 @@ import {
   FiRefreshCw,
   FiBarChart2,
   FiClock,
-  FiCheckCircle,
   FiXCircle,
-  FiActivity,
   FiFileText,
   FiLink,
   FiExternalLink,
@@ -47,6 +45,7 @@ import type {
   ChannelCreateRequest,
   RelatedAlertItem,
   NeedsAttentionItem,
+  OpsMetrics,
 } from '../types/api'
 
 /** Severity badge colors */
@@ -207,6 +206,16 @@ export default function Alerts() {
     queryFn: async () => {
       const res = await alertingApi.get('/api/v1/alerts/needs_attention')
       return (res.data?.alerts as NeedsAttentionItem[]) ?? []
+    },
+    refetchInterval: 30000,
+  })
+
+  /** Ops metrics digest for the top bar (trailing window queue throughput). */
+  const { data: opsMetrics } = useQuery<OpsMetrics>({
+    queryKey: ['alerting-ops-metrics'],
+    queryFn: async () => {
+      const res = await alertingApi.get('/api/v1/alerts/stats?hours=24')
+      return res.data as OpsMetrics
     },
     refetchInterval: 30000,
   })
@@ -496,6 +505,20 @@ export default function Alerts() {
 
   const bulkPending = bulkTransition.isPending || bulkEscalate.isPending
 
+  /** Toggle the false-positive analyst verdict on an alert (ops strip FP count). */
+  const toggleFalsePositive = useMutation({
+    mutationFn: async ({ id, false_positive }: { id: number; false_positive: boolean }) => {
+      const res = await alertingApi.patch(`/api/v1/alerts/${id}/false-positive`, { false_positive })
+      return res.data
+    },
+    onSuccess: () => {
+      toast.success('False-positive verdict updated')
+      queryClient.invalidateQueries({ queryKey: ['alerting-alerts'] })
+      queryClient.invalidateQueries({ queryKey: ['alerting-ops-metrics'] })
+    },
+    onError: (error) => handleApiError(error),
+  })
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -513,36 +536,41 @@ export default function Alerts() {
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard
-          icon={FiActivity}
-          label="Alerts (returned)"
-          value={alertStats.total}
-          color="text-blue-400"
-          bgColor="bg-blue-500/10"
-        />
-        <StatCard
-          icon={FiAlertCircle}
-          label="High / Critical"
-          value={alertStats.high}
-          color="text-red-400"
-          bgColor="bg-red-500/10"
-        />
-        <StatCard
-          icon={FiBell}
-          label="Critical"
-          value={alertStats.critical}
-          color="text-orange-400"
-          bgColor="bg-orange-500/10"
-        />
-        <StatCard
-          icon={FiCheckCircle}
-          label="Notifications Sent"
-          value={stats?.sent ?? 0}
-          color="text-green-400"
-          bgColor="bg-green-500/10"
-        />
+      {/* Ops metrics strip — queue throughput + time-to-triage over the trailing 24h */}
+      <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs uppercase tracking-wider text-gray-500">
+            Ops metrics · trailing {opsMetrics?.period_hours ?? 24}h
+          </h2>
+          <span className="text-[11px] text-gray-600">per the alerting console</span>
+        </div>
+        {opsMetrics ? (
+          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
+            <MetricCell label="New" value={opsMetrics.total_alerts} color="text-blue-400" />
+            <MetricCell label="Triaged" value={opsMetrics.digest.triaged} color="text-cyber-primary" />
+            <MetricCell label="Escalated" value={opsMetrics.digest.escalated} color="text-cyber-secondary" />
+            <MetricCell label="Deferred" value={opsMetrics.digest.deferred} color="text-amber-400" />
+            <MetricCell label="Closed" value={opsMetrics.digest.closed} color="text-green-400" />
+            <MetricCell label="Reopened" value={opsMetrics.digest.reopened} color="text-red-400" />
+            <MetricCell
+              label="False pos."
+              value={opsMetrics.digest.false_positives}
+              color="text-orange-400"
+            />
+            <MetricCell
+              label="Triage avg"
+              value={fmtMin(opsMetrics.time_to_triage_avg_minutes)}
+              color="text-cyan-400"
+            />
+            <MetricCell
+              label="Resolve avg"
+              value={fmtMin(opsMetrics.time_to_resolution_avg_minutes)}
+              color="text-violet-400"
+            />
+          </div>
+        ) : (
+          <div className="text-sm text-gray-500">Computing ops metrics...</div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -750,6 +778,11 @@ export default function Alerts() {
                         <div className="flex-1 min-w-[240px]">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-semibold text-gray-200">{alert.title}</h3>
+                            {alert.false_positive && (
+                              <span className="px-2 py-0.5 rounded text-xs bg-orange-500/10 text-orange-400 border border-orange-500/30">
+                                FP
+                              </span>
+                            )}
                             {alert.user && (
                               <span className="text-xs text-gray-500">
                                 user <span className="text-gray-300 font-mono">{alert.user}</span>
@@ -838,6 +871,18 @@ export default function Alerts() {
                                 </button>
                               )}
                               <button
+                                onClick={() => toggleFalsePositive.mutate({ id: alert.id, false_positive: !alert.false_positive })}
+                                disabled={toggleFalsePositive.isPending}
+                                className={`px-2 py-1 rounded text-xs border disabled:opacity-50 ${
+                                  alert.false_positive
+                                    ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                                    : 'bg-cyber-dark border-transparent text-gray-500 hover:text-orange-300 hover:border-orange-500/30'
+                                }`}
+                                title={alert.false_positive ? 'Marked false positive — click to clear' : 'Mark as false positive'}
+                              >
+                                FP
+                              </button>
+                              <button
                                 onClick={() => setModalTarget({ alert, mode: 'analyze' })}
                                 disabled={transitionAlert.isPending || escalateAlert.isPending}
                                 className="px-2 py-1 bg-cyber-dark rounded text-xs text-gray-400 hover:text-gray-200 disabled:opacity-50"
@@ -924,6 +969,11 @@ export default function Alerts() {
                         {alert.analyst_notes?.includes('[augur]') && (
                           <span className="px-2 py-0.5 rounded text-xs bg-violet-500/15 text-violet-300 border border-violet-500/30">
                             augur sync
+                          </span>
+                        )}
+                        {alert.false_positive && (
+                          <span className="px-2 py-0.5 rounded text-xs bg-orange-500/10 text-orange-400 border border-orange-500/30">
+                            FP
                           </span>
                         )}
                         {alert.user && (
@@ -1044,6 +1094,18 @@ export default function Alerts() {
                             Escalate
                           </button>
                         )}
+                        <button
+                          onClick={() => toggleFalsePositive.mutate({ id: alert.id, false_positive: !alert.false_positive })}
+                          disabled={toggleFalsePositive.isPending}
+                          className={`px-2 py-1 rounded text-xs border disabled:opacity-50 ${
+                            alert.false_positive
+                              ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                              : 'bg-cyber-dark border-transparent text-gray-500 hover:text-orange-300 hover:border-orange-500/30'
+                          }`}
+                          title={alert.false_positive ? 'Marked false positive — click to clear' : 'Mark as false positive'}
+                        >
+                          FP
+                        </button>
                         <button
                           onClick={() => setModalTarget({ alert, mode: 'analyze' })}
                           disabled={transitionAlert.isPending || escalateAlert.isPending}
@@ -1311,31 +1373,27 @@ export default function Alerts() {
   )
 }
 
-/** Stat Card Component */
-function StatCard({
-  icon: Icon,
+/** Format a minutes value for the ops strip (empty when unknown). */
+function fmtMin(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  if (value < 60) return `${Math.round(value)}m`
+  return `${Math.round(value / 60)}h ${Math.round(value % 60)}m`
+}
+
+/** Single cell of the ops metrics strip. */
+function MetricCell({
   label,
   value,
   color,
-  bgColor,
 }: {
-  icon: typeof FiBell
   label: string
   value: string | number
   color: string
-  bgColor: string
 }) {
   return (
-    <div className="bg-cyber-darker rounded-lg p-4 border border-cyber-primary/10">
-      <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-lg ${bgColor}`}>
-          <Icon className={`text-xl ${color}`} />
-        </div>
-        <div>
-          <p className="text-sm text-gray-500">{label}</p>
-          <p className="text-xl font-semibold text-gray-200">{value}</p>
-        </div>
-      </div>
+    <div className="bg-cyber-dark rounded-lg p-3 border border-cyber-primary/10">
+      <p className="text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
+      <p className={`text-lg font-semibold mt-0.5 ${color}`}>{value}</p>
     </div>
   )
 }

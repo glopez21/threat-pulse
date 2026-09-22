@@ -324,6 +324,9 @@ async def forward_escalation(
     record.status = ESCALATED
     record.forwarded_to_augur = True
     record.augur_forwarded_at = now
+    if record.triaged_at is None:
+        # Escalating is also a first acknowledgment for the "time to triage" metric.
+        record.triaged_at = now
     record.escalation_id = package.escalation_id
     record.augur_case_id = case_id or None
     record.augur_case_url = case_url or None

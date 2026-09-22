@@ -648,6 +648,10 @@ export interface AlertRecord {
   closed_at?: string
   deferred_at?: string
   deferred_to?: string
+  /** First analyst acknowledgment (first transition out of new/open). */
+  triaged_at?: string
+  /** Analyst verdict that this alert was a false positive. */
+  false_positive?: boolean
   created_at: string
 }
 
@@ -774,6 +778,27 @@ export interface NotificationStats {
   success_rate: number
   by_channel: Record<string, number>
   by_status: Record<string, number>
+}
+
+/** Per-status queue activity over the ops-metrics window (GET /alerts/stats). */
+export interface OpsDigest {
+  triaged: number
+  assigned: number
+  escalated: number
+  closed: number
+  deferred: number
+  reopened: number
+  false_positives: number
+}
+
+/** Ops metrics strip payload: queue throughput + time-to-triage digest. */
+export interface OpsMetrics {
+  period_hours: number
+  total_alerts: number
+  by_severity: Record<string, number>
+  digest: OpsDigest
+  time_to_triage_avg_minutes: number | null
+  time_to_resolution_avg_minutes: number | null
 }
 
 /**

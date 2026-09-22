@@ -18,6 +18,7 @@ from app.schemas.alerts import (
     AlertAnalyzeRequest,
     AlertCreate,
     AlertEvent,
+    AlertFalsePositiveRequest,
     AlertForwardRequest,
     AlertResponse,
     AlertStatus,
@@ -42,6 +43,7 @@ from app.services.lifecycle import (
     available_transitions,
     validate_transition,
 )
+from app.services.ops_metrics import counts_as_triage, fetch_ops_metrics
 
 
 def dedupe_key_for(alert: AlertCreate) -> str | None:
@@ -98,6 +100,8 @@ def _to_response(record: AlertRecord) -> AlertResponse:
         closed_at=record.closed_at,
         deferred_at=record.deferred_at,
         deferred_to=record.deferred_to,
+        triaged_at=record.triaged_at,
+        false_positive=record.false_positive,
     )
 
 
@@ -246,6 +250,20 @@ async def needs_attention(
     }
 
 
+@router.get("/stats")
+async def alert_statistics(
+    hours: int = Query(24, ge=1, le=168),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ops digest over the trailing ``hours``: queue throughput + time-to-triage.
+
+    Mirrors the notifications/stats style for the UI ops metrics strip —
+    today's triaged/assigned/escalated/closed/deferred/reopened, false
+    positives, mean time to first triage and to resolution.
+    """
+    return await fetch_ops_metrics(db, hours=hours)
+
+
 @router.get("/{alert_id}", response_model=AlertResponse)
 async def get_alert(alert_id: int, db: AsyncSession = Depends(get_db)):
     """
@@ -344,7 +362,10 @@ async def analyze_alert(
     record.status = target
     record.analyst = body.analyst
     record.analyst_notes = body.notes or record.analyst_notes
-    record.analyzed_at = datetime.now(UTC)
+    now = datetime.now(UTC)
+    record.analyzed_at = now
+    if counts_as_triage(target) and record.triaged_at is None:
+        record.triaged_at = now
     if target == ASSIGNED and body.analyst:
         record.assigned_to = body.analyst
         record.assigned_at = datetime.now(UTC)
@@ -398,6 +419,8 @@ async def transition_alert(
     if body.notes:
         record.analyst_notes = body.notes or record.analyst_notes
     record.analyzed_at = now
+    if counts_as_triage(target) and record.triaged_at is None:
+        record.triaged_at = now
 
     if target == ASSIGNED:
         if not body.assignee:
@@ -423,6 +446,26 @@ async def transition_alert(
     if target != DEFERRED:
         record.deferred_to = None
 
+    await db.commit()
+    await db.refresh(record)
+    return _to_response(record)
+
+
+@router.patch("/{alert_id}/false-positive", response_model=AlertResponse)
+async def set_false_positive(
+    alert_id: int,
+    body: AlertFalsePositiveRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Mark / unmark an alert as a false positive (analyst verdict)."""
+    result = await db.execute(select(AlertRecord).where(AlertRecord.id == alert_id))
+    record = result.scalar_one_or_none()
+
+    if not record:
+        raise HTTPException(status_code=404, detail="Alert not found")
+
+    record.false_positive = body.false_positive
+    record.analyzed_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(record)
     return _to_response(record)

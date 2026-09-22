@@ -113,8 +113,20 @@ class AlertResponse(AlertBase):
     closed_at: datetime | None = None
     deferred_at: datetime | None = None
     deferred_to: str | None = None
+    # First analyst acknowledgment (first transition out of new/open).
+    triaged_at: datetime | None = None
+    # Analyst verdict that this alert was a false positive.
+    false_positive: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AlertFalsePositiveRequest(BaseModel):
+    """
+    Schema for toggling the false-positive verdict on an alert.
+    """
+
+    false_positive: bool
 
 
 class AlertAnalyzeRequest(BaseModel):

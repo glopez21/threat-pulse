@@ -260,3 +260,101 @@ async def test_needs_attention_real_db(session_factory):
     assert any(r.startswith("failed_channel") for r in reason)
     assert any("slack" in c for c in by_id[failed.id]["failed_channels"])
     assert quiet.id not in by_id
+
+
+async def test_ops_metrics_real_db(session_factory):
+    """The ops-metrics rollup binds real asyncpg mixed timezones and rolls up."""
+    from app.services import ops_metrics
+
+    aware_now = datetime.now(UTC)
+    naive_now = aware_now.replace(tzinfo=None)
+    async with session_factory() as db:
+        db.add_all(
+            [
+                # triaged today, created 30 min ago -> seeds time-to-triage average
+                _record(
+                    status="triaged",
+                    created_at=naive_now - timedelta(minutes=30),
+                    triaged_at=aware_now,
+                ),
+                # stale on both axes: neither total nor digest
+                _record(
+                    status="triaged",
+                    created_at=naive_now - timedelta(days=3),
+                    triaged_at=aware_now - timedelta(days=3),
+                ),
+                # triaged + assigned today
+                _record(
+                    status="assigned",
+                    created_at=naive_now,
+                    triaged_at=aware_now,
+                    assigned_at=aware_now,
+                    assigned_to="bob",
+                ),
+                # escalated to Augur today
+                _record(
+                    status="escalated",
+                    created_at=naive_now,
+                    triaged_at=aware_now,
+                    analyzed_at=aware_now,
+                    augur_forwarded_at=aware_now,
+                    forwarded_to_augur=True,
+                    escalation_id="tp-alert-e2e",
+                ),
+                # resolved today
+                _record(
+                    status="resolved",
+                    created_at=naive_now,
+                    triaged_at=aware_now,
+                    resolved_at=aware_now,
+                    closed_at=aware_now,
+                ),
+                # deferred today
+                _record(
+                    status="deferred",
+                    created_at=naive_now,
+                    triaged_at=aware_now,
+                    deferred_at=aware_now,
+                    deferred_to="l2",
+                ),
+                # reopened today (no triage stamp)
+                _record(status="reopened", created_at=naive_now, reopened_at=aware_now),
+                # false positive, resolved today
+                _record(
+                    status="resolved",
+                    created_at=naive_now,
+                    resolved_at=aware_now,
+                    false_positive=True,
+                    analyzed_at=aware_now,
+                ),
+                # plain open alert created today: total only
+                _record(status="open", created_at=naive_now),
+                # stale resolved + fp: excluded everywhere
+                _record(
+                    status="resolved",
+                    created_at=naive_now - timedelta(days=2),
+                    resolved_at=aware_now - timedelta(days=2),
+                    false_positive=True,
+                    analyzed_at=aware_now - timedelta(days=2),
+                ),
+            ]
+        )
+        await db.commit()
+
+        metrics = await ops_metrics.fetch_ops_metrics(db, hours=24)
+
+    assert metrics["period_hours"] == 24
+    assert metrics["total_alerts"] == 8
+    assert metrics["by_severity"] == {"high": 8}
+    assert metrics["digest"] == {
+        "triaged": 5,
+        "assigned": 1,
+        "escalated": 1,
+        "closed": 2,
+        "deferred": 1,
+        "reopened": 1,
+        "false_positives": 1,
+    }
+    # 30-minute lag on one row across five triaged-in-window alerts
+    assert metrics["time_to_triage_avg_minutes"] == 6
+    assert metrics["time_to_resolution_avg_minutes"] == 0
